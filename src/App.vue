@@ -4,7 +4,7 @@
     <div class="sidebar">
       <div class="sidebar-logo">
         <div class="logo-icon">
-          <div class="logo-glitch">WUST-Algo</div>
+          <div class="logo-glitch">JUXFE-Algo</div>
         </div>
       </div>
 
@@ -138,18 +138,6 @@
           </div>
           <div class="item-indicator">▶</div>
         </router-link>
-
-        <a href="https://blog.wustacm.org/" target="_blank" class="section navigation-item">
-          <font-awesome-icon icon="fa-solid fa-comment" class="item-icon" />
-          <div class="item-content">
-            <div class="item-title">
-              <span class="zh">论坛</span>
-              <span class="en">BBS</span>
-            </div>
-            <div class="item-description">进入论坛</div>
-          </div>
-          <div class="item-indicator">▶</div>
-        </a>
 
         <!-- 主题切换 -->
         <div class="section navigation-item theme-switcher">
@@ -316,7 +304,7 @@ Backend   srcenchen
     `
 ${rainbowText.string}
 
-Welcome to WUST - Algo
+Welcome to JUXFE - Algo
 
 ${rainbowInfo.string}
 `,

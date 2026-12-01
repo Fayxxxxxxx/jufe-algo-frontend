@@ -1,8 +1,10 @@
-# WUST Algo Frontend
+# JUXFE Algo Frontend
 
-WUST Algo Frontend 是 WUST ACM 算法训练数据平台的前端项目，基于 Vue 3、TypeScript 和 Vite 构建。项目用于展示 OJ 绑定、刷题动态、个人资料、团队、消息、数据统计与后台管理等功能。
+JUXFE Algo 是校队算法训练数据平台的前端项目，基于 Vue 3、TypeScript 和 Vite 构建。项目用于展示 OJ 绑定、刷题动态、个人资料、团队、消息、数据统计与后台管理等功能。
 
-后端仓库：`https://github.com/WUSTACM/WUST-Algo-tracker`
+后端仓库：`https://github.com/Mrldr184/juxfe-algo-backend`
+
+> 本项目基于 [WUSTACM/WUST-Algo-Frontend](https://github.com/WUSTACM/WUST-Algo-Frontend)（MIT License）修改，源自 CWXU-Algo 开源项目。原始版权声明见 [LICENSE](./LICENSE)。
 
 当前稳定版本：`v1.1.5`。版本变更记录见 [CHANGELOG.md](./CHANGELOG.md)。
 

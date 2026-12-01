@@ -3,10 +3,10 @@
     <div class="container">
       <div class="footer-main-content">
         <div class="footer-column">
-          <h4>WUST - Algo</h4>
-          <p class="description">WUST - Algo，WUST ACM 监测平台。</p>
+          <h4>JUXFE - Algo</h4>
+          <p class="description">JUXFE - Algo，算法训练数据监测平台。</p>
           <div class="social-icons">
-            <a href="https://github.com/WUSTACM/WUST-Algo-Frontend" target="_blank" title="GitHub">
+            <a href="https://github.com/Mrldr184/juxfe-algo-frontend" target="_blank" title="GitHub">
               <svg
                 xmlns="http://www.w3.org/2000/svg"
                 xmlns:xlink="http://www.w3.org/1999/xlink"
@@ -31,35 +31,31 @@
         <span class="footer-column-title">友情链接: </span>
 
         <span style="margin-left: 10px; font-size: var(--text-sm)">
-          <a :href="'https://www.wxu.edu.cn/'" target="_blank" rel="noopener noreferrer"
-            >无锡学院</a
+          <a href="https://github.com/Mrldr184/juxfe-algo-backend" target="_blank" rel="noopener noreferrer"
+            >后端仓库</a
           >
         </span>
 
         <span style="margin-left: 10px; font-size: var(--text-sm)">
-          <a :href="'http://bbs.algo.zhiyuansofts.cn/'" target="_blank" rel="noopener noreferrer"
-            >无锡学院算法协会论坛</a
+          <a href="https://github.com/Mrldr184/juxfe-algo-frontend" target="_blank" rel="noopener noreferrer"
+            >前端仓库</a
           >
         </span>
       </div>
       <hr class="footer-divider" />
       <div class="footer-bottom">
         <p>
-          &copy; {{ currentYear }} zhiyuansofts.
+          &copy; {{ currentYear }} JUXFE.
           <br />
           本项目基于
-          <a href="https://github.com/WXUProjects/CWXU-Algo-Frontend" target="_blank"
-            >CWXU-Algo-Frontend</a
+          <a href="https://github.com/WUSTACM/WUST-Algo-Frontend" target="_blank"
+            >WUST-Algo-Frontend</a
           >
           与
-          <a href="https://github.com/WXUProjects/CWXU-Algo" target="_blank">CWXU-Algo</a>
-          开源代码构建，感谢无锡学院算法协会及原作者在 GitHub 上贡献源码。
-          <br />
-          ♥ Designed by <a href="https://github.com/AoralsFout" target="_blank">AoralsFout</a>、<a
-            href="https://github.com/srcenchen"
-            target="_blank"
-            >srcenchen</a
-          >、<a href="https://github.com/hyhgfrgh" target="_blank">hyhgfrgh</a>.
+          <a href="https://github.com/WUSTACM/WUST-Algo-tracker" target="_blank"
+            >WUST-Algo-tracker</a
+          >
+          （MIT License）构建，源自 CWXU-Algo 开源项目，感谢无锡学院算法协会及原作者贡献源码。
         </p>
         <div class="build-info">
           <svg

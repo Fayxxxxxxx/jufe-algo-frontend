@@ -1,3 +1,20 @@
+.*
+!.gitignore
+!.github/
+!.vscode/
+!.env.development
+!.env.production
+!.prettierrc.json
+!.prettierignore
+!deploy/.env.example
+
+deploy/.env
+.ssh/
+id_rsa*
+id_ed25519*
+algo_deploy*
+*.pem
+
 # Logs
 logs
 *.log
