@@ -68,7 +68,7 @@
       </template>
       <template v-else>
         <p class="note">
-          按当前学期班级列表多选（行政班 / 选班班）；没有可选班级请先在后台建班或导入名单。
+          按当前班级列表多选（行政班 / 选班班）；没有可选班级请先在后台建班或导入名单。
         </p>
         <div class="class-filter-row">
           <input
@@ -85,13 +85,13 @@
         <p v-if="classError" class="picker-error">{{ classError }}</p>
         <p v-else-if="classLoading" class="muted">正在加载班级…</p>
         <p v-else-if="filteredClasses.length === 0" class="muted">
-          {{ classOptions.length === 0 ? "当前学期没有可选班级" : "没有匹配的班级" }}
+          {{ classOptions.length === 0 ? "暂无可选班级" : "没有匹配的班级" }}
         </p>
         <div v-else class="option-list class-list">
           <div v-for="item in filteredClasses" :key="item.id" class="option-row">
             <span class="option-name" :title="item.name">
               {{ item.name }}
-              <span class="option-tag">{{ classTypeLabel(item.type) }} · {{ item.term }}</span>
+              <span class="option-tag">{{ classTypeLabel(item.type) }}</span>
               <span class="muted option-sub">{{ item.members }} 人</span>
             </span>
             <AppButton
