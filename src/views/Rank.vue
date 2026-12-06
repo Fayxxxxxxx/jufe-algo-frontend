@@ -246,11 +246,14 @@
             <div class="card-t" :title="classSummary.className">
               {{ classSummary.className || "班级详情" }}
             </div>
-            <span class="badge" :class="classTypeBadgeClass(classSummary.classType)">{{
+            <span class="badge hide-640" :class="classTypeBadgeClass(classSummary.classType)">{{
               classTypeLabel(classSummary.classType)
             }}</span>
-            <div class="card-s">班级统计与成员训练概览</div>
+            <div class="card-s hide-640">班级统计与成员训练概览</div>
             <div class="r">
+              <AppButton v-if="isStaff" size="sm" @click="exportDialogOpen = true"
+                >导出班级包</AppButton
+              >
               <router-link class="link rank-back" :to="classListLink">← 全站班级</router-link>
             </div>
           </div>
@@ -654,6 +657,15 @@
         </section>
       </template>
     </template>
+
+    <!-- 导出班级包（staff；异步 ZIP，03 §9.2 E2） -->
+    <ExportDialog
+      :open="exportDialogOpen"
+      scope="class"
+      :target-id="targetId"
+      :target-name="classExportTargetName"
+      @close="exportDialogOpen = false"
+    />
   </div>
 </template>
 
@@ -682,6 +694,7 @@ import AppButton from "@/components/ui/AppButton.vue"
 import EmptyState from "@/components/states/EmptyState.vue"
 import ErrorState from "@/components/states/ErrorState.vue"
 import LoadingState from "@/components/states/LoadingState.vue"
+import ExportDialog from "@/components/export/ExportDialog.vue"
 import {
   mapClassRankRows,
   mapTeamRankRows,
@@ -734,6 +747,8 @@ const userStore = useUserStore()
 
 const currentUserId = computed(() => Number(userStore.userId) || 0)
 const isStaff = computed(() => userStore.isAdmin || userStore.isCoach || userStore.isTeacher)
+/** 导出班级包弹窗（E2；staff 可见，异步 ZIP） */
+const exportDialogOpen = ref(false)
 
 /* ------------------------------------------------------------------ */
 /* 路由状态：query 即真相源（可分享）                                    */
@@ -1053,6 +1068,14 @@ const emptyClassSummary = {
   weekAc: 0,
 }
 const classSummary = computed(() => classDetail.value?.summary ?? emptyClassSummary)
+
+/** 弹窗范围展示文案：班级名（人数），请求只发 targetId */
+const classExportTargetName = computed(() => {
+  const summary = classSummary.value
+  const name = String(summary.className || "").trim() || "当前班级"
+  const count = Math.max(0, Math.floor(Number(summary.members) || 0))
+  return count > 0 ? name + "（" + count + " 人）" : name
+})
 
 const memberName = (member: { name: string; username: string; userId: number }): string =>
   member.name || member.username || "用户 " + member.userId
@@ -1685,6 +1708,11 @@ useActivationRefresh(() => {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  /* P2-11：390 宽下卡头「导出班级包 + 返回」不压缩、不换行，标题用省略 */
+  .class-summary .card-h .r {
+    flex: none;
   }
 
   .class-summary .card-s {
