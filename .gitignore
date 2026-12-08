@@ -8,6 +8,7 @@
 !.prettierignore
 !.nvmrc
 !.npmrc
+!.gitleaks.toml
 !deploy/.env.example
 
 deploy/.env
@@ -56,3 +57,4 @@ __screenshots__/
 
 # Playwright run artifacts
 test-results/
+playwright-report/

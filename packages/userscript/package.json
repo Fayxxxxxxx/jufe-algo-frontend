@@ -1,10 +1,16 @@
 {
   "name": "@jufe-algo/userscript",
-  "version": "0.0.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
-  "description": "浏览器油猴脚本（洛谷/QOJ 同步）构建骨架；源码缺失，W3d-08 以 public/userscript bundle 为 oracle 重写",
+  "description": "浏览器油猴脚本（洛谷/QOJ 同步）：协议层源码见 src/protocol.ts，构建由 esbuild 出单文件 IIFE",
   "scripts": {
-    "build": "node build.mjs"
+    "build": "node build.mjs",
+    "build:release": "node build.mjs --release",
+    "check": "node build.mjs --check",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "userscript": {
+    "apiOrigin": "https://47.98.117.254"
   }
 }
