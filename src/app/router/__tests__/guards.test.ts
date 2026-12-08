@@ -22,6 +22,7 @@ const buildRouter = (): Router => {
         meta: { public: true },
       },
       { path: "/403", name: "Forbidden", component: { template: "<div>403</div>" } },
+      { path: "/me/profile", name: "Profile", component: { template: "<div>profile</div>" } },
       {
         path: "/dashboard",
         name: "Dashboard",
@@ -42,6 +43,14 @@ const buildRouter = (): Router => {
     if (to.meta.public === true) return true
     const loggedIn = await auth.ensureInitialized()
     if (!loggedIn) return { path: "/login", query: { redirect: to.fullPath } }
+    if (
+      auth.mustChangePassword &&
+      to.name !== "Profile" &&
+      to.name !== "Forbidden" &&
+      to.name !== "NotFound"
+    ) {
+      return { path: "/me/profile", query: { mustChange: "1" } }
+    }
     if (to.meta.requiresRole === "admin" && !auth.isAdmin) return { name: "Forbidden" }
     if (to.meta.requiresRole === "staff" && !auth.isStaff) return { name: "Forbidden" }
     return true
@@ -49,7 +58,7 @@ const buildRouter = (): Router => {
   return router
 }
 
-const SESSION = (role: string) => ({
+const SESSION = (role: string, mustChangePassword = false) => ({
   user: {
     id: "01930000-0000-7000-8000-00000000000" + (role === "ADMIN" ? "3" : "4"),
     username: "u",
@@ -59,6 +68,35 @@ const SESSION = (role: string) => ({
     avatar_url: "",
   },
   csrf_token: "d".repeat(64),
+  must_change_password: mustChangePassword,
+})
+
+describe("初始密码强制改密守卫（W2-17）", () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+  })
+
+  it("must_change_password=true 时访问其它私有页 → /me/profile", async () => {
+    server.use(http.get("/api/auth/session", () => HttpResponse.json(SESSION("ADMIN", true))))
+    const router = buildRouter()
+    await router.push("/dashboard")
+    expect(router.currentRoute.value.name).toBe("Profile")
+    expect(router.currentRoute.value.query.mustChange).toBe("1")
+  })
+
+  it("must_change_password=true 时 /me/profile 本身放行", async () => {
+    server.use(http.get("/api/auth/session", () => HttpResponse.json(SESSION("STUDENT", true))))
+    const router = buildRouter()
+    await router.push("/me/profile")
+    expect(router.currentRoute.value.name).toBe("Profile")
+  })
+
+  it("must_change_password=false 时不影响正常路由", async () => {
+    server.use(http.get("/api/auth/session", () => HttpResponse.json(SESSION("ADMIN"))))
+    const router = buildRouter()
+    await router.push("/dashboard")
+    expect(router.currentRoute.value.name).toBe("Dashboard")
+  })
 })
 
 describe("路由守卫（F03）", () => {
