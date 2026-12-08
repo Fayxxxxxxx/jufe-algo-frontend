@@ -86,6 +86,25 @@ describe("私信（W5-10）", () => {
     wrapper.unmount()
   })
 
+  it("会话 404：消息流给空态文案（不是错误条），可返回会话列表", async () => {
+    server.use(
+      http.get("/api/conversations", () => HttpResponse.json(conversationsPage())),
+      http.get("/api/conversations/:id/messages", () =>
+        problemResponse(404, "NOT_FOUND", "会话不存在。"),
+      ),
+      http.patch("/api/conversations/:id", () => HttpResponse.json({ unread_count: 0, read: 0 })),
+    )
+    const wrapper = mountPage()
+    await vi.waitFor(() => expect(wrapper.findAll(convSelector).length).toBe(1))
+    await wrapper.find(convSelector).trigger("click")
+    await vi.waitFor(() => expect(wrapper.text()).toContain("会话不存在或已被删除"))
+    expect(wrapper.text()).not.toContain("消息加载失败")
+    await wrapper.find('[data-testid="thread-missing-back"]').trigger("click")
+    await vi.waitFor(() => expect(wrapper.text()).toContain("选择一个会话"))
+    await settle()
+    wrapper.unmount()
+  })
+
   it("标已读：进入会话 PATCH 一次，未读徽标清零并显示已读条数", async () => {
     const patched: string[] = []
     server.use(

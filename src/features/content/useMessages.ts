@@ -79,6 +79,8 @@ export const useMessages = () => {
   const messagesLoading = ref(false)
   const olderLoading = ref(false)
   const messagesError = ref("")
+  /** 会话不存在/已删除（404）：页面给空态文案，而不是「加载失败」 */
+  const messagesNotFound = ref(false)
   /** 翻更早消息的错误：保留已渲染的消息流，只在顶部提示 */
   const olderError = ref("")
   const readReceipt = ref<ConversationReadReceipt | null>(null)
@@ -92,11 +94,16 @@ export const useMessages = () => {
     if (!selectedId.value) return
     messagesLoading.value = true
     messagesError.value = ""
+    messagesNotFound.value = false
     const result = await listMessages(selectedId.value, { limit: 30 })
     messagesLoading.value = false
     if (result.problem) {
       messages.value = []
       messagesPage.value = null
+      if (result.problem.status === 404) {
+        messagesNotFound.value = true
+        return
+      }
       messagesError.value = problemMessage(result.problem)
       return
     }
@@ -142,6 +149,7 @@ export const useMessages = () => {
     messages.value = []
     messagesPage.value = null
     messagesError.value = ""
+    messagesNotFound.value = false
     olderError.value = ""
     readReceipt.value = null
     sendError.value = ""
@@ -155,6 +163,7 @@ export const useMessages = () => {
     messages.value = []
     messagesPage.value = null
     messagesError.value = ""
+    messagesNotFound.value = false
   }
 
   /** 发送：返回错误文案（空串 = 成功）；成功后把消息追加到当前会话 */
@@ -213,6 +222,7 @@ export const useMessages = () => {
     messagesLoading,
     olderLoading,
     messagesError,
+    messagesNotFound,
     olderError,
     hasOlder,
     loadMessages,

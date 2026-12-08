@@ -107,8 +107,22 @@
             </div>
           </div>
           <div class="card-b thread-body">
+            <EmptyState
+              v-if="messagesNotFound"
+              title="会话不存在或已被删除"
+              description="对方账号可能已注销，或这个链接已失效"
+              icon="search"
+            >
+              <AppButton
+                variant="primary"
+                size="sm"
+                data-testid="thread-missing-back"
+                @click="closeThread"
+                >返回会话列表</AppButton
+              >
+            </EmptyState>
             <ErrorState
-              v-if="messagesError"
+              v-else-if="messagesError"
               title="消息加载失败"
               :message="messagesError"
               @retry="loadMessages"
@@ -241,6 +255,7 @@ const {
   messagesLoading,
   olderLoading,
   messagesError,
+  messagesNotFound,
   olderError,
   hasOlder,
   loadMessages,
