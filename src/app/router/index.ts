@@ -198,6 +198,13 @@ export const routes: RouteRecordRaw[] = [
   },
 
   {
+    // 管理员的会话落地页：A01 后台首页尚未实现，先重定向到存在的后台页；
+    // 非管理员由重定向目标 /admin/users 的 adminGuard 拦到 /403。
+    path: "/dashboard",
+    redirect: "/admin/users",
+    meta: { adminGuard: true },
+  },
+  {
     path: "/admin/sync-jobs",
     name: "AdminSyncJobs",
     component: () => import("@/pages/admin/sync-jobs/AdminSyncJobsPage.vue"),

@@ -67,6 +67,23 @@ describe("后台 adminGuard（W2-18 / W5）", () => {
     expect(router.currentRoute.value.name).toBe("Login")
     expect(router.currentRoute.value.query.redirect).toBe("/admin/operation-logs")
   })
+
+  it("管理员访问 /dashboard → 重定向到存在的后台页（不是 404）", async () => {
+    mockSession("ADMIN")
+    const router = buildRouter()
+    await router.push("/dashboard")
+    expect(router.currentRoute.value.name).not.toBe("NotFound")
+    expect(router.currentRoute.value.name).toBe("AdminUsers")
+    expect(router.currentRoute.value.path).toBe("/admin/users")
+  })
+
+  it("非管理员访问 /dashboard → /403（重定向目标的 adminGuard 生效）", async () => {
+    mockSession("STUDENT")
+    const router = buildRouter()
+    await router.push("/dashboard")
+    expect(router.currentRoute.value.name).toBe("Forbidden")
+    expect(router.currentRoute.value.query.reason).toBe("admin")
+  })
 })
 
 describe("初始密码强制改密守卫（W2-17）", () => {
