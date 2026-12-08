@@ -1631,9 +1631,20 @@ export interface components {
     PluginAuthorizationsResponse: {
       items: components["schemas"]["PluginAuthorization"][]
     }
-    /** @description 创建授权（body=platform）。 */
+    /**
+     * @description 创建授权。PKCE S256 challenge 由发起方（授权页）生成并提交；verifier 由授权页自行保存，
+     *     在 POST /api/plugin/tokens 交换时用 verifier 校验（标准 OAuth PKCE 语义）。
+     */
     PluginAuthorizationCreateRequest: {
       platform: components["schemas"]["PluginPlatform"]
+      /** @description PKCE S256 challenge（43 字符 base64url；verifier 由发起方生成并自行保存，token 交换时校验）。 */
+      code_challenge: string
+      /** @description 用户确认过的风险协议版本（用于审计；与当前版本不一致时要求重新授权）。 */
+      risk_version?: string
+      /** @description 客户端类型（如 userscript），用于审计与排障，不参与鉴权。 */
+      client_kind?: string
+      /** @description 客户端版本，用于审计与排障，不参与鉴权。 */
+      client_version?: string
     }
     /** @description 授权码发放结果。claim_code 只在本响应出现一次，禁止记录/示例化。 */
     PluginAuthorizationGrant: {
