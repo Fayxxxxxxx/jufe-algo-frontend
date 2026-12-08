@@ -7,6 +7,7 @@
  */
 import { http, HttpResponse } from "msw"
 import type { Problem } from "@/shared/api/problem"
+import { teamHandlers } from "./teamHandlers"
 
 export const PROBLEM_401: Problem = {
   type: "about:blank",
@@ -1097,4 +1098,7 @@ export const handlers = [
     const body = (await request.json()) as { urls?: string[] }
     return HttpResponse.json(resolveProblemsFixture(body?.urls ?? []))
   }),
+
+  // ---- W4-11 团队域（列表 / 详情 / 成员 / 申请 / 红点）----
+  ...teamHandlers,
 ]
