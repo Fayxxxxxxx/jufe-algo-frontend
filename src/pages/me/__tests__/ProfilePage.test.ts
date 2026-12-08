@@ -4,8 +4,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { mount } from "@vue/test-utils"
 import { createPinia, setActivePinia } from "pinia"
+import { http, HttpResponse } from "msw"
+import { server } from "@/test/msw/server"
 import ProfilePage from "@/pages/me/ProfilePage.vue"
-import { USER_DETAIL } from "@/test/msw/handlers"
+import { USER_DETAIL, problemResponse } from "@/test/msw/handlers"
 import { useAuthStore } from "@/shared/stores/auth"
 
 const replace = vi.fn()
@@ -46,6 +48,81 @@ const seedUser = () => {
   return auth
 }
 
+describe("我的资料页（W2-17）· P0 防锁死", () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    replace.mockClear()
+  })
+
+  it("资料接口 403 FAILED_PRECONDITION 时：改密表单仍可见可用 + 资料区变引导态", async () => {
+    seedUser()
+    server.use(
+      http.get("/api/users/:id", () =>
+        problemResponse(403, "FAILED_PRECONDITION", "请先修改初始密码后再使用其它功能。"),
+      ),
+    )
+    const wrapper = mountPage()
+
+    // 改密表单必须存在（这是唯一出口，缺了就是永久锁死）
+    await vi.waitFor(() => {
+      expect(wrapper.text()).toContain("修改密码")
+      expect(wrapper.find('input[name="current_password"]').exists()).toBe(true)
+      expect(wrapper.find('input[name="new_password"]').exists()).toBe(true)
+      expect(wrapper.find('input[name="confirm_password"]').exists()).toBe(true)
+    })
+
+    // 顶部给明确引导，且不渲染依赖资料的卡片（等 403 落地）
+    await vi.waitFor(() => expect(wrapper.text()).toContain("首次登录或密码被重置"))
+    expect(wrapper.text()).not.toContain("学籍信息")
+    expect(wrapper.find('input[name="name"]').exists()).toBe(false)
+    await vi.waitFor(() => expect(wrapper.text()).not.toContain("正在读取资料"))
+    wrapper.unmount()
+  })
+
+  it("资料加载中改密表单也可用（不依赖资料接口返回）", async () => {
+    seedUser()
+    server.use(http.get("/api/users/:id", () => HttpResponse.json(USER_DETAIL)))
+    const wrapper = mountPage()
+    // 挂载瞬间资料请求还没落地：加载态下改密表单已经在（改密不依赖资料数据）
+    expect(wrapper.text()).toContain("正在读取资料")
+    expect(wrapper.text()).toContain("修改密码")
+    expect(wrapper.find('input[name="new_password"]').exists()).toBe(true)
+    // 资料落地后加载态消失，改密表单仍在
+    await vi.waitFor(() => expect(wrapper.text()).not.toContain("正在读取资料"))
+    expect(wrapper.find('input[name="new_password"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it("资料其它错误（如 500）不影响改密表单，仍走错误态 + 可重试", async () => {
+    seedUser()
+    server.use(http.get("/api/users/:id", () => problemResponse(500, "INTERNAL", "服务内部错误")))
+    const wrapper = mountPage()
+    await vi.waitFor(() => expect(wrapper.text()).toContain("资料加载失败"))
+    expect(wrapper.find('input[name="new_password"]').exists()).toBe(true)
+    expect(wrapper.text()).toContain("重试")
+    wrapper.unmount()
+  })
+
+  it("改密成功后：登出并跳登录页（带 changed=1）", async () => {
+    seedUser()
+    server.use(
+      http.get("/api/users/:id", () => HttpResponse.json(USER_DETAIL)),
+      http.patch("/api/auth/password", () => new HttpResponse(null, { status: 204 })),
+      http.delete("/api/auth/session", () => new HttpResponse(null, { status: 204 })),
+    )
+    const wrapper = mountPage()
+    await vi.waitFor(() => expect(wrapper.text()).toContain("修改密码"))
+    await wrapper.find('input[name="current_password"]').setValue("old-password-123")
+    await wrapper.find('input[name="new_password"]').setValue("new-password-456")
+    await wrapper.find('input[name="confirm_password"]').setValue("new-password-456")
+    const forms = wrapper.findAll("form")
+    await forms[forms.length - 1]!.trigger("submit")
+    await vi.waitFor(() => expect(replace).toHaveBeenCalled())
+    expect(replace.mock.calls[0]?.[0]).toMatchObject({ path: "/login", query: { changed: "1" } })
+    wrapper.unmount()
+  })
+})
+
 describe("我的资料页（W2-17）", () => {
   beforeEach(() => {
     setActivePinia(createPinia())
@@ -62,6 +139,7 @@ describe("我的资料页（W2-17）", () => {
     expect(wrapper.text()).toContain("算法选班")
     expect(wrapper.text()).toContain("2202506853")
     expect(wrapper.text()).toContain("正常")
+    wrapper.unmount()
   })
 
   it("失败：资料加载 404 时渲染错误态并可重试", async () => {
@@ -70,6 +148,7 @@ describe("我的资料页（W2-17）", () => {
     const wrapper = mountPage()
     await vi.waitFor(() => expect(wrapper.text()).toContain("资料加载失败"))
     expect(wrapper.text()).toContain("用户不存在")
+    wrapper.unmount()
   })
 
   it("校验：改密卡新密码过短就地拦截（不发请求）", async () => {
@@ -86,12 +165,27 @@ describe("我的资料页（W2-17）", () => {
     const forms = wrapper.findAll("form")
     await forms[forms.length - 1]!.trigger("submit")
     expect(wrapper.text()).toContain("密码至少 10 位")
+    await vi.waitFor(() => expect(wrapper.text()).not.toContain("正在读取资料"))
+    wrapper.unmount()
   })
 
   it("must_change_password=true 时页面顶部提示先改密", async () => {
     const auth = seedUser()
     auth.mustChangePassword = true
+    // 该态下资料区被隐藏（不渲染 LoadingState），"正在读取资料" 文字不再出现，
+    // 所以用「请求已返回」的显式信号等待，避免卸载时还有 in-flight fetch。
+    let fetched = false
+    server.use(
+      http.get("/api/users/:id", () => {
+        fetched = true
+        return HttpResponse.json(USER_DETAIL)
+      }),
+    )
     const wrapper = mountPage()
-    await vi.waitFor(() => expect(wrapper.text()).toContain("初始/临时密码"))
+    await vi.waitFor(() => expect(wrapper.text()).toContain("首次登录或密码被重置"))
+    await vi.waitFor(() => expect(fetched).toBe(true))
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    expect(wrapper.find('input[name="new_password"]').exists()).toBe(true)
+    wrapper.unmount()
   })
 })

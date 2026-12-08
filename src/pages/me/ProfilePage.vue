@@ -1,24 +1,34 @@
 <template>
   <section class="page">
-    <LoadingState v-if="loading" title="正在读取资料" subtitle="会话与学籍信息" />
+    <!--
+      强制改密引导（P0 防锁死）：must_change_password=true 时后端网关会让除
+      「查会话 / 改密 / 登出」外的私有接口返回 403 FAILED_PRECONDITION，
+      资料接口必然失败。改密只需要旧密码 + 新密码，不依赖资料数据，
+      所以它必须在本页任何加载态下都可见可用。
+    -->
+    <p v-if="mustChange" class="guide-banner" data-testid="must-change-guide">
+      首次登录或密码被重置，请先修改密码后再使用其它功能。
+    </p>
 
-    <ErrorState v-else-if="loadError" title="资料加载失败" :message="loadError" @retry="load" />
+    <div v-if="showProfileSection" class="profile-section">
+      <LoadingState v-if="loading" title="正在读取资料" subtitle="会话与学籍信息" />
 
-    <template v-else>
-      <p v-if="auth.mustChangePassword" class="warn-banner">
-        当前使用的是初始/临时密码，请先修改密码后再使用其它功能。
-      </p>
+      <ErrorState v-else-if="loadError" title="资料加载失败" :message="loadError" @retry="load" />
 
-      <ProfileAccountCard :user="profile" :email="profile?.email ?? null" @saved="onSaved" />
-      <ProfileEnrollmentCard
-        :admin-class-name="profile?.admin_class_name ?? null"
-        :elective-class-name="profile?.elective_class_name ?? null"
-        :student-id="profile?.student_id ?? null"
-        :status="profile?.status ?? null"
-      />
-      <ChangePasswordCard @changed="onPasswordChanged" />
-      <ProfileActionsCard @logout="onLogout" />
-    </template>
+      <template v-else>
+        <ProfileAccountCard :user="profile" :email="profile?.email ?? null" @saved="onSaved" />
+        <ProfileEnrollmentCard
+          :admin-class-name="profile?.admin_class_name ?? null"
+          :elective-class-name="profile?.elective_class_name ?? null"
+          :student-id="profile?.student_id ?? null"
+          :status="profile?.status ?? null"
+        />
+      </template>
+    </div>
+
+    <!-- 改密与退出不依赖资料接口：永远渲染 -->
+    <ChangePasswordCard @changed="onPasswordChanged" />
+    <ProfileActionsCard @logout="onLogout" />
   </section>
 </template>
 
@@ -28,12 +38,16 @@
  *
  * 数据来源：GET /api/users/{id}（本人）。email 仅 ADMIN 可见（08 §0.1），
  * 非管理员拿到 null 时按「未公开」展示，不报错。
- * must_change_password=true 时本页是唯一可达的私有页（其它私有接口 403 FAILED_PRECONDITION）。
+ *
+ * **P0（防锁死）**：must_change_password=true 时后端只放行「查会话/改密/登出」，
+ * 资料接口 403 FAILED_PRECONDITION 是设计行为（08 §2.1 #6）。本页因此：
+ * - 改密卡 + 退出卡渲染在资料区之外，加载中/失败都不影响；
+ * - 资料失败且 code=FAILED_PRECONDITION 时，顶部给明确引导，并隐藏依赖资料的卡片。
  */
-import { onMounted, ref } from "vue"
+import { computed, onMounted, ref } from "vue"
 import { useRouter } from "vue-router"
 import { useAuthStore } from "@/shared/stores/auth"
-import { problemMessage } from "@/shared/api/problem"
+import { problemMessage, type Problem } from "@/shared/api/problem"
 import {
   fetchUser,
   ProfileAccountCard,
@@ -52,9 +66,24 @@ const router = useRouter()
 const profile = ref<User | null>(null)
 const loading = ref(true)
 const loadError = ref("")
+const loadProblem = ref<Problem | null>(null)
+
+/** 改密态：会话标记 or 后端明确返回 FAILED_PRECONDITION（两者取或，避免漏判） */
+const mustChange = computed(
+  () =>
+    auth.mustChangePassword ||
+    (loadProblem.value?.status === 403 && loadProblem.value?.code === "FAILED_PRECONDITION"),
+)
+
+/** 资料区：改密态下不渲染（后端不会给数据，渲染空卡只会误导） */
+const showProfileSection = computed(() => {
+  if (mustChange.value) return false
+  return true
+})
 
 const load = async (): Promise<void> => {
   const id = auth.user?.id
+  loadProblem.value = null
   if (!id) {
     loading.value = false
     loadError.value = "会话缺少用户标识，请重新登录。"
@@ -65,6 +94,7 @@ const load = async (): Promise<void> => {
   const result = await fetchUser(id)
   loading.value = false
   if (result.problem) {
+    loadProblem.value = result.problem
     loadError.value = problemMessage(result.problem)
     return
   }
@@ -98,13 +128,19 @@ onMounted(load)
   flex-direction: column;
   gap: 16px;
 }
-.warn-banner {
+.guide-banner {
   margin: 0;
-  padding: 10px 14px;
+  padding: 12px 16px;
   border: 1px solid var(--warn);
-  border-radius: var(--r-ctl);
+  border-radius: var(--r-card);
   background: var(--card);
   color: var(--warn);
-  font-size: 12px;
+  font-size: 13px;
+  font-weight: var(--fw-medium);
+}
+.profile-section {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
 }
 </style>
