@@ -1752,16 +1752,57 @@ export interface components {
     PlatformStatisticsList: {
       items: components["schemas"]["PlatformStatistics"][]
     }
+    /** @description 班级成员行（08 §0.1：**不返回学号与邮箱**）；含生涯/本周 AC 与班内排名。 */
+    ClassMemberRow: {
+      /** Format: uuid */
+      user_id: string
+      username: string
+      name: string
+      role: components["schemas"]["UserRole"]
+      total_ac: number
+      week_ac: number
+      rank: number
+      /** Format: date-time */
+      last_submit_at?: string | null
+    }
+    /** @description 单日聚合点（零填充：无活动日 submits/ac 均为 0，但力扣日 AC 缺失用 availability 表达而不是 0）。 */
+    DailyActivityPoint: {
+      /** Format: date */
+      date: string
+      /** @description 当日去重 AC 数（distinct platform+problem_key，排除力扣日 AC）。 */
+      ac: number
+      active_users: number
+    }
+    /** @description 本班团队摘要（队长当前属于该班的 ACTIVE 团队）。 */
+    ClassTeamSummary: {
+      /** Format: uuid */
+      team_id: string
+      team_name: string
+      members: number
+      total_ac: number
+      week_ac: number
+      avg_ac?: number
+    }
     /** @description 班级统计（成员按当前 memberships 实时解析）。 */
     ClassStatistics: {
       /** Format: uuid */
       class_id: string
       class_name: string
-      members: number
+      /** @description 成员数（原 members 计数，改名以给成员列表让出 members）。 */
+      member_count: number
       total_ac: number
       avg_ac: number
       week_ac: number
       active_members?: number
+      members?: components["schemas"]["ClassMemberRow"][]
+      /**
+       * @description 近 365 天每日 AC 与活跃人数，按 Asia/Shanghai 自然日零填充到固定 365 点（含无活动日）。
+       *     **力扣日 AC 不可得**：AC 统一排除力扣并在 availability.excluded_platforms 说明，不以 0 冒充。
+       */
+      daily_series?: components["schemas"]["DailyActivityPoint"][]
+      /** @description 本班团队（队长当前属于该班的 ACTIVE 团队）及统计摘要。 */
+      teams?: components["schemas"]["ClassTeamSummary"][]
+      availability?: components["schemas"]["StatisticsAvailability"]
     }
     /** @description 团队统计。 */
     TeamStatistics: {
