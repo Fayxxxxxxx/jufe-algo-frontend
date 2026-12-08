@@ -131,6 +131,67 @@ describe("荣誉墙（W5-09）", () => {
     wrapper.unmount()
   })
 
+  it("staff 新增：搜索成员并加入（GET /api/users?keyword=），提交体带 member_user_ids", async () => {
+    useAuthStore().setSession({
+      user: TEACHER,
+      csrf_token: "csrf-token",
+      must_change_password: false,
+    })
+    const MEMBER = {
+      id: "01930000-0000-7000-8000-000000000971",
+      username: "s20230002",
+      name: "李四",
+      role: "STUDENT",
+      status: "ACTIVE",
+      student_id: null,
+      email: null,
+      avatar_url: "",
+    }
+    let keywordSeen: string | null = null
+    let postBody: Record<string, unknown> | null = null
+    server.use(
+      http.get("/api/culture/honors", () => HttpResponse.json(pageOf([]))),
+      http.get("/api/users", ({ request }) => {
+        keywordSeen = new URL(request.url).searchParams.get("keyword")
+        return HttpResponse.json({
+          items: [MEMBER],
+          self: "/api/users?keyword=" + (keywordSeen ?? ""),
+          first: "/api/users",
+          prev: null,
+          next: null,
+          last: "/api/users",
+        })
+      }),
+      http.post("/api/culture/honors", async ({ request }) => {
+        postBody = (await request.json()) as Record<string, unknown>
+        return HttpResponse.json(HONOR, { status: 201 })
+      }),
+    )
+    const wrapper = mountPage()
+    await vi.waitFor(() => expect(wrapper.text()).toContain("还没有荣誉记录"))
+    await wrapper.find('[data-testid="honor-add"]').trigger("click")
+    await vi.waitFor(() => expect(bodyEl("honor-contest-name")).toBeTruthy())
+
+    await setInput("honor-contest-name", "2026 校赛")
+    await setInput("honor-member-keyword", "李四")
+    bodyEl<HTMLButtonElement>("honor-member-search")!.click()
+    await vi.waitFor(() => expect(bodyEl("honor-member-result")).toBeTruthy())
+    expect(keywordSeen).toBe("李四")
+    bodyEl<HTMLButtonElement>("honor-member-result")!.click()
+    await vi.waitFor(() =>
+      expect(document.body.querySelector(".selected-item")?.textContent ?? "").toContain("李四"),
+    )
+
+    bodyEl<HTMLButtonElement>("honor-submit")!.click()
+    await vi.waitFor(() => expect(postBody).toBeTruthy())
+    expect(postBody).toMatchObject({
+      contest_name: "2026 校赛",
+      member_user_ids: [MEMBER.id],
+    })
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    wrapper.unmount()
+  })
+
   it("staff 新增：422（关联长文不存在）映射到表单错误区", async () => {
     useAuthStore().setSession({
       user: TEACHER,
