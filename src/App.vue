@@ -15,6 +15,51 @@
             >比赛赛历</RouterLink
           >
 
+          <!-- 社区与内容：所有登录用户可见（隐藏 ≠ 权限，守卫与后端仍会拦） -->
+          <template v-if="auth.isLogin">
+            <div class="nav-group">
+              <span>社区与内容</span>
+              <span
+                v-if="totalBadge"
+                class="badge wa nav-badge"
+                data-testid="nav-total-badge"
+                :title="'共 ' + unread.total.value + ' 条未读'"
+                >{{ totalBadge }}</span
+              >
+            </div>
+            <RouterLink class="nav-item" to="/culture">文化天地</RouterLink>
+            <RouterLink class="nav-item" to="/bulletins">公告</RouterLink>
+            <RouterLink class="nav-item" to="/messages">
+              私信
+              <span
+                v-if="messagesBadge"
+                class="badge wa nav-badge"
+                data-testid="nav-messages-badge"
+                :title="unread.messages.value + ' 条未读私信'"
+                >{{ messagesBadge }}</span
+              >
+            </RouterLink>
+            <RouterLink class="nav-item" to="/messages/notifications">
+              消息中心
+              <span
+                v-if="broadcastsBadge"
+                class="badge wa nav-badge"
+                data-testid="nav-broadcasts-badge"
+                :title="unread.broadcasts.value + ' 条未读群发'"
+                >{{ broadcastsBadge }}</span
+              >
+            </RouterLink>
+            <RouterLink class="nav-item" to="/me/exports">我的导出</RouterLink>
+          </template>
+
+          <!-- 内容管理：staff（助教 / 教师 / 管理员） -->
+          <template v-if="auth.isStaff">
+            <div class="nav-group">内容管理</div>
+            <RouterLink class="nav-item" to="/culture/review">文化审核</RouterLink>
+            <RouterLink class="nav-item" to="/bulletins/new">发布公告</RouterLink>
+            <RouterLink class="nav-item" to="/broadcasts/new">发送群发</RouterLink>
+          </template>
+
           <!-- 后台入口：只对管理员显示（隐藏 ≠ 权限，守卫与后端仍会拦） -->
           <template v-if="auth.isAdmin">
             <div class="nav-group">后台管理</div>
@@ -23,6 +68,8 @@
             <RouterLink class="nav-item" to="/admin/roster">名单导入</RouterLink>
             <RouterLink class="nav-item" to="/admin/classes">班级管理</RouterLink>
             <RouterLink class="nav-item" to="/admin/sync-jobs">同步作业</RouterLink>
+            <RouterLink class="nav-item" to="/admin/operation-logs">操作日志</RouterLink>
+            <RouterLink class="nav-item" to="/admin/system-configs">系统配置</RouterLink>
           </template>
 
           <RouterLink v-if="!auth.isLogin" class="nav-item" to="/login">登录</RouterLink>
@@ -70,6 +117,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import { RouterLink, RouterView, useRoute } from "vue-router"
 import { useAuthStore } from "@/shared/stores/auth"
+import { useUnreadCounts } from "@/features/content"
 import {
   applyTheme,
   readStoredThemeChoice,
@@ -81,6 +129,7 @@ import {
   type ThemeChoice,
 } from "@/shared/utils/theme"
 import { AuthBrand } from "@/features/auth"
+import { formatUnreadBadge } from "@/app/nav"
 import Footer from "@/app/layout/Footer.vue"
 import LoadingState from "@/shared/ui/states/LoadingState.vue"
 import ToastNotification from "@/shared/ui/ToastNotification.vue"
@@ -92,6 +141,22 @@ const sidebarOpen = ref(false)
 
 /** 教师没有 OJ 段（绑定接口 403），入口也不显示 */
 const showOjNav = computed(() => auth.isLogin && !auth.isTeacher)
+
+/* ---------------- 内容红点（W5-10）：未登录不轮询 ---------------- */
+const unread = useUnreadCounts({ autoStart: false })
+const messagesBadge = computed(() => formatUnreadBadge(unread.messages.value))
+const broadcastsBadge = computed(() => formatUnreadBadge(unread.broadcasts.value))
+const totalBadge = computed(() => formatUnreadBadge(unread.total.value))
+
+// 只在登录态启动轮询：登录页 / 未登录不发未读请求，退出即停
+watch(
+  () => auth.isLogin,
+  (loggedIn) => {
+    if (loggedIn) unread.start()
+    else unread.stop()
+  },
+  { immediate: true },
+)
 
 /* ---------------- 主题（F04）：四档选择 + 三主题应用 ---------------- */
 const choice = ref<ThemeChoice>(
@@ -157,6 +222,10 @@ watch(choice, syncTheme)
   gap: 4px;
 }
 .nav-group {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   margin: 12px 0 4px;
   padding: 0 10px;
   font-size: 11px;
@@ -165,12 +234,24 @@ watch(choice, syncTheme)
   letter-spacing: 0.04em;
 }
 .nav-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   padding: 8px 10px;
   border-radius: var(--r-ctl);
   color: var(--ink-2);
   text-decoration: none;
   font-size: 13px;
   font-weight: var(--fw-medium);
+}
+.nav-badge {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: var(--r-pill);
+  font-size: 10px;
+  line-height: 18px;
 }
 .nav-item.router-link-active {
   background: var(--card-2);
