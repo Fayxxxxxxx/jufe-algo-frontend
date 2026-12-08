@@ -7,9 +7,14 @@
     <div class="card-b">
       <ol class="steps">
         <li>打开浏览器插件（Tampermonkey 里的 JUFE Algo 同步脚本）。</li>
-        <li>在插件弹窗里粘贴下面的<strong>领取码</strong>，或直接打开授权链接。</li>
-        <li>回到本页等待状态变为「已生效」（插件会轮询领取）。</li>
+        <li>
+          插件会自动收到<strong>领取码与校验参数</strong>并轮询领取，无需手工粘贴；
+          若插件没有反应，再把下面的领取码粘贴到插件面板（兜底通道）。
+        </li>
+        <li>回到本页等待状态变为「已生效」。</li>
       </ol>
+
+      <p v-if="warning" class="warn" data-testid="grant-warning">{{ warning }}</p>
 
       <label class="fld">
         <span>授权链接（authorization_url）</span>
@@ -56,7 +61,11 @@ import { formatMonthDayTime } from "@/shared/utils/datetime"
 import { pluginPlatformLabel } from "../constants"
 import type { PluginAuthorizationGrant } from "../api"
 
-const props = defineProps<{ grant: PluginAuthorizationGrant | null }>()
+const props = defineProps<{
+  grant: PluginAuthorizationGrant | null
+  /** 非致命提示（例如 opener 被拦截，插件收不到校验参数） */
+  warning?: string
+}>()
 defineEmits<{ dismiss: [] }>()
 
 const copyHint = ref("")
@@ -150,5 +159,10 @@ input {
   margin: 0;
   font-size: 12px;
   color: var(--ok);
+}
+.warn {
+  margin: 0;
+  font-size: 12px;
+  color: var(--warn);
 }
 </style>

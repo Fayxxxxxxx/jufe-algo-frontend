@@ -21,6 +21,31 @@ const unreadState = vi.hoisted(() => ({
   total: { value: 0 },
 }))
 
+vi.mock("@/features/task", async () => {
+  const { computed } = await import("vue")
+  return {
+    useTaskBadge: () => ({
+      count: computed(() => 0),
+      loading: { value: false },
+      refresh: vi.fn(),
+    }),
+  }
+})
+
+vi.mock("@/features/team", async () => {
+  const { computed } = await import("vue")
+  return {
+    useTeamBadge: () => ({
+      counts: { value: null },
+      total: computed(() => 0),
+      loading: { value: false },
+      error: { value: "" },
+      refresh: vi.fn(),
+    }),
+    onTeamBadgeUpdated: () => () => {},
+  }
+})
+
 vi.mock("@/features/content", async () => {
   const { computed } = await import("vue")
   return {

@@ -215,3 +215,135 @@ describe("路由守卫（F03）", () => {
     expect(teacherRouter.currentRoute.value.name).toBe("BulletinNew")
   })
 })
+
+describe("任务与团队路由（W4）", () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+  })
+
+  it("未登录访问 /tasks 与 /teams → 登录页并带 redirect", async () => {
+    const tasksRouter = buildRouter()
+    await tasksRouter.push("/tasks")
+    expect(tasksRouter.currentRoute.value.name).toBe("Login")
+    expect(tasksRouter.currentRoute.value.query.redirect).toBe("/tasks")
+
+    const teamsRouter = buildRouter()
+    await teamsRouter.push("/teams")
+    expect(teamsRouter.currentRoute.value.name).toBe("Login")
+    expect(teamsRouter.currentRoute.value.query.redirect).toBe("/teams")
+  })
+
+  it("学生可进 /tasks/new、/teams/applications 与 /teams/:id（登录即可）", async () => {
+    mockSession("STUDENT")
+    const newTaskRouter = buildRouter()
+    await newTaskRouter.push("/tasks/new")
+    expect(newTaskRouter.currentRoute.value.name).toBe("TaskNew")
+
+    setActivePinia(createPinia())
+    mockSession("STUDENT")
+    const applicationsRouter = buildRouter()
+    await applicationsRouter.push("/teams/applications")
+    expect(applicationsRouter.currentRoute.value.name).toBe("TeamApplications")
+
+    setActivePinia(createPinia())
+    mockSession("STUDENT")
+    const detailRouter = buildRouter()
+    await detailRouter.push("/teams/0193e000-0000-7000-8000-000000000001")
+    expect(detailRouter.currentRoute.value.name).toBe("TeamDetail")
+  })
+
+  it("学生 / 教师访问 /admin/tasks 与 /admin/teams → /403（后台只放管理员）", async () => {
+    for (const role of ["STUDENT", "TEACHER"]) {
+      for (const path of ["/admin/tasks", "/admin/teams"]) {
+        setActivePinia(createPinia())
+        mockSession(role)
+        const router = buildRouter()
+        await router.push(path)
+        expect(router.currentRoute.value.name).toBe("Forbidden")
+        expect(router.currentRoute.value.query.reason).toBe("admin")
+      }
+    }
+  })
+
+  it("管理员可进 /admin/tasks 与 /admin/teams", async () => {
+    mockSession("ADMIN")
+    const tasksRouter = buildRouter()
+    await tasksRouter.push("/admin/tasks")
+    expect(tasksRouter.currentRoute.value.name).toBe("AdminTasks")
+
+    setActivePinia(createPinia())
+    mockSession("ADMIN")
+    const teamsRouter = buildRouter()
+    await teamsRouter.push("/admin/teams")
+    expect(teamsRouter.currentRoute.value.name).toBe("AdminTeams")
+  })
+})
+
+describe("插件授权与 OJ 绑定（W3）", () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+  })
+
+  it("未登录访问 /plugin/authorize 与 /me/oj → 登录页并带 redirect", async () => {
+    const authorizeRouter = buildRouter()
+    await authorizeRouter.push("/plugin/authorize")
+    expect(authorizeRouter.currentRoute.value.name).toBe("Login")
+    expect(authorizeRouter.currentRoute.value.query.redirect).toBe("/plugin/authorize")
+
+    const ojRouter = buildRouter()
+    await ojRouter.push("/me/oj")
+    expect(ojRouter.currentRoute.value.name).toBe("Login")
+    expect(ojRouter.currentRoute.value.query.redirect).toBe("/me/oj")
+  })
+
+  it("学生登录后可进 /plugin/authorize 与 /me/oj", async () => {
+    mockSession("STUDENT")
+    const authorizeRouter = buildRouter()
+    await authorizeRouter.push("/plugin/authorize")
+    expect(authorizeRouter.currentRoute.value.name).toBe("PluginAuthorize")
+
+    setActivePinia(createPinia())
+    mockSession("STUDENT")
+    const ojRouter = buildRouter()
+    await ojRouter.push("/me/oj")
+    expect(ojRouter.currentRoute.value.name).toBe("MeOj")
+  })
+})
+
+describe("内容编排 staff 守卫与后台审计（W5）", () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+  })
+
+  it("学生访问 /broadcasts/new 与 /bulletins/:id/edit → /403；管理员放行", async () => {
+    mockSession("STUDENT")
+    const broadcastsRouter = buildRouter()
+    await broadcastsRouter.push("/broadcasts/new")
+    expect(broadcastsRouter.currentRoute.value.name).toBe("Forbidden")
+
+    setActivePinia(createPinia())
+    mockSession("STUDENT")
+    const editRouter = buildRouter()
+    await editRouter.push("/bulletins/0193b000-0000-7000-8000-000000000001/edit")
+    expect(editRouter.currentRoute.value.name).toBe("Forbidden")
+
+    setActivePinia(createPinia())
+    mockSession("ADMIN")
+    const adminRouter = buildRouter()
+    await adminRouter.push("/broadcasts/new")
+    expect(adminRouter.currentRoute.value.name).toBe("BroadcastCompose")
+  })
+
+  it("管理员可进 /admin/operation-logs 与 /admin/system-configs", async () => {
+    mockSession("ADMIN")
+    const logsRouter = buildRouter()
+    await logsRouter.push("/admin/operation-logs")
+    expect(logsRouter.currentRoute.value.name).toBe("AdminOperationLogs")
+
+    setActivePinia(createPinia())
+    mockSession("ADMIN")
+    const configRouter = buildRouter()
+    await configRouter.push("/admin/system-configs")
+    expect(configRouter.currentRoute.value.name).toBe("AdminSystemConfigs")
+  })
+})

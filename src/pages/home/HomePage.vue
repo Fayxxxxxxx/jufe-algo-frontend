@@ -10,28 +10,36 @@
       </AppButton>
     </header>
 
-    <StatsSummaryCard
-      :statistics="statistics"
-      :loading="statisticsLoading"
-      :error-text="statisticsError"
-      @retry="loadStatistics"
-    />
+    <div class="home-grid">
+      <div class="home-main">
+        <StatsSummaryCard
+          :statistics="statistics"
+          :loading="statisticsLoading"
+          :error-text="statisticsError"
+          @retry="loadStatistics"
+        />
 
-    <StatsHeatmapCard
-      :heatmap="heatmap"
-      :mode="heatmapMode"
-      :loading="heatmapLoading"
-      :error-text="heatmapError"
-      @retry="loadHeatmap(heatmapMode)"
-      @mode="loadHeatmap"
-    />
+        <StatsHeatmapCard
+          :heatmap="heatmap"
+          :mode="heatmapMode"
+          :loading="heatmapLoading"
+          :error-text="heatmapError"
+          @retry="loadHeatmap(heatmapMode)"
+          @mode="loadHeatmap"
+        />
+      </div>
 
-    <PlatformStatsCard
-      :platforms="platforms"
-      :loading="platformsLoading"
-      :error-text="platformsError"
-      @retry="loadPlatforms"
-    />
+      <aside class="home-side">
+        <MyTasksCard />
+
+        <PlatformStatsCard
+          :platforms="platforms"
+          :loading="platformsLoading"
+          :error-text="platformsError"
+          @retry="loadPlatforms"
+        />
+      </aside>
+    </div>
   </section>
 </template>
 
@@ -50,6 +58,7 @@ import {
   StatsSummaryCard,
   useUserStats,
 } from "@/features/stats"
+import { MyTasksCard } from "@/features/task"
 import AppButton from "@/shared/ui/AppButton.vue"
 
 const auth = useAuthStore()
@@ -93,7 +102,25 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   gap: 16px;
-  max-width: 1100px;
+  max-width: 1200px;
+}
+.home-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 16px;
+  align-items: start;
+}
+.home-main,
+.home-side {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+@media (max-width: 1024px) {
+  .home-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .page-h {
   display: flex;

@@ -1,9 +1,11 @@
 /**
- * 插件授权状态编排（W3e-02）。
+ * 插件授权状态编排（W3e-02 / W3d-07）。
  *
- * 关键约束（契约 + 08 §2.9）：
+ * 关键约束（契约 + 08 §2.8/§2.9）：
  * - create 返回的 claim_code **只出现一次**，不回填、不持久化、不写日志；
  * - 领取以 claim-code 轮询为主通道，所以页面要轮询「列表里是否已 ACTIVE」；
+ * - PKCE verifier 由授权页生成，只能交给**打开本页的插件窗口**（洛谷/QOJ opener）：
+ *   targetOrigin 必须是 pluginSync 的 opener 白名单，用本站 origin 会被浏览器静默丢弃（I-172）；
  * - 不假设插件已安装：文案一律「请在浏览器插件里完成」，并提供安装说明入口。
  */
 import { computed, ref } from "vue"
@@ -17,6 +19,59 @@ import {
 } from "./api"
 import { problemMessage } from "@/shared/api/problem"
 import { createPkcePair } from "./pkce"
+import {
+  buildPluginClaimMessage,
+  buildPluginPkceMessage,
+  postPluginMessagesToOpener,
+  resolvePluginOpenerOriginsFromContext,
+  type PluginMessageTarget,
+  type PluginOpenerPostResult,
+} from "@/shared/utils/pluginSync"
+
+/** 授权页能拿到的 opener 上下文（window 在测试里可缺省）。 */
+export interface OpenerContext {
+  opener: PluginMessageTarget | null
+  search: string
+  referrer: string
+}
+
+const readOpenerContext = (): OpenerContext => {
+  if (typeof window === "undefined") return { opener: null, search: "", referrer: "" }
+  const opener = window.opener as unknown as PluginMessageTarget | null
+  const referrer = typeof document !== "undefined" ? document.referrer : ""
+  return { opener, search: window.location.search, referrer }
+}
+
+export interface NotifyOpenerInput extends OpenerContext {
+  platform: PluginPlatform
+  /** 授权页自己生成的 PKCE verifier（只经 postMessage 交接，不落存储/URL/日志）。 */
+  verifier: string
+  grant: PluginAuthorizationGrant
+}
+
+/**
+ * 把「PKCE verifier + 领取码」发给打开授权页的插件窗口（I-172 修复点）。
+ *
+ * targetOrigin 只取 pluginSync 白名单里的 opener origin（query.origin → referrer → 平台候选），
+ * 绝不使用 window.location.origin（本站与洛谷/QOJ 跨域，传错会被静默丢弃）。
+ * 没有 opener（直接访问本页）时不发任何消息，避免 verifier 外泄。
+ */
+export const notifyOpenerAuthorization = (input: NotifyOpenerInput): PluginOpenerPostResult => {
+  const resolution = resolvePluginOpenerOriginsFromContext({
+    search: input.search,
+    referrer: input.referrer,
+    platform: input.platform,
+  })
+  const messages = [
+    buildPluginPkceMessage(input.platform, input.verifier),
+    buildPluginClaimMessage(
+      input.platform,
+      input.grant.claim_code,
+      input.grant.claim_code_expires_at,
+    ),
+  ]
+  return postPluginMessagesToOpener(input.opener, messages, resolution.candidates)
+}
 
 export const usePluginAuthorizations = () => {
   const items = ref<PluginAuthorization[]>([])
@@ -28,6 +83,8 @@ export const usePluginAuthorizations = () => {
   const grant = ref<PluginAuthorizationGrant | null>(null)
   const granting = ref(false)
   const grantError = ref("")
+  /** 非致命提示（例如 opener 被浏览器拦截导致插件收不到 verifier） */
+  const grantWarning = ref("")
 
   const activeItems = computed(() => items.value.filter((item) => item.status === "ACTIVE"))
   const pendingItems = computed(() => items.value.filter((item) => item.status === "PENDING"))
@@ -49,33 +106,20 @@ export const usePluginAuthorizations = () => {
 
   /**
    * 发起授权：本地生成 PKCE（S256），只提交 challenge；
-   * verifier 通过 postMessage 交给打开本页的插件（opener），**不落存储、不写日志、不进 URL**。
+   * verifier 与 claim_code 通过 postMessage 交给打开本页的插件（opener），
+   * **不落存储、不写日志、不进 URL**；插件仍以 claim 轮询为主通道，手工粘贴是兜底。
    * 成功返回一次性 grant（含 claim_code），失败返回文案。
    */
   const create = async (platform: PluginPlatform): Promise<string> => {
     granting.value = true
     grantError.value = ""
+    grantWarning.value = ""
     let challenge: string
+    let verifier: string
     try {
       const pair = await createPkcePair()
       challenge = pair.challenge
-      // 只在「由插件 window.open 打开」时回传 verifier（标准 PKCE 交接）；
-      // 直接访问本页时 opener 为空，verifier 不外泄（该场景也领不到 code）。
-      if (typeof window !== "undefined" && window.opener) {
-        try {
-          window.opener.postMessage(
-            {
-              type: "jufe-algo:plugin-pkce",
-              platform,
-              code_verifier: pair.verifier,
-            },
-            window.location.origin,
-          )
-        } catch {
-          // opener 不可达（跨域/被浏览器拦截）不影响授权创建：插件仍可用 claim_code 领取，
-          // 只是拿不到 verifier（该场景需要用户回到插件重新走一次授权）。
-        }
-      }
+      verifier = pair.verifier
     } catch {
       granting.value = false
       grantError.value = "当前浏览器环境不支持 PKCE（需要 WebCrypto），请更换浏览器后重试。"
@@ -89,6 +133,20 @@ export const usePluginAuthorizations = () => {
       return grantError.value
     }
     grant.value = result.data
+    if (result.data) {
+      const posted = notifyOpenerAuthorization({
+        ...readOpenerContext(),
+        platform,
+        verifier,
+        grant: result.data,
+      })
+      if (posted.attemptedOrigins.length === 0) {
+        grantWarning.value =
+          "没有可用的插件窗口来源：请从浏览器插件面板点「连接」打开本页，否则插件收不到校验参数。"
+      } else if (posted.postedOrigins.length === 0) {
+        grantWarning.value = "插件窗口不在白名单来源内：请从插件面板重新打开授权页。"
+      }
+    }
     await load()
     return ""
   }
@@ -97,6 +155,7 @@ export const usePluginAuthorizations = () => {
   const dismissGrant = (): void => {
     grant.value = null
     grantError.value = ""
+    grantWarning.value = ""
   }
 
   const revoke = async (id: string): Promise<string> => {
@@ -122,6 +181,7 @@ export const usePluginAuthorizations = () => {
     grant,
     granting,
     grantError,
+    grantWarning,
     load,
     create,
     dismissGrant,

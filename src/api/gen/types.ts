@@ -927,7 +927,7 @@ export interface paths {
     patch?: never
     trace?: never
   }
-  "/api/culture/articles": {
+  "/api/tasks": {
     parameters: {
       query?: never
       header?: never
@@ -935,406 +935,192 @@ export interface paths {
       cookie?: never
     }
     /**
-     * 文化文章列表
-     * @description 游标分页列出文章，支持 category/status/pinned 过滤；排序固定 `pinned DESC, published_at DESC`
-     *     （published_at 为空的未发布文章排最后），不返回 total（00 §5.1 #5）。**列表项不含 content_md**，正文只在详情返回。
-     *
-     *     可见性：学生只可见 PUBLISHED，传其他 status 返回 403 PERMISSION_DENIED；
-     *     staff（教师/助教/管理员）可显式查询 PENDING/REJECTED/ARCHIVED；不传 status 时按 PUBLISHED 处理。
-     *     category=HONOR 一律 400 INVALID_ARGUMENT：HONOR 只作荣誉墙条目的关联长文，不进普通文章列表（08 §2.13-7）。
+     * 任务列表
+     * @description 游标分页，按 created_at 倒序。可见范围：创建者看自己创建的；staff（助教/管理员/教师）看全部；
+     *     学生看被布置到自己的任务（CLASS/TEAM/USER 目标解析命中且账号 ACTIVE）。
+     *     status 缺省 ACTIVE；ARCHIVED 只有显式过滤才返回。target_type 与 target_id 必须同时提供（否则 422）。
+     *     my_completed 为当前用户在该任务的完成状态（非任务成员为 null）。
+     *     响应另带 data_synced_at「数据同步至」水位（全局 MAX(last_success_at)，非按用户；无成功同步为 null）。
      */
-    get: operations["getCultureArticles"]
+    get: operations["getTasks"]
     put?: never
     /**
-     * 创建文化文章（投稿 / 直接发布）
-     * @description 学生投稿 → PENDING（待审）；拥 culture.publish_direct 的 staff（助教/教师/管理员）→ PUBLISHED 且 published_at=now
-     *     （08 §2.13-1、§0.1）。status/pinned/author 由服务端决定，请求体不接受（additionalProperties: false → 400）。
-     *     content_md 只存 Markdown 源、不渲染；author_name 落作者姓名快照（删号/改名后仍可读）。
-     *     cover_asset_id 必须是本人已上传的图片，否则 422 UNPROCESSABLE。成功 201 + Location: /api/culture/articles/{id}。
+     * 创建任务
+     * @description targets（CLASS/TEAM/USER 混选）+ items（PROBLEM/COUNT/MANUAL），201 + Location: /api/tasks/{id}。
+     *     权限（08 §0.1）：学生仅 target=自己；助教限本人选班班（CLASS 且本班）；组长限本队；
+     *     教师/管理员不限。目标对象不存在 404；对无权对象布置 403。
+     *     校验上限（422 UNPROCESSABLE，R-W4-12）：标题 1..200；due_at>start_at 且跨度≤366 天；
+     *     items≤50；targets≤50；题项字段必须与 type 匹配。
      */
-    post: operations["postCultureArticle"]
+    post: operations["postTask"]
     delete?: never
     options?: never
     head?: never
     patch?: never
     trace?: never
   }
-  "/api/culture/articles/{id}": {
+  "/api/tasks/{id}": {
     parameters: {
       query?: never
       header?: never
       path: {
-        /** @description 文章 UUIDv7。 */
+        /** @description 任务 UUIDv7。 */
         id: string
       }
       cookie?: never
     }
     /**
-     * 文化文章详情
-     * @description 返回正文 content_md 与**当前用户视角**的 liked/favorited（这两个字段只在详情返回，列表不带）。
-     *     可见性：非 PUBLISHED 的文章仅作者与 staff 可见，其他人一律 404（不返回 403，避免泄露存在性）。
-     *     view_count/like_count/favorite_count 是服务端维护的冗余计数（08 §2.13），恒 ≥0。
+     * 任务详情
+     * @description 创建者、staff 或该任务的成员可读；其它学生 403 PERMISSION_DENIED。
+     *     返回全量 targets/items（各≤50）与当前用户完成状态 my_completed。
      */
-    get: operations["getCultureArticle"]
-    put?: never
-    post?: never
-    /**
-     * 归档文化文章
-     * @description 删除即归档（PUBLISHED→ARCHIVED），204 无响应体（00 §5.1 #1）。作者本人或 staff 可归档；
-     *     其他人 403 PERMISSION_DENIED，不存在 404。已 ARCHIVED 视为幂等仍返回 204；
-     *     状态机不允许归档的状态（PENDING/REJECTED/DRAFT）返回 409 FAILED_PRECONDITION。
-     *     归档不删荣誉墙条目：honors.article_id 由应用置 NULL（08 §2.13-6）。
-     */
-    delete: operations["deleteCultureArticle"]
-    options?: never
-    head?: never
-    /**
-     * 更新文化文章（内容编辑 / 审核 / 置顶）
-     * @description 同一 PATCH 承担三件事，**按字段判权限**（08 §2.13、§3 状态机）：
-     *
-     *     1. **作者改内容**（title/summary/content_md/tags/cover_asset_id）：作者本人；改后状态回 PENDING、pinned=false、
-     *        清空 reject_reason（防「先审后改」）。
-     *     2. **staff 审核 status**：仅 PENDING→PUBLISHED / PENDING→REJECTED（REJECTED 必须同时给 reject_reason，
-     *        缺失返回 422 UNPROCESSABLE）；DRAFT→PUBLISHED 仅 staff。
-     *     3. **staff 置顶 pinned**：culture.pin（教师/管理员），全局置顶 ≤3 篇，超限 409 FAILED_PRECONDITION。
-     *
-     *     越权字段返回 403 PERMISSION_DENIED（学生改 status/pinned、助教置顶、非作者非 staff 改内容）；
-     *     状态机不允许的迁移返回 409 FAILED_PRECONDITION；空对象请求 400 INVALID_ARGUMENT。
-     */
-    patch: operations["patchCultureArticle"]
-    trace?: never
-  }
-  "/api/culture/articles/{id}/likes": {
-    parameters: {
-      query?: never
-      header?: never
-      path: {
-        /** @description 文章 UUIDv7。 */
-        id: string
-      }
-      cookie?: never
-    }
-    get?: never
-    /**
-     * 点赞文章（幂等）
-     * @description 幂等：已点赞再 PUT 仍 200 且计数不变（08 §2.13-3）；计数在事务内 ±1 且恒 ≥0，由服务端维护。
-     *     仅 PUBLISHED 文章可互动，否则 409 FAILED_PRECONDITION；不可见或不存在的文章 404。
-     */
-    put: operations["putCultureArticleLike"]
-    post?: never
-    /**
-     * 取消点赞（幂等）
-     * @description 幂等：未点赞再 DELETE 仍 200 且计数不变。仅 PUBLISHED 文章可互动，否则 409 FAILED_PRECONDITION；
-     *     不可见或不存在的文章 404。
-     */
-    delete: operations["deleteCultureArticleLike"]
-    options?: never
-    head?: never
-    patch?: never
-    trace?: never
-  }
-  "/api/culture/articles/{id}/favorites": {
-    parameters: {
-      query?: never
-      header?: never
-      path: {
-        /** @description 文章 UUIDv7。 */
-        id: string
-      }
-      cookie?: never
-    }
-    get?: never
-    /**
-     * 收藏文章（幂等）
-     * @description 幂等：已收藏再 PUT 仍 200 且计数不变（08 §2.13-3）；计数在事务内 ±1 且恒 ≥0，由服务端维护。
-     *     仅 PUBLISHED 文章可互动，否则 409 FAILED_PRECONDITION；不可见或不存在的文章 404。
-     */
-    put: operations["putCultureArticleFavorite"]
-    post?: never
-    /**
-     * 取消收藏（幂等）
-     * @description 幂等：未收藏再 DELETE 仍 200 且计数不变。仅 PUBLISHED 文章可互动，否则 409 FAILED_PRECONDITION；
-     *     不可见或不存在的文章 404。
-     */
-    delete: operations["deleteCultureArticleFavorite"]
-    options?: never
-    head?: never
-    patch?: never
-    trace?: never
-  }
-  "/api/culture/assets": {
-    parameters: {
-      query?: never
-      header?: never
-      path?: never
-      cookie?: never
-    }
-    /**
-     * 我的图片资产列表
-     * @description 游标分页列出**本人上传**的图片资产（发布文章选封面时用）。不返回 stored_name 与任何落盘路径；
-     *     他人上传的资产只能通过 GET /api/culture/assets/{id} 按 id 直接读取。
-     */
-    get: operations["getCultureAssets"]
-    put?: never
-    /**
-     * 上传文化图片（multipart）
-     * @description 单文件，multipart/form-data 字段名 `file`。上限 2MB、仅 jpeg/png/webp（08 §2.13-4、§2.13-8）：
-     *     - 文件 >2MB → 413 PAYLOAD_TOO_LARGE；
-     *     - 声明的 part Content-Type 不在白名单 → 415 UNSUPPORTED_MEDIA_TYPE；
-     *     - 服务端按字节嗅探，嗅探结果与声明不符或图片解码失败 → 422 UNPROCESSABLE。
-     *
-     *     落盘使用服务端随机文件名（扩展名由服务端决定），原始文件名只作元数据；**响应不含任何服务器路径**。
-     *     成功 201 + Location: /api/culture/assets/{id}。
-     */
-    post: operations["postCultureAsset"]
-    delete?: never
-    options?: never
-    head?: never
-    patch?: never
-    trace?: never
-  }
-  "/api/culture/assets/{id}": {
-    parameters: {
-      query?: never
-      header?: never
-      path: {
-        /** @description 图片资产 UUIDv7。 */
-        id: string
-      }
-      cookie?: never
-    }
-    /**
-     * 读取文化图片（二进制）
-     * @description 返回图片二进制，Content-Type 为服务端登记的真实类型（image/jpeg / image/png / image/webp）。
-     *     响应头固定：`Cache-Control: private, max-age=86400`（私有缓存一天，不进共享缓存）、
-     *     `X-Content-Type-Options: nosniff`（禁止浏览器嗅探）、`ETag`（内容指纹，供条件请求校验）。
-     *     契约不暴露服务器本地路径或存储名；不存在 404。
-     */
-    get: operations["getCultureAsset"]
+    get: operations["getTask"]
     put?: never
     post?: never
     delete?: never
     options?: never
     head?: never
-    patch?: never
+    /**
+     * 修改任务（旧任务归档 + 新建）
+     * @description 修改语义固定为「旧任务归档 + 新建」（08 §2.11-4、R-W4-6）：请求体与创建相同，
+     *     同一事务内对旧任务行加锁、写归档快照并创建新任务。
+     *     成功返回 **201 + Location: /api/tasks/{新id}**，body 为 {task, archived_task_id}。
+     *     只有创建者/管理员可改；旧任务已 ARCHIVED 返回 409 FAILED_PRECONDITION。
+     */
+    patch: operations["patchTask"]
     trace?: never
   }
-  "/api/culture/honors": {
-    parameters: {
-      query?: never
-      header?: never
-      path?: never
-      cookie?: never
-    }
-    /**
-     * 荣誉墙列表
-     * @description 游标分页列出荣誉条目，排序 awarded_on DESC（空值排最后）、created_at DESC。
-     *     member_user_ids 是权威成员集合，members 是 IAM 批量补全的展示行（已删号成员 name 为 null，08 §2.13-5）。
-     */
-    get: operations["getCultureHonors"]
-    put?: never
-    /**
-     * 新增荣誉墙条目（管理员/教师）
-     * @description 仅 culture.honor_write（管理员与教师）；助教与学生 403 PERMISSION_DENIED（08 §0.1）。
-     *     certificate_asset_id/article_id 为**逻辑引用、无 FK**（07 §3.8）：引用目标不存在或已删除时返回 422 UNPROCESSABLE。
-     *     成功 201 + Location: /api/culture/honors/{id}。
-     */
-    post: operations["postCultureHonor"]
-    delete?: never
-    options?: never
-    head?: never
-    patch?: never
-    trace?: never
-  }
-  "/api/culture/honors/{id}": {
+  "/api/tasks/{id}/archive": {
     parameters: {
       query?: never
       header?: never
       path: {
-        /** @description 荣誉条目 UUIDv7。 */
-        id: string
-      }
-      cookie?: never
-    }
-    /**
-     * 荣誉条目详情
-     * @description 所有登录用户可读；不存在 404。
-     */
-    get: operations["getCultureHonor"]
-    put?: never
-    post?: never
-    /**
-     * 删除荣誉墙条目（管理员/教师）
-     * @description 物理删除该条目（culture.honors 无软删状态），204 无响应体；其他人 403，不存在 404。
-     *     删除文章或图片**不会**连带删除荣誉条目（08 §2.13-6）。
-     */
-    delete: operations["deleteCultureHonor"]
-    options?: never
-    head?: never
-    /**
-     * 更新荣誉墙条目（管理员/教师）
-     * @description 仅 culture.honor_write（管理员与教师），其他人 403 PERMISSION_DENIED。字段全可选；
-     *     member_user_ids 出现即**整体替换**（空数组 = 清空成员）。空对象请求 400 INVALID_ARGUMENT。
-     */
-    patch: operations["patchCultureHonor"]
-    trace?: never
-  }
-  "/api/bulletins": {
-    parameters: {
-      query?: never
-      header?: never
-      path?: never
-      cookie?: never
-    }
-    /**
-     * 公告列表
-     * @description 所有登录用户可读。游标分页，排序固定 is_pinned DESC, created_at DESC（并列按 id DESC 保证游标稳定），
-     *     不返回 total（00 §5.1 #5）；未知查询参数或非法游标返回 400 INVALID_ARGUMENT。
-     *     **列表项不含 content_md**，正文只在详情返回。
-     */
-    get: operations["getBulletins"]
-    put?: never
-    /**
-     * 发布公告（staff）
-     * @description 仅 bulletin.write（助教/管理员/教师）可写，学生 403 PERMISSION_DENIED（08 §0.1）；
-     *     is_pinned 同样由 bulletin.write 直接设置，**公告置顶没有篇数上限**（与文化置顶 ≤3 的规则不同）。
-     *     title 1..200、content_md 1..200000 且**必填非空**（07 §3.9 content_md NOT NULL；08 §2.14-1）；
-     *     content_md 只存 Markdown 源，服务端不渲染、不执行 HTML。author_id/author_name 取自会话，
-     *     author_name 落姓名快照（删号/改名后公告仍按快照展示）。成功 201 + Location: /api/bulletins/{id}。
-     */
-    post: operations["postBulletin"]
-    delete?: never
-    options?: never
-    head?: never
-    patch?: never
-    trace?: never
-  }
-  "/api/bulletins/{id}": {
-    parameters: {
-      query?: never
-      header?: never
-      path: {
-        /** @description 公告 UUIDv7。 */
-        id: string
-      }
-      cookie?: never
-    }
-    /**
-     * 公告详情
-     * @description 所有登录用户可读；不存在 404 NOT_FOUND。返回正文 content_md。
-     */
-    get: operations["getBulletin"]
-    put?: never
-    post?: never
-    /**
-     * 删除公告（staff）
-     * @description 仅 bulletin.write（助教/管理员/教师）可删，学生 403 PERMISSION_DENIED。公告表无状态列，
-     *     删除为**物理删除、不可恢复**（不走归档；08 §2.14 未定义公告状态机）。成功 204 无响应体；
-     *     不存在 404 NOT_FOUND（重复删除同样 404）。
-     */
-    delete: operations["deleteBulletin"]
-    options?: never
-    head?: never
-    /**
-     * 更新公告（staff）
-     * @description 仅 bulletin.write（助教/管理员/教师）可改，学生 403 PERMISSION_DENIED。字段全可选，出现即更新：
-     *     title 1..200、content_md 1..200000（不接受空串清空正文）、is_pinned 布尔；
-     *     空对象请求 400 INVALID_ARGUMENT。不存在 404。返回更新后的完整公告（含正文）。
-     */
-    patch: operations["patchBulletin"]
-    trace?: never
-  }
-  "/api/conversations": {
-    parameters: {
-      query?: never
-      header?: never
-      path?: never
-      cookie?: never
-    }
-    /**
-     * 我的会话列表
-     * @description 只返回当前用户参与的会话（user_a_id 或 user_b_id = 我），对端投影为 peer_user_id/peer_name。
-     *     游标分页，排序 last_message_at DESC NULLS LAST, created_at DESC, id DESC（尚未发消息的新会话排最后），
-     *     不返回 total。last_message_preview 为最后一条消息正文的服务端截断（最多 80 个 Unicode 字符，
-     *     不追加省略号）；unread_count 为该会话中 receiver=me 且 read_at IS NULL 的消息数。
-     */
-    get: operations["getConversations"]
-    put?: never
-    /**
-     * 发起会话（get-or-create）
-     * @description 按规范化 pair 取或建会话（DB CHECK user_a_id<user_b_id + UNIQUE(user_a_id,user_b_id)，07 §3.9）：
-     *     **已存在返回 200（同一会话 id 不变）；不存在则新建并 201 + Location: /api/conversations/{id}**。
-     *     并发重复创建由唯一约束兜底：冲突后回读返回既有会话（200），不返回 409。
-     *     校验：peer_user_id = 自己 → 422 UNPROCESSABLE；peer 不存在、已删除或 DISABLED → 404 NOT_FOUND
-     *     （不泄露账号状态）；不按班级/团队限制对象（08 §0.1 conversation.read_write 无范围谓词）。
-     *     账号删除时由 CNT Purger 删除该用户参与的会话与消息（08 §2.18）。
-     */
-    post: operations["postConversation"]
-    delete?: never
-    options?: never
-    head?: never
-    patch?: never
-    trace?: never
-  }
-  "/api/conversations/{id}": {
-    parameters: {
-      query?: never
-      header?: never
-      path: {
-        /** @description 会话 UUIDv7。 */
+        /** @description 任务 UUIDv7。 */
         id: string
       }
       cookie?: never
     }
     get?: never
     put?: never
-    post?: never
-    delete?: never
-    options?: never
-    head?: never
     /**
-     * 标记会话已读
-     * @description 仅会话参与者可调用；非参与者、会话不存在或已随删号清除一律 404 NOT_FOUND（不返回 403，避免泄露存在性）。
-     *     事务内把该会话中 receiver=me 且 read_at IS NULL 的消息全部置 read_at=now()，返回本次标记条数 read
-     *     与操作后剩余未读数 unread_count（正常情况下为 0；并发插入的新消息由后续
-     *     GET /api/content/unread-counts 校正）。幂等：无未读时重复调用返回 read=0、unread_count=0。
-     *     请求无 body。
+     * 归档任务
+     * @description 显式归档（ACTIVE→ARCHIVED，08 §3 状态机）：事务内对 tasks 行加锁，写 task_archives 快照
+     *     （algorithm_version=task-snapshot-v1）与 archived_at。创建者/管理员可归档。
+     *     重复归档返回 409 FAILED_PRECONDITION；归档后进入只读快照模式（统计/进度/汇总不再实时判定）。
      */
-    patch: operations["patchConversation"]
-    trace?: never
-  }
-  "/api/conversations/{id}/messages": {
-    parameters: {
-      query?: never
-      header?: never
-      path: {
-        /** @description 会话 UUIDv7。 */
-        id: string
-      }
-      cookie?: never
-    }
-    /**
-     * 会话消息列表
-     * @description 仅会话参与者可读；非参与者或会话不存在一律 404 NOT_FOUND（不泄露存在性）。游标分页，排序
-     *     created_at DESC, id DESC，不返回 total。read_at 为对端读取该消息的时间，未读为 null。
-     */
-    get: operations["getConversationMessages"]
-    put?: never
-    /**
-     * 发送私信
-     * @description 仅会话参与者可发；非参与者或会话不存在一律 404。sender=我、receiver=会话对端（服务端决定，
-     *     请求体不接受）；body 先 trim 首尾空白，trim 后必须 1..2000 字符，空白正文 422 UNPROCESSABLE。
-     *     同事务内更新 conversations.last_message_at=now()；不会改变我自己的未读数。
-     *     成功 201 + Location: /api/conversations/{id}/messages/{message_id}。
-     */
-    post: operations["postConversationMessage"]
+    post: operations["postTaskArchive"]
     delete?: never
     options?: never
     head?: never
     patch?: never
     trace?: never
   }
-  "/api/broadcasts": {
+  "/api/tasks/{id}/statistics": {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 任务 UUIDv7。 */
+        id: string
+      }
+      cookie?: never
+    }
+    /**
+     * 任务统计（完成率/题项统计）
+     * @description 返回完成人数、完成率与题项级完成数。ACTIVE 实时判定（唯一入口 Judge()）；
+     *     ARCHIVED 只读归档快照（from_snapshot=true），不重新判定、不解析成员（R-W4-4）。
+     *     权限：创建者/staff；助教仅本人选班班；学生 403（08 §0.1 task.stats_export）。
+     */
+    get: operations["getTaskStatistics"]
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  "/api/tasks/{id}/progress": {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 任务 UUIDv7。 */
+        id: string
+      }
+      cookie?: never
+    }
+    /**
+     * 任务成员进度
+     * @description 成员进度：每成员 done/total/percent 与逐题项明细（items，供教师端人工确认矩阵）。
+     *     ACTIVE 按当前 targets 实时解析成员（仅 status=ACTIVE 用户）并实时判定；
+     *     ARCHIVED 只读归档快照（from_snapshot=true，成员与确认状态冻结）。
+     *     权限：创建者/staff，以及该任务的成员（学生可读自己参与的任务进度；响应不含学号/邮箱）。
+     */
+    get: operations["getTaskProgress"]
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  "/api/tasks/{id}/checks": {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 任务 UUIDv7。 */
+        id: string
+      }
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * 人工确认 / 撤销（MANUAL）
+     * @description checked=true 写入 task_checks（人工确认优先于自动判定）；checked=false 删除该行（撤销后回自动判定）。
+     *     仅 MANUAL 题项接受（PROBLEM/COUNT 返回 422 UNPROCESSABLE）；user_id 必须是任务当前成员（否则 404）；
+     *     题项必须属于该任务（否则 404）。ARCHIVED 任务返回 409 FAILED_PRECONDITION。
+     *     权限（08 §0.1 task.manual_check）：教师/管理员；助教仅本人选班班；学生 403。
+     */
+    post: operations["postTaskCheck"]
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  "/api/task-targets/{type}/{id}/summary": {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 对象类型。 */
+        type: components["schemas"]["TaskTargetType"]
+        /** @description 对象 ID（班级/团队/用户 UUIDv7）。 */
+        id: string
+      }
+      cookie?: never
+    }
+    /**
+     * 对象任务汇总
+     * @description 布置到该 CLASS/TEAM/USER 的任务汇总列表（**只回计数，不回成员明细**）：taskId/title/status/
+     *     due_at/item_count/total_members/done_members/completion_rate。status 缺省 ACTIVE（ALL 含 ARCHIVED）。
+     *     目标成员按当前实时解析；ARCHIVED 任务读归档快照。对象不存在 404。
+     *     权限（08 §2.11-6，修复旧 IDOR）：staff，或该对象的成员（本人班/队/用户）；否则 403。
+     */
+    get: operations["getTaskTargetSummary"]
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  "/api/task-badge-counts": {
     parameters: {
       query?: never
       header?: never
@@ -1342,39 +1128,231 @@ export interface paths {
       cookie?: never
     }
     /**
-     * 群发消息中心
-     * @description 缺省 scope=received：返回**投递给我**的群发（join broadcast_deliveries，含本条 delivery 的 read_at），
-     *     排序 (read_at IS NULL) DESC, broadcasts.created_at DESC, id DESC（未读优先、再按时间倒序），
-     *     游标分页、不返回 total。
-     *     staff（broadcast.send）传 scope=sent 查看自己发出的群发（author_id=me），排序 broadcasts.created_at DESC, id DESC；
-     *     非 staff 传 scope=sent 返回 403 PERMISSION_DENIED。sent 结果的 read_at 恒为 null（该字段只表达接收方已读）。
-     *     投递由异步作业写入：刚创建（202）的群发可能暂时不在 received 结果里，轮询本接口观察。
+     * 任务红点
+     * @description 别人布置给我且未完成的任务数（R-W4-11）：自建任务不计、ARCHIVED 不计；
+     *     完成度统一走 Judge()（人工确认优先）。用于侧栏「任务」数字与首页未完成卡。
      */
-    get: operations["getBroadcasts"]
+    get: operations["getTaskBadgeCounts"]
     put?: never
-    /**
-     * 发送群发（staff，异步投递）
-     * @description 仅 broadcast.send（助教/管理员/教师）可发，学生 403 PERMISSION_DENIED（08 §0.1）；受应用层限流，
-     *     超限 429 RATE_LIMITED + Retry-After（ADR-010）。同一事务内写 broadcasts（author_name 快照）并投递
-     *     River 作业；作业为该广播给**执行时 ACTIVE 的用户**写 broadcast_deliveries
-     *     （PK(broadcast_id,user_id)，ON CONFLICT DO NOTHING，重跑幂等、不重复投递）。
-     *     接口立即返回 202 + Location: /api/broadcasts/{id} + Retry-After，不等投递完成；
-     *     客户端轮询 GET /api/broadcasts?scope=sent 观察自己发出的群发。
-     *     本接口不使用 Idempotency-Key（00 §5.4 仅导出与插件 claim 使用幂等键），重复提交会创建多条群发。
-     */
-    post: operations["postBroadcast"]
+    post?: never
     delete?: never
     options?: never
     head?: never
     patch?: never
     trace?: never
   }
-  "/api/broadcasts/{id}/read": {
+  "/api/teams": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * 团队列表
+     * @description 游标分页，按 created_at 倒序。keyword 对队名做大小写不敏感模糊匹配；status 缺省 ACTIVE。
+     *     登录态均可读（教师只读，08 §2.12-4）。
+     */
+    get: operations["getTeams"]
+    put?: never
+    /**
+     * 创建团队
+     * @description 建队者自动成为 LEADER，201 + Location: /api/teams/{id}（08 §2.12-1）。
+     *     一人一队：已在 ACTIVE 团队返回 409 ALREADY_EXISTS；ACTIVE 队名（大小写不敏感）重复同样
+     *     409 ALREADY_EXISTS。教师禁止建队（403）；含队长成员上限 10。
+     */
+    post: operations["postTeam"]
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  "/api/teams/{id}": {
     parameters: {
       query?: never
       header?: never
       path: {
-        /** @description 群发 UUIDv7（broadcasts.id）。 */
+        /** @description 团队 UUIDv7。 */
+        id: string
+      }
+      cookie?: never
+    }
+    /**
+     * 团队详情
+     * @description 登录态均可读（教师只读）；含当前用户在队内的 my_role。
+     */
+    get: operations["getTeam"]
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    /**
+     * 修改团队（组长/管理员）
+     * @description 可改名称/简介/公告（08 §2.12-3）；组长或管理员。改名与其它 ACTIVE 队伍冲突 409 ALREADY_EXISTS；
+     *     已解散团队 409 FAILED_PRECONDITION；教师 403。
+     */
+    patch: operations["patchTeam"]
+    trace?: never
+  }
+  "/api/teams/{id}/disband": {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 团队 UUIDv7。 */
+        id: string
+      }
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * 解散团队（二次确认）
+     * @description body.confirm_name 必须与当前队名完全一致，不一致 422 UNPROCESSABLE（防误触）。
+     *     组长或管理员；同一事务把 status→DISBANDED、删除成员行、取消 PENDING 申请（08 §2.12-3）。
+     *     已解散 409 FAILED_PRECONDITION。返回解散后的 Team（member_count=0）。
+     */
+    post: operations["postTeamDisband"]
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  "/api/teams/{id}/members": {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 团队 UUIDv7。 */
+        id: string
+      }
+      cookie?: never
+    }
+    /**
+     * 团队成员
+     * @description 返回 userId/username/name/role/joined_at；**不返回学号与邮箱**（08 §0.1）。
+     *     成员数含队长 ≤10，不分页。
+     */
+    get: operations["getTeamMembers"]
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  "/api/teams/{id}/members/{userId}": {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 团队 UUIDv7。 */
+        id: string
+        /** @description 被移出的用户 UUIDv7。 */
+        userId: string
+      }
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    /**
+     * 移出成员（组长/管理员）
+     * @description 组长或管理员可踢人；不能踢组长（返回 409 FAILED_PRECONDITION，需先转让或解散）；
+     *     目标不是本队成员 404。移除后该用户可立即入新队。成功 204 无响应体。
+     */
+    delete: operations["deleteTeamMember"]
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  "/api/teams/{id}/leave": {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 团队 UUIDv7。 */
+        id: string
+      }
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * 退出团队
+     * @description 本人退出（08 §2.12-3）：组长必须先转让（409 FAILED_PRECONDITION）；非成员 404。
+     *     成功后 204，立即可加入新队。
+     */
+    post: operations["postTeamLeave"]
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  "/api/team-ownership-transfers": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * 转让队长
+     * @description 组长或管理员发起；to_user_id 必须是本队成员（否则 422 UNPROCESSABLE；用户不存在 404）。
+     *     事务内旧组长降为 MEMBER、新组长升为 LEADER（08 §2.12-3）；已解散团队 409 FAILED_PRECONDITION。
+     *     转让不是可寻址资源，返回 200 + 更新后的 Team（leader 已切换）。
+     */
+    post: operations["postTeamOwnershipTransfer"]
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  "/api/team-applications": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * 入队申请列表
+     * @description scope=MINE（缺省）返回我发出的申请；scope=REVIEW 返回待我审批的申请
+     *     （组长=本队；管理员=全部；教师请求 REVIEW 403）。status 缺省随 scope：
+     *     MINE 不过滤、REVIEW 默认 PENDING；显式传值按值过滤，ALL 不过滤。
+     *     游标分页，按 created_at 倒序。
+     */
+    get: operations["getTeamApplications"]
+    put?: never
+    /**
+     * 申请入队
+     * @description 申请制（08 §2.12-2），201 + Location: /api/team-applications/{id}。一人一队与错误码（08 §0.1）：
+     *     目标队已有该用户的 PENDING 申请 → 409 ALREADY_EXISTS；
+     *     已是该队成员或已在其他 ACTIVE 团队 → 409 FAILED_PRECONDITION；
+     *     团队满员/已解散 → 409 FAILED_PRECONDITION；申请中不占名额；教师 403。
+     */
+    post: operations["postTeamApplication"]
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  "/api/team-applications/{id}": {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 申请 UUIDv7。 */
         id: string
       }
       cookie?: never
@@ -1382,154 +1360,50 @@ export interface paths {
     get?: never
     put?: never
     post?: never
-    delete?: never
+    /**
+     * 撤回申请（本人）
+     * @description 本人撤回 PENDING 申请（PENDING→CANCELLED）；非 PENDING 409 FAILED_PRECONDITION；
+     *     非本人 403。成功 204 无响应体。
+     */
+    delete: operations["deleteTeamApplication"]
     options?: never
     head?: never
     /**
-     * 标记群发已读
-     * @description 把我对这条群发的 delivery 置 read_at=now()。没有我的投递行（群发不存在、未投递给我、或已随删号清除）
-     *     一律 404 NOT_FOUND；已读时重复调用幂等，返回原 read_at 且不改变时间。返回 200 + 该投递的已读时间。
+     * 审批入队申请
+     * @description 组长（本队）或管理员审批；仅 PENDING 可审（否则 409 FAILED_PRECONDITION）。
+     *     APPROVE 时事务内对 teams 行加锁后重新数人数（满员 409 FAILED_PRECONDITION），
+     *     通过后取消该用户其它 PENDING 申请并写成员行；REJECT 时 reason 可选。
+     *     该 reason 本期只作输入校验，不落库、不覆盖 TeamApplication.reason（申请人理由）。
+     *     返回 200 + 更新后的申请。
      */
-    patch: operations["patchBroadcastRead"]
+    patch: operations["patchTeamApplication"]
     trace?: never
   }
-  "/api/content/unread-counts": {
-    parameters: {
-      query?: never
-      header?: never
-      path?: never
-      cookie?: never
-    }
-    /**
-     * 内容未读红点
-     * @description 侧栏一个红点用：messages = receiver=me 且 read_at IS NULL 的私信数；
-     *     broadcasts = user_id=me 且 read_at IS NULL 的群发投递数；total = messages + broadcasts。
-     *     全部为服务端实时计数（恒 ≥0）。
-     */
-    get: operations["getContentUnreadCounts"]
-    put?: never
-    post?: never
-    delete?: never
-    options?: never
-    head?: never
-    patch?: never
-    trace?: never
-  }
-  "/api/export-jobs": {
-    parameters: {
-      query?: never
-      header?: never
-      path?: never
-      cookie?: never
-    }
-    /**
-     * 我的导出任务列表
-     * @description 只返回当前用户发起（export.export_jobs.requester_id=me）的导出作业，按 created_at DESC, id DESC 游标分页，
-     *     不返回 total（00 §5.1 #5）；未知查询参数或非法游标 400 INVALID_ARGUMENT。
-     *     导出在创建后异步执行：客户端按创建响应的 Retry-After 轮询本列表或 GET /api/export-jobs/{id}；
-     *     downloadable=true 表示文件已生成且未过期，此时才可下载。
-     */
-    get: operations["getExportJobs"]
-    put?: never
-    /**
-     * 创建导出任务（异步，Idempotency-Key 必填）
-     * @description 创建一次历史做题记录导出（export.export_jobs），立即返回 202 + Location + Retry-After，不等文件生成
-     *     （08 §2.15 #1）。文件只来自真实提交流水（零假行）。
-     *     权限（08 §0.1）：export.create_self（STUDENT/ASSISTANT/ADMIN）只能导出本人；
-     *     export.create_class_team_task（ASSISTANT/ADMIN/TEACHER）可导出 CLASS/TEAM/TASK，助教限本人选班班；
-     *     TEACHER 无 OJ 数据，USER 目标一律 403。目标不存在、不可见或超出允许范围统一 403 PERMISSION_DENIED
-     *     （不泄露资源存在性）。
-     *
-     *     **Idempotency-Key（必填，00 §5.4）**：导出创建是唯一使用幂等的私有写接口（另一个是插件 claim）。
-     *     作用域 = user + method + path，键保留 24h，只存状态与结果 ID（result_id），不缓存响应体。
-     *     请求指纹 = 规范化后的请求体（按字段语义而非原始字节比较；同一 JSON 的不同空白/键序视为同一指纹）。相同键：
-     *     · 记录已完成（作业已创建）且指纹相同 → 返回**同一作业**：202 + 相同 Location + Retry-After
-     *       （不新建、不占限流配额；重放优先于「1 个进行中」限制与限流，即使原作业仍在运行也返回同一作业）；
-     *     · 指纹不同 → 422 IDEMPOTENCY_KEY_REUSED；
-     *     · 首次请求仍在途（并发同键）→ 409 IDEMPOTENCY_IN_PROGRESS；
-     *     · 超过 24h → 视为新请求，创建新作业。
-     *     缺失或格式非法（非 8..128 个 A-Z a-z 0-9 . _ : - 字符）→ 400 INVALID_ARGUMENT。
-     *     业务失败（400/403/409/422/429）不固化幂等结果，可用同一键重试；只有成功创建作业才绑定结果。
-     *
-     *     处理顺序（实现必须遵守，幂等语义依赖它）：
-     *     1) 请求体语法/字段校验（400）；
-     *     2) 幂等键查询与指纹比对（409 IDEMPOTENCY_IN_PROGRESS / 422 IDEMPOTENCY_KEY_REUSED）；
-     *     3) 目标权限（403）；
-     *     4) 目标合法性、范围空否、人数 ≤300、行数预估 ≤200000（422 UNPROCESSABLE）；
-     *     5) 每用户最多 1 个进行中作业（409 FAILED_PRECONDITION）；
-     *     6) 每用户 10 次/小时限流（429 RATE_LIMITED + Retry-After；幂等重放不计数）；
-     *     7) 写 QUEUED 作业并投递 River 作业（202）。
-     *
-     *     format 是**内层文件格式**（CSV/TXT）；package_format 由 target_type 推导（USER=SINGLE_FILE，
-     *     CLASS/TEAM/TASK=ZIP，ZIP 内每学生一个文件），请求体不接受。人数上限 300、行数预估上限 200000，超限 422；
-     *     异步预检发现超限时作业终态 FAILED、error_code=TOO_LARGE。
-     */
-    post: operations["postExportJob"]
-    delete?: never
-    options?: never
-    head?: never
-    patch?: never
-    trace?: never
-  }
-  "/api/export-jobs/{id}": {
+  "/api/team-applications/{id}/viewed": {
     parameters: {
       query?: never
       header?: never
       path: {
-        /** @description 导出作业 UUIDv7。 */
+        /** @description 申请 UUIDv7。 */
         id: string
       }
       cookie?: never
     }
-    /**
-     * 导出作业详情
-     * @description 返回本人发起的导出作业；非本人、不存在或已随删号清除一律 404 NOT_FOUND（不返回 403，避免泄露存在性）。
-     *     轮询间隔取创建响应的 Retry-After；downloadable=true 表示文件已生成且未过期，可调用下载接口。
-     *     作业行在文件过期后仍保留（07 §6：job 记录保留 30 天），此时 downloadable=false、下载返回 410 GONE。
-     */
-    get: operations["getExportJob"]
+    get?: never
     put?: never
-    post?: never
+    /**
+     * 标记申请结果已读
+     * @description 申请人清除红点：viewed_by_applicant=true（08 §2.12-5）。仅本人可调用；幂等。
+     *     返回 200 + 更新后的申请。
+     */
+    post: operations["postTeamApplicationViewed"]
     delete?: never
     options?: never
     head?: never
     patch?: never
     trace?: never
   }
-  "/api/export-jobs/{id}/file": {
-    parameters: {
-      query?: never
-      header?: never
-      path: {
-        /** @description 导出作业 UUIDv7。 */
-        id: string
-      }
-      cookie?: never
-    }
-    /**
-     * 下载导出文件
-     * @description 下载本人导出作业生成的文件（00 §5.1 #8/#9、08 §2.15 #3）。仅发起人可下载；非本人、不存在或已随删号清除
-     *     一律 404 NOT_FOUND（不返回 403，避免泄露存在性）。
-     *     状态语义：未完成（QUEUED/RUNNING）或作业失败无文件 → 409 FAILED_PRECONDITION；
-     *     已过期（expires_at <= now）或文件已被清理 → 410 GONE；成功 → 200 完整文件。
-     *     Content-Type 由作业内层格式决定：CSV=text/csv; charset=utf-8、TXT=text/plain; charset=utf-8（TSV）、
-     *     ZIP=application/zip。
-     *     响应头固定：Content-Disposition（RFC 6266 attachment，同时给 ASCII filename 与 RFC 5987 filename*；
-     *     单文件名「学号-姓名.csv|txt」，ZIP 名「班级名（或队名）-历史做题记录-YYYYMMDD.zip」；学号/姓名只在文件名、
-     *     不进文件内容，08 §2.15 #9）、Cache-Control: no-store、X-Content-Type-Options: nosniff、
-     *     ETag（带引号的文件内容指纹，供条件校验/续传校验）、Accept-Ranges: bytes（声明支持单区间 Range 续传）。
-     *     文件以 0600 落在 EXPORT_DIR，不在 Nginx 静态目录。
-     */
-    get: operations["getExportJobFile"]
-    put?: never
-    post?: never
-    delete?: never
-    options?: never
-    head?: never
-    patch?: never
-    trace?: never
-  }
-  "/api/operation-logs": {
+  "/api/team-badge-counts": {
     parameters: {
       query?: never
       header?: never
@@ -1537,82 +1411,17 @@ export interface paths {
       cookie?: never
     }
     /**
-     * 操作日志查询（管理员）
-     * @description 仅 ADMIN 可读（08 §0.1 admin.operation_logs/config），其它角色 403 PERMISSION_DENIED。
-     *     返回审计表 ops.operation_logs 的只读视图；actor_name 是操作时的姓名快照（删号/改名后不变，07 §3.11）。
-     *     过滤条件全部可选、可组合（AND）：actor_id、action（精确匹配点分动词，如 admin.class.create）、
-     *     target_type（精确）、target_id（精确）、from/to（RFC 3339，左闭右开 [from, to)）。
-     *     排序固定 created_at DESC, id DESC（游标稳定），不返回 total（00 §5.1 #5）。
-     *     detail 是已脱敏 JSON 对象（禁止密码/token/Cookie/请求体正文，ADR-009），原样返回、不二次加工；
-     *     审计行不物理删除、保留 1 年（07 §3.11）。from/to 同时给出且 from >= to 返回 400 INVALID_ARGUMENT。
+     * 团队红点
+     * @description 组长 = 本队 PENDING 申请数；非组长 = 我的申请已处理且未读（viewed_by_applicant=false）数（R-W4-11）。
+     *     教师恒为 0。
      */
-    get: operations["getOperationLogs"]
+    get: operations["getTeamBadgeCounts"]
     put?: never
     post?: never
     delete?: never
     options?: never
     head?: never
     patch?: never
-    trace?: never
-  }
-  "/api/system-configs": {
-    parameters: {
-      query?: never
-      header?: never
-      path?: never
-      cookie?: never
-    }
-    /**
-     * 系统配置键列表（管理员）
-     * @description 仅 ADMIN 可读，其它角色 403 PERMISSION_DENIED（不泄露配置存在性）。
-     *     返回全部配置键的摘要 [{key, updated_at, updated_by}]，按 key 升序；**不回显 value**
-     *     （教师邀请码哈希等敏感值只允许按 key 单独读取）。配置数量有限，一次性返回、不分页。
-     */
-    get: operations["getSystemConfigs"]
-    put?: never
-    post?: never
-    delete?: never
-    options?: never
-    head?: never
-    patch?: never
-    trace?: never
-  }
-  "/api/system-configs/{key}": {
-    parameters: {
-      query?: never
-      header?: never
-      path: {
-        /** @description 配置键（点分小写标识符，如 register.invite_code.teacher）。 */
-        key: string
-      }
-      cookie?: never
-    }
-    /**
-     * 读取系统配置（管理员）
-     * @description 仅 ADMIN 可读。返回单个配置的 key/value/updated_at/updated_by；value 为原样 JSON 对象。
-     *     键不存在（从未配置）返回 404 NOT_FOUND；非 ADMIN 一律 403 PERMISSION_DENIED（先判权限，不暴露键存在性）。
-     */
-    get: operations["getSystemConfig"]
-    put?: never
-    post?: never
-    delete?: never
-    options?: never
-    head?: never
-    /**
-     * 写入系统配置（管理员，upsert）
-     * @description 仅 ADMIN 可写（08 §2.17；CSRF 双提交）；非 ADMIN 一律 403 PERMISSION_DENIED
-     *     （先于键校验，不因键是否存在而不同，避免泄露配置存在性）。PATCH 为 **upsert**（07 §3.11 以 key 为主键）：
-     *     键不存在时创建、存在时整值替换；两种情况的成功响应一致（200），不因存在性返回不同状态码。
-     *     value 必须是 JSON **对象**（标量/数组/null → 400 INVALID_ARGUMENT；空对象允许）。
-     *     按 key 做结构校验，失败 422 UNPROCESSABLE：
-     *     · register.invite_code.teacher（08 §2.3 教师邀请码）：value 必须**恰好**为
-     *       {"salt":"<偶数长度十六进制>","hash":"<64 位十六进制>"}，其中 hash = SHA-256(hex 解码后的 salt 字节 ‖ 邀请码明文)
-     *       的十六进制；含其它字段、salt/hash 非十六进制或 hash 长度非 64 均 422；
-     *     · 其它键：只要求 JSON 对象；实现不做业务解释（未知键按通用配置保存）。
-     *     成功 200 + {key, value, updated_at}，并写一条审计 admin.system_config.update
-     *     （target_type=system_config、target_id=key；detail 只记 key，不记 value，避免敏感值入库）。
-     */
-    patch: operations["patchSystemConfig"]
     trace?: never
   }
 }
@@ -2289,6 +2098,11 @@ export interface components {
       kind: components["schemas"]["SyncJobKind"]
       /** @enum {string|null} */
       platform?: "CODEFORCES" | "ATCODER" | "NOWCODER" | "LUOGU" | "QOJ" | "LEETCODE" | null
+      /**
+       * Format: uuid
+       * @description 目标用户 id；ADMIN 可为他人建单；其他角色只能省略或填本人，否则 403。
+       */
+      user_id?: string | null
     }
     /**
      * @description 插件授权状态（oj.plugin_authorizations.status CHECK）。PENDING=已发授权码待领取；ACTIVE=已换取 device token；REVOKED=已撤销。
@@ -2690,741 +2504,604 @@ export interface components {
       items: components["schemas"]["ProblemResolveItem"][]
     }
     /**
-     * @description 文化栏目（culture.articles.category CHECK）。NEWS=新闻活动；NOTE=题解心得；GALLERY=图集照片；
-     *     HONOR=荣誉墙长文（只作荣誉条目的关联长文，不进普通文章列表，按 HONOR 查询一律 400 INVALID_ARGUMENT）；
-     *     CLUB=社团介绍。与数据库 CHECK 枚举逐值一致，新增取值即契约变更。
-     * @example NOTE
+     * @description 列表/汇总的 status 过滤值（**不落库**）。ALL 仅用于查询（同时包含 ACTIVE 与 ARCHIVED）。
+     *     缺省为 ACTIVE；ARCHIVED 任务进不了默认列表与红点（08 §2.11-4/8）。
+     * @example ACTIVE
      * @enum {string}
      */
-    CultureArticleCategory: "NEWS" | "NOTE" | "GALLERY" | "HONOR" | "CLUB"
+    TaskStatusFilter: "ACTIVE" | "ARCHIVED" | "ALL"
     /**
-     * @description 列表可查询的状态，**不含 DRAFT**（草稿不通过本 API 暴露；DRAFT→PUBLISHED 仅 staff 在 PATCH 中触发）。
-     * @example PUBLISHED
+     * @description 任务对象类型（task.task_targets.target_type CHECK，也用作 /api/task-targets/{type}/{id}/summary 的路径参数）。
+     *     CLASS=行政班/选修班；TEAM=团队；USER=单个用户。一个任务可混选多种对象（08 §2.11-1）。
+     * @example CLASS
      * @enum {string}
      */
-    CultureArticleListStatus: "PUBLISHED" | "PENDING" | "REJECTED" | "ARCHIVED"
+    TaskTargetType: "CLASS" | "TEAM" | "USER"
     /**
-     * @description 文章状态（culture.articles.status CHECK）。DRAFT=草稿；PENDING=待审；PUBLISHED=已发布；
-     *     REJECTED=已驳回（必有 reject_reason）；ARCHIVED=已归档（删除即归档）。状态机见 08 §3。
-     * @example PUBLISHED
+     * @description 任务状态（task.tasks.status CHECK）。ACTIVE=进行中，实时判定；
+     *     ARCHIVED=已归档，统计/进度/汇总只读归档快照，不可再修改或人工确认（08 §2.11-4）。
+     * @example ACTIVE
      * @enum {string}
      */
-    CultureArticleStatus: "DRAFT" | "PENDING" | "PUBLISHED" | "REJECTED" | "ARCHIVED"
-    /**
-     * @description 文章列表项（**不含 content_md**；正文只在详情 CultureArticleDetail 返回）。
-     *     view_count/like_count/favorite_count 均由服务端维护且恒 ≥0；author_name 是作者姓名快照。
-     */
-    CultureArticleListItem: {
+    TaskStatus: "ACTIVE" | "ARCHIVED"
+    /** @description 任务对象（读取投影）。name 由后端按当前班级/团队/用户名补齐，供前端直接展示。 */
+    TaskTarget: {
+      type: components["schemas"]["TaskTargetType"]
       /**
        * Format: uuid
-       * @description 文章 UUIDv7。
+       * @description 班级/团队/用户 UUIDv7。
+       */
+      target_id: string
+      /** @description 展示名（班级名 / 队名 / 姓名）。 */
+      name: string
+    }
+    /**
+     * @description 任务题项类型（task.task_items.type CHECK）。PROBLEM=指定题，按生涯 AC 判定（布置前 AC 也算）；
+     *     COUNT=窗口内 AC 题数（窗口 [start_at,due_at)，力扣不参与）；MANUAL=人工题，只看人工确认。
+     *     人工确认优先于自动判定，撤销后回自动判定（08 §2.11-2）。
+     * @example PROBLEM
+     * @enum {string}
+     */
+    TaskItemType: "PROBLEM" | "COUNT" | "MANUAL"
+    /**
+     * @description 已有题项（读取投影）。字段按 type 互斥，未使用字段为 null（07 §3.7 的 CHECK 形态）：
+     *     PROBLEM 有 platform/problem_key 且 target_count=null；COUNT 有 target_count>0；
+     *     MANUAL 有 manual_title。力扣只能做 COUNT/MANUAL，不能做 PROBLEM。
+     */
+    TaskItem: {
+      /** Format: uuid */
+      id: string
+      type: components["schemas"]["TaskItemType"]
+      /** @description 展示顺序（升序，服务端按提交顺序赋值）。 */
+      sort: number
+      /**
+       * @description PROBLEM 专属平台；其余类型为 null（力扣仅能用于 COUNT/MANUAL，故不在本题项白名单内）。
+       * @enum {string|null}
+       */
+      platform?: "CODEFORCES" | "ATCODER" | "NOWCODER" | "LUOGU" | "QOJ" | null
+      /** @description PROBLEM 专属题目 key（ojkit 归一化后）；其余类型为 null。 */
+      problem_key?: string | null
+      /** @description PROBLEM 题名（可空：匿名/长尾题拿不到题名）。 */
+      problem_name?: string | null
+      /** @description PROBLEM 规范化题目链接（由 /api/problems/resolve 产出，不用用户原始 URL）。 */
+      problem_url?: string | null
+      /** @description COUNT 专属目标 AC 题数（>0）；其余类型为 null。 */
+      target_count?: number | null
+      /** @description MANUAL 专属标题（必填）；其余类型为 null。 */
+      manual_title?: string | null
+      /** @description MANUAL 说明（可选）。 */
+      manual_desc?: string | null
+    }
+    /**
+     * @description 任务投影。targets/items 为全量（任务上限各 50，见 R-W4-12），列表与详情共用。
+     *     权限与判定口径见 08 §2.11；ARCHIVED 任务的 archived_at 非 null。
+     */
+    Task: {
+      /**
+       * Format: uuid
+       * @description 任务 UUIDv7。
        */
       id: string
-      category: components["schemas"]["CultureArticleCategory"]
-      status: components["schemas"]["CultureArticleStatus"]
       /** @description 标题（1..200）。 */
       title: string
-      /** @description 摘要（≤500）；null 表示未填写。 */
-      summary: string | null
-      /**
-       * Format: uuid
-       * @description 封面图片资产 ID（culture.assets）；null 表示无封面。
-       */
-      cover_asset_id: string | null
-      /**
-       * Format: uuid
-       * @description 作者用户 ID。
-       */
-      author_id: string
-      /** @description 作者姓名快照（删号/改名后仍按写入时的值展示，08 §2.13-5）。 */
-      author_name: string
-      /** @description 是否置顶；全局置顶 ≤3 篇（08 §2.13-2）。 */
-      pinned: boolean
-      /**
-       * Format: date-time
-       * @description 发布时间（RFC 3339 UTC）；未发布为 null。
-       */
-      published_at: string | null
-      /** @description 驳回理由；仅 REJECTED 有值，其余状态为 null。 */
-      reject_reason: string | null
-      /** @description 阅读数（服务端维护，恒 ≥0）。 */
-      view_count: number
-      /** @description 点赞总数（服务端维护，恒 ≥0）。 */
-      like_count: number
-      /** @description 收藏总数（服务端维护，恒 ≥0）。 */
-      favorite_count: number
-      /** @description 标签（原样保存，不做大小写归一）。 */
-      tags: string[]
-      /** Format: date-time */
-      created_at: string
-      /** Format: date-time */
-      updated_at: string
-    }
-    /** @description 游标分页页对象（items 已具体化，link 六字段复用 Page）。 */
-    CultureArticlesPage: components["schemas"]["Page"] & {
-      items?: components["schemas"]["CultureArticleListItem"][]
-    }
-    /**
-     * @description 创建文章。status/pinned/author_id/author_name 由服务端决定，请求体不接受（additionalProperties: false）。
-     *     学生落 PENDING；拥 culture.publish_direct 的 staff 落 PUBLISHED（published_at=now）。
-     */
-    CultureArticleCreateRequest: {
-      category: components["schemas"]["CultureArticleCategory"]
-      /** @description 标题（1..200）。 */
-      title: string
-      /** @description 摘要（≤500）。 */
-      summary?: string | null
-      /** @description Markdown 源（必填；服务端不渲染、不执行 HTML）。 */
-      content_md: string
-      /**
-       * Format: uuid
-       * @description 封面图片资产 ID；必须是本人已上传的图片，否则 422 UNPROCESSABLE。
-       */
-      cover_asset_id?: string | null
-      /** @description 标签列表（可选）。 */
-      tags?: string[]
-    }
-    /**
-     * @description 文章详情 = 列表项 + 正文 + **当前用户视角**的互动状态（liked/favorited 只在详情返回，08 §2.13）。
-     *     非 PUBLISHED 文章仅作者与 staff 可读到，其他人 404（不返回 403，避免泄露存在性）。
-     */
-    CultureArticleDetail: components["schemas"]["CultureArticleListItem"] & {
-      /** @description Markdown 源（服务端只存源、不渲染；前端 marked + DOMPurify）。 */
-      content_md: string
-      /** @description 当前用户是否已点赞。 */
-      liked: boolean
-      /** @description 当前用户是否已收藏。 */
-      favorited: boolean
-    }
-    /**
-     * @description PATCH 审核动作允许的目标状态；REJECTED 必须同时提交 reject_reason，缺失返回 422 UNPROCESSABLE。
-     * @example PUBLISHED
-     * @enum {string}
-     */
-    CultureReviewStatus: "PUBLISHED" | "REJECTED"
-    /**
-     * @description 文章更新请求，**按字段判权限**（08 §2.13）：
-     *     ① 作者内容字段（title/summary/content_md/tags/cover_asset_id）：改后回 PENDING、pinned=false、清空 reject_reason；
-     *     ② staff 审核 status（PENDING→PUBLISHED / PENDING→REJECTED；DRAFT→PUBLISHED 仅 staff），REJECTED 必带 reject_reason；
-     *     ③ staff 置顶 pinned（culture.pin：教师/管理员；全局 ≤3 篇，超限 409 FAILED_PRECONDITION）。
-     *     越权字段 403 PERMISSION_DENIED；空对象请求 400 INVALID_ARGUMENT。
-     */
-    CultureArticlePatchRequest: {
-      /** @description 标题。 */
-      title?: string
-      /** @description 摘要；null 表示清空。 */
-      summary?: string | null
-      /** @description Markdown 正文源。 */
-      content_md?: string
-      /**
-       * Format: uuid
-       * @description 封面图片资产 ID；null 表示清空封面。
-       */
-      cover_asset_id?: string | null
-      /** @description 标签列表；出现即整体替换。 */
-      tags?: string[]
-      status?: components["schemas"]["CultureReviewStatus"]
-      /** @description 驳回理由；status=REJECTED 时必填（缺失 422 UNPROCESSABLE），其余情况置 null。 */
-      reject_reason?: string | null
-      /** @description 置顶开关；仅 culture.pin（教师/管理员），超 3 篇 409 FAILED_PRECONDITION。 */
-      pinned?: boolean
-    }
-    /** @description 点赞后的当前状态（PUT/DELETE 都幂等，重复调用计数不变）。 */
-    CultureLikeState: {
-      /** @description 当前用户是否已点赞。 */
-      liked: boolean
-      /** @description 文章点赞总数（服务端维护，恒 ≥0）。 */
-      like_count: number
-    }
-    /** @description 收藏后的当前状态（PUT/DELETE 都幂等，重复调用计数不变）。 */
-    CultureFavoriteState: {
-      /** @description 当前用户是否已收藏。 */
-      favorited: boolean
-      /** @description 文章收藏总数（服务端维护，恒 ≥0）。 */
-      favorite_count: number
-    }
-    /**
-     * @description 文化图片资产（culture.assets）。**不返回 stored_name 与任何落盘路径**（防目录穿越与信息泄露）。
-     *     mime 是服务端按字节嗅探后的真实类型，不是客户端声明值。
-     */
-    CultureAsset: {
-      /**
-       * Format: uuid
-       * @description 资产 UUIDv7（也是 GET /api/culture/assets/{id} 的路径 ID）。
-       */
-      id: string
-      /**
-       * Format: uuid
-       * @description 上传者用户 ID。
-       */
-      uploader_id: string
-      /**
-       * @description 服务端嗅探后的真实图片类型（白名单三值）。
-       * @example image/png
-       * @enum {string}
-       */
-      mime: "image/jpeg" | "image/png" | "image/webp"
-      /** @description 上传时的原始文件名（仅元数据，不参与落盘路径）。 */
-      original_name: string
-      /** @description 字节数（1..2MiB）。 */
-      size_bytes: number
-      /** Format: date-time */
-      created_at: string
-    }
-    /** @description 游标分页页对象（items 已具体化，link 六字段复用 Page）。 */
-    CultureAssetsPage: components["schemas"]["Page"] & {
-      items?: components["schemas"]["CultureAsset"][]
-    }
-    /** @description 图片上传的 multipart 请求体（单文件，字段名 file）。 */
-    CultureAssetUploadRequest: {
-      /**
-       * Format: binary
-       * @description 图片文件（jpeg/png/webp，≤2MB）；服务端按字节嗅探，不信客户端声明的 Content-Type。
-       */
-      file: string
-    }
-    /** @description 荣誉成员展示行（IAM 批量补全的姓名投影；已删号成员 name 为 null）。 */
-    CultureHonorMember: {
-      /**
-       * Format: uuid
-       * @description 成员用户 ID。
-       */
-      user_id: string
-      /** @description 成员姓名；用户已删除时为 null（条目与 user_id 仍保留）。 */
-      name: string | null
-    }
-    /**
-     * @description 荣誉墙条目（culture.honors）。member_user_ids 是权威成员集合，members 是展示行；
-     *     certificate_asset_id / article_id 为**逻辑引用、无 FK**：图片或文章删除后由应用置 NULL，条目本身保留（08 §2.13-6）。
-     */
-    CultureHonor: {
-      /**
-       * Format: uuid
-       * @description 条目 UUIDv7。
-       */
-      id: string
-      /** @description 比赛/赛事名称。 */
-      contest_name: string
-      /** @description 奖项级别或名次（如「国家级一等奖」）；空串表示未填写。 */
-      award_level: string
-      /** @description 获奖成员用户 ID（权威集合，顺序即展示顺序）；成员删号后 ID 仍保留。 */
-      member_user_ids: string[]
-      /** @description 成员展示行（按 member_user_ids 顺序补全姓名）。 */
-      members: components["schemas"]["CultureHonorMember"][]
-      /**
-       * Format: date
-       * @description 获奖日期；null 表示未填写。
-       */
-      awarded_on: string | null
-      /**
-       * Format: uuid
-       * @description 证书图片资产 ID；图片删除后置 null。
-       */
-      certificate_asset_id: string | null
-      /**
-       * Format: uuid
-       * @description 关联荣誉长文（category=HONOR 的文章）ID；文章归档后置 null。
-       */
-      article_id: string | null
-      /** @description 外部链接（赛事公告等）；null 表示无。 */
-      link: string | null
+      /** @description 说明；空串表示未填写。 */
+      description: string
       /**
        * Format: uuid
        * @description 创建者用户 ID。
        */
-      created_by: string
+      creator_id: string
+      creator_role: components["schemas"]["UserRole"]
+      /**
+       * Format: date-time
+       * @description 开始时间（COUNT 判定窗口左闭端点）。
+       */
+      start_at: string
+      /**
+       * Format: date-time
+       * @description 截止时间（COUNT 判定窗口右开端点）；必须晚于 start_at 且跨度 ≤366 天。
+       */
+      due_at: string
+      status: components["schemas"]["TaskStatus"]
       /** Format: date-time */
       created_at: string
       /** Format: date-time */
       updated_at: string
-    }
-    /** @description 游标分页页对象（items 已具体化，link 六字段复用 Page）。 */
-    CultureHonorsPage: components["schemas"]["Page"] & {
-      items?: components["schemas"]["CultureHonor"][]
-    }
-    /** @description 新增荣誉条目（仅 culture.honor_write：管理员/教师）。引用字段不存在时 422 UNPROCESSABLE。 */
-    CultureHonorCreateRequest: {
-      /** @description 比赛/赛事名称。 */
-      contest_name: string
-      /** @description 奖项级别或名次；可为空串。 */
-      award_level: string
-      /** @description 获奖成员用户 ID（可空数组）。 */
-      member_user_ids: string[]
       /**
-       * Format: date
-       * @description 获奖日期；null 表示未填写。
+       * Format: date-time
+       * @description 归档时间；ACTIVE 为 null。
        */
-      awarded_on?: string | null
+      archived_at?: string | null
+      targets: components["schemas"]["TaskTarget"][]
+      items: components["schemas"]["TaskItem"][]
+      /** @description 题项数（items 的长度，便于列表直接展示）。 */
+      item_count: number
       /**
-       * Format: uuid
-       * @description 证书图片资产 ID。
+       * @description 当前用户在该任务的完成状态：完成全部题项为 true，否则 false；
+       *     **当前用户不是该任务成员（未被 targets 解析命中）时为 null**（创建者/管理员查看别人任务时常见）。
+       *     列表与徽标依赖该字段，避免前端逐任务二次请求。
        */
-      certificate_asset_id?: string | null
-      /**
-       * Format: uuid
-       * @description 关联荣誉长文 ID（category=HONOR 的文章）。
-       */
-      article_id?: string | null
-      /** @description 外部链接。 */
-      link?: string | null
-    }
-    /** @description 更新荣誉条目（仅 culture.honor_write）；字段全可选，member_user_ids 出现即整体替换（空数组 = 清空）。 */
-    CultureHonorPatchRequest: {
-      /** @description 比赛/赛事名称。 */
-      contest_name?: string
-      /** @description 奖项级别或名次。 */
-      award_level?: string
-      /** @description 获奖成员用户 ID；整体替换，空数组表示清空成员。 */
-      member_user_ids?: string[]
-      /**
-       * Format: date
-       * @description 获奖日期；null 表示清空。
-       */
-      awarded_on?: string | null
-      /**
-       * Format: uuid
-       * @description 证书图片资产 ID；null 表示清空。
-       */
-      certificate_asset_id?: string | null
-      /**
-       * Format: uuid
-       * @description 关联荣誉长文 ID；null 表示取消关联。
-       */
-      article_id?: string | null
-      /** @description 外部链接；null 表示清空。 */
-      link?: string | null
+      my_completed: boolean | null
     }
     /**
-     * @description 公告列表项（**不含 content_md**，正文只在详情 Bulletin 返回）。author_name 是发布时的姓名快照，
-     *     删号/改名后仍按快照展示；删号不删公告（08 §2.18 的 CNT Purger 只清会话/消息）。
+     * @description 任务页（items 已具体化；link 六字段按 page.yaml#/Page 的定义内联，不返回 total）。
+     *     不写 allOf：Page 带 additionalProperties: false，allOf 组合时 Page 分支会把
+     *     data_synced_at 判成额外字段（JSON Schema 的 additionalProperties 只看所属子 schema）。
+     *     data_synced_at 是「数据同步至 xx」的唯一来源（08 §2.11-8）。
      */
-    BulletinListItem: {
+    TasksPage: {
+      /** @description 当前页数据项；各资源在 W1+ 用具体 schema 具体化（W0 通用骨架为 object）。 */
+      items: components["schemas"]["Task"][]
       /**
-       * Format: uuid
-       * @description 公告 UUIDv7。
+       * Format: uri-reference
+       * @description 当前页 URL。
+       * @example /api/users?limit=20&cursor=eyJpZCI6IjAxOTJmMGM0In0
        */
-      id: string
+      self: string
+      /**
+       * Format: uri-reference
+       * @description 第一页 URL。
+       * @example /api/users?limit=20
+       */
+      first: string
+      /**
+       * Format: uri-reference
+       * @description 上一页 URL；第一页为 null。
+       * @example /api/users?limit=20
+       */
+      prev?: string | null
+      /**
+       * Format: uri-reference
+       * @description 下一页 URL；末页为 null。
+       * @example /api/users?limit=20&cursor=eyJpZCI6IjAxOTJmMGM0In0
+       */
+      next?: string | null
+      /**
+       * Format: uri-reference
+       * @description 末页 URL。
+       * @example /api/users?limit=20&cursor=ZXhwaXJlZC1sYXN0
+       */
+      last: string
+      /**
+       * Format: date-time
+       * @description 全站 OJ 同步水位 = MAX(oj.sync_states.last_success_at)（**全局，不按用户**）；
+       *     无任何成功同步时为 null。前端只格式化、不二次计算（08 §2.11-8）。
+       */
+      data_synced_at: string | null
+    }
+    /** @description 创建/修改任务时的对象入参（展示名由后端补齐，不接收客户端传入的 name）。 */
+    TaskTargetInput: {
+      type: components["schemas"]["TaskTargetType"]
+      /** Format: uuid */
+      target_id: string
+    }
+    /**
+     * @description 创建/修改任务时的题项入参。按 type 提交对应字段，服务端逐项校验（422 UNPROCESSABLE）：
+     *     PROBLEM 需 platform+problem_key；COUNT 需 target_count>0；MANUAL 需 manual_title。
+     *     力扣不能做 PROBLEM。
+     */
+    TaskItemInput: {
+      type: components["schemas"]["TaskItemType"]
+      /** @description 展示顺序；省略时按 items 数组下标赋值。 */
+      sort?: number
+      /**
+       * @description PROBLEM 专属平台。
+       * @enum {string|null}
+       */
+      platform?: "CODEFORCES" | "ATCODER" | "NOWCODER" | "LUOGU" | "QOJ" | null
+      /** @description PROBLEM 专属题目 key。 */
+      problem_key?: string | null
+      /** @description PROBLEM 题名（可空）。 */
+      problem_name?: string | null
+      /** @description PROBLEM 规范化题目链接（可空）。 */
+      problem_url?: string | null
+      /** @description COUNT 目标 AC 题数（>0）。 */
+      target_count?: number | null
+      /** @description MANUAL 标题（必填）。 */
+      manual_title?: string | null
+      /** @description MANUAL 说明（可选）。 */
+      manual_desc?: string | null
+    }
+    /**
+     * @description 创建任务（POST /api/tasks）。PATCH /api/tasks/{id} 的请求体与本结构相同（修改=旧任务归档+新建）。
+     *     校验上限（R-W4-12）：标题 1..200；due_at>start_at 且跨度≤366 天；items≤50；targets≤50。
+     */
+    TaskCreateRequest: {
       /** @description 标题（1..200）。 */
       title: string
-      /** @description 是否置顶；列表按 is_pinned DESC, created_at DESC 排序，公告置顶无篇数上限。 */
-      is_pinned: boolean
+      /** @description 说明（可选，缺省空串）。 */
+      description?: string
+      /**
+       * Format: date-time
+       * @description 开始时间。
+       */
+      start_at: string
+      /**
+       * Format: date-time
+       * @description 截止时间（须晚于 start_at 且跨度 ≤366 天，否则 422）。
+       */
+      due_at: string
+      /** @description 布置对象（CLASS/TEAM/USER 可混选）。 */
+      targets: components["schemas"]["TaskTargetInput"][]
+      /** @description 题项（PROBLEM/COUNT/MANUAL 可混选）。 */
+      items: components["schemas"]["TaskItemInput"][]
+    }
+    /** @description 修改任务的结果（PATCH /api/tasks/{id}，R-W4-6：旧任务归档 + 新建，响应 201 + Location 指向新任务）。 */
+    TaskUpdateResponse: {
+      task: components["schemas"]["Task"]
       /**
        * Format: uuid
-       * @description 发布者用户 ID。
+       * @description 被归档的旧任务 ID。
        */
-      author_id: string
-      /** @description 发布者姓名快照（删号/改名后仍按写入时的值展示）。 */
-      author_name: string
+      archived_task_id: string
+    }
+    /** @description 题项级完成统计（题项在全体成员中的完成人数）。 */
+    TaskItemStatistics: {
+      /** Format: uuid */
+      item_id: string
+      type: components["schemas"]["TaskItemType"]
+      sort: number
+      /** @description 展示标签（PROBLEM=平台+题号；COUNT=窗口 AC ≥ N；MANUAL=manual_title）。 */
+      label: string
+      /** @description 完成该题项的成员数。 */
+      done_count: number
+    }
+    /**
+     * @description 任务统计（GET /api/tasks/{id}/statistics）：完成人数/完成率 + 题项级完成数。
+     *     ACTIVE 实时判定；ARCHIVED 只读归档快照（from_snapshot=true）。
+     */
+    TaskStatistics: {
+      /** Format: uuid */
+      task_id: string
+      title: string
+      status: components["schemas"]["TaskStatus"]
       /** Format: date-time */
-      created_at: string
+      start_at: string
       /** Format: date-time */
-      updated_at: string
+      due_at: string
+      total_members: number
+      done_members: number
+      /** @description 完成率百分比（done_members/total_members*100；0 分母为 0）。 */
+      completion_rate: number
+      items: components["schemas"]["TaskItemStatistics"][]
+      from_snapshot: boolean
+      /** Format: date-time */
+      generated_at: string
     }
-    /** @description 游标分页页对象（items 已具体化，link 六字段复用 Page）。 */
-    BulletinsPage: components["schemas"]["Page"] & {
-      items?: components["schemas"]["BulletinListItem"][]
-    }
-    /** @description 发布公告（仅 bulletin.write）；author/时间由服务端决定，请求体不接受。 */
-    BulletinCreateRequest: {
-      /** @description 标题（1..200）。 */
-      title: string
-      /** @description Markdown 正文（必填非空；服务端不渲染）。 */
-      content_md: string
-      /**
-       * @description 是否置顶；缺省 false，公告置顶无篇数上限。
-       * @default false
-       */
-      is_pinned: boolean
-    }
-    /** @description 公告详情 = 列表项 + Markdown 正文。 */
-    Bulletin: components["schemas"]["BulletinListItem"] & {
-      /** @description Markdown 源（NOT NULL 必填；服务端只存不渲染，前端 marked + DOMPurify）。 */
-      content_md: string
-    }
-    /**
-     * @description 更新公告（仅 bulletin.write）。字段全可选，出现即更新；空对象请求 400 INVALID_ARGUMENT；
-     *     content_md 不接受空串（不能清空正文）。
-     */
-    BulletinPatchRequest: {
-      /** @description 标题。 */
-      title?: string
-      /** @description Markdown 正文源（空串 400，不允许清空）。 */
-      content_md?: string
-      /** @description 置顶开关。 */
-      is_pinned?: boolean
-    }
-    /**
-     * @description 会话摘要（会话列表项；POST get-or-create 也返回该结构）。对端字段均按当前用户视角给出；
-     *     会话 pair 唯一且 user_a_id<user_b_id（07 §3.9）。peer_name 读时由 IAM 补全，
-     *     账号删除会同时删除其参与会话（08 §2.18），因此正常数据里对端姓名恒可读。
-     */
-    ConversationSummary: {
-      /**
-       * Format: uuid
-       * @description 会话 UUIDv7。
-       */
-      id: string
-      /**
-       * Format: uuid
-       * @description 对端用户 ID（当前用户是 user_a 时对端为 user_b，反之亦然）。
-       */
-      peer_user_id: string
-      /** @description 对端姓名（IAM 投影）。 */
-      peer_name: string
-      /**
-       * Format: date-time
-       * @description 最后一条消息时间；新建但尚未发消息的会话为 null。
-       */
-      last_message_at: string | null
-      /** @description 最后一条消息正文的服务端截断（最多 80 个 Unicode 字符，不追加省略号）；无消息为 null。 */
-      last_message_preview: string | null
-      /** @description 该会话中 receiver=me 且 read_at IS NULL 的消息数。 */
-      unread_count: number
-      /**
-       * Format: date-time
-       * @description 会话创建时间。
-       */
-      created_at: string
-    }
-    /** @description 游标分页页对象（items 已具体化，link 六字段复用 Page）。 */
-    ConversationsPage: components["schemas"]["Page"] & {
-      items?: components["schemas"]["ConversationSummary"][]
-    }
-    /** @description 发起会话。peer_user_id 不能是自己（422）；不存在/已删除/DISABLED 的 peer 返回 404。 */
-    ConversationCreateRequest: {
-      /**
-       * Format: uuid
-       * @description 对端用户 ID（必须存在、未删除且非 DISABLED）。
-       */
-      peer_user_id: string
-    }
-    /** @description 标记会话已读的结果（幂等：无未读时 read=0）。 */
-    ConversationReadReceipt: {
-      /** @description 操作后该会话中 receiver=me 的剩余未读数（正常为 0）。 */
-      unread_count: number
-      /** @description 本次标记为已读的消息条数。 */
-      read: number
-    }
-    /** @description 私信消息（content.messages）。read_at 为接收方读取时间，未读为 null。 */
-    Message: {
-      /** Format: uuid */
-      id: string
-      /** Format: uuid */
-      conversation_id: string
-      /**
-       * Format: uuid
-       * @description 发送者用户 ID。
-       */
-      sender_id: string
-      /**
-       * Format: uuid
-       * @description 接收者用户 ID。
-       */
-      receiver_id: string
-      /** @description 正文（1..2000 字符，已 trim 首尾空白）。 */
-      body: string
-      /**
-       * Format: date-time
-       * @description 接收方读取时间（我发出的消息由对端读取时写入；我收到的消息由我读取时写入）；未读为 null。
-       */
-      read_at: string | null
-      /**
-       * Format: date-time
-       * @description 消息创建时间。
-       */
-      created_at: string
-    }
-    /** @description 游标分页页对象（items 已具体化，link 六字段复用 Page）。 */
-    MessagesPage: components["schemas"]["Page"] & {
-      items?: components["schemas"]["Message"][]
-    }
-    /** @description 发送私信；sender/receiver 由服务端决定，请求体不接受。 */
-    MessageCreateRequest: {
-      /** @description 正文（trim 后 1..2000 字符；空白正文 422 UNPROCESSABLE）。 */
-      body: string
-    }
-    /**
-     * @description 群发消息中心行（broadcast + 我的 delivery）。scope=received 时 read_at 是我的已读时间；
-     *     scope=sent 时是查看自己发出的群发，read_at 恒为 null（该字段只表达接收方已读状态）。
-     */
-    BroadcastInboxItem: {
-      /**
-       * Format: uuid
-       * @description 群发 UUIDv7（同时也是 PATCH /api/broadcasts/{id}/read 的路径 ID）。
-       */
-      id: string
-      title: string
-      /** @description 正文（Markdown 源）。 */
-      body: string
-      /** Format: uuid */
-      author_id: string
-      /** @description 发送者姓名快照。 */
-      author_name: string
-      /**
-       * Format: date-time
-       * @description 群发创建时间（received/sent 排序的时间键，非 delivery 创建时间）。
-       */
-      created_at: string
-      /**
-       * Format: date-time
-       * @description 我的 delivery 已读时间；未读或 scope=sent 为 null。
-       */
-      read_at: string | null
-    }
-    /** @description 游标分页页对象（items 已具体化，link 六字段复用 Page）。 */
-    BroadcastsPage: components["schemas"]["Page"] & {
-      items?: components["schemas"]["BroadcastInboxItem"][]
-    }
-    /** @description 发送群发（仅 broadcast.send）；author/时间由服务端决定，请求体不接受。 */
-    BroadcastCreateRequest: {
-      /** @description 标题（1..200）。 */
-      title: string
-      /** @description 正文（Markdown 源，1..20000；服务端不渲染）。 */
-      body: string
-    }
-    /**
-     * @description 群发记录（content.broadcasts）。author_name 为姓名快照，删号不删群发（08 §2.18 只清会话/消息）。
-     *     投递行由异步 River 作业写入，本结构**不含接收人数/已读人数**（投递进度用 GET /api/broadcasts 观察）。
-     */
-    Broadcast: {
-      /** Format: uuid */
-      id: string
-      /** Format: uuid */
-      author_id: string
-      /** @description 发送者姓名快照。 */
-      author_name: string
-      title: string
-      /** @description 正文（Markdown 源；服务端只存不渲染）。 */
-      body: string
-      /**
-       * Format: date-time
-       * @description 群发创建时间。
-       */
-      created_at: string
-    }
-    /** @description 标记群发已读的结果（已读重复调用返回原 read_at，不改变时间）。 */
-    BroadcastReadResult: {
-      /**
-       * Format: uuid
-       * @description 群发 ID。
-       */
-      broadcast_id: string
-      /**
-       * Format: date-time
-       * @description 我的 delivery 已读时间。
-       */
-      read_at: string
-    }
-    /** @description 内容域未读计数（侧栏一个红点；实时统计，恒 ≥0）。 */
-    ContentUnreadCounts: {
-      /** @description receiver=me 且 read_at IS NULL 的私信数。 */
-      messages: number
-      /** @description user_id=me 且 read_at IS NULL 的群发投递数。 */
-      broadcasts: number
-      /** @description messages + broadcasts。 */
+    /** @description 任务整体完成度（0 分母时 percent=0）。 */
+    TaskProgressTotals: {
+      /** @description 已完成成员数。 */
+      done: number
+      /** @description 成员总数（按任务对象实时解析的 ACTIVE 用户；ARCHIVED 取快照）。 */
       total: number
+      /** @description 完成率百分比（done/total*100，保留一位小数；0 分母为 0）。 */
+      percent: number
+    }
+    /** @description 成员在单个题项上的完成状态（教师端人工确认矩阵用）。 */
+    TaskProgressItem: {
+      /** Format: uuid */
+      item_id: string
+      /** @description 该成员在该题项上是否完成（人工确认优先于自动判定）。 */
+      done: boolean
+      /** @description 是否存在人工确认（MANUAL 题项有意义）；无人工确认记录为 false，非 MANUAL 题为 null。 */
+      checked?: boolean | null
+    }
+    /** @description 成员进度行（**不返回学号与邮箱**，08 §0.1 公共字段口径）。 */
+    TaskProgressMember: {
+      /** Format: uuid */
+      user_id: string
+      username: string
+      name: string
+      /** @description 当前行政班名（用于分组展示；无班级为 null）。 */
+      class_name?: string | null
+      /** @description 当前团队名（用于分组展示；无团队为 null）。 */
+      team_name?: string | null
+      /** @description 已完成题项数。 */
+      done: number
+      /** @description 题项总数。 */
+      total: number
+      /** @description 完成率百分比（done/total*100；0 分母为 0）。 */
+      percent: number
+      /** @description 是否全部题项完成（进度页只按该字段算「完成成员」）。 */
+      completed: boolean
+      /** @description 逐题项完成明细（**必须返回全量**，供教师端人工确认矩阵使用）。 */
+      items: components["schemas"]["TaskProgressItem"][]
     }
     /**
-     * @description 导出目标类型（export.export_jobs.target_type CHECK）。USER=单个学生（单文件）；
-     *     CLASS=班级（行政班/选修班）、TEAM=团队、TASK=任务的实时目标成员集（后三者为 ZIP，每学生一个文件）。
-     * @example CLASS
+     * @description 任务成员进度（GET /api/tasks/{id}/progress）。
+     *     ACTIVE 任务按当前 targets 实时解析成员并实时判定；ARCHIVED 任务只读归档快照（from_snapshot=true，
+     *     成员、题项完成状态与 checked 全部冻结，08 §2.11-4 / R-W4-4）。
+     */
+    TaskProgress: {
+      /** Format: uuid */
+      task_id: string
+      status: components["schemas"]["TaskStatus"]
+      totals: components["schemas"]["TaskProgressTotals"]
+      /** @description 成员进度（按完成状态与姓名排序；规模受任务对象成员数限制）。 */
+      members: components["schemas"]["TaskProgressMember"][]
+      /** @description true=本次结果只读归档快照（ARCHIVED 任务），不重新判定、不解析成员。 */
+      from_snapshot: boolean
+      /**
+       * Format: date-time
+       * @description 结果生成时间（实时结果即响应时间；快照结果为归档时间口径）。
+       */
+      generated_at: string
+    }
+    /**
+     * @description 人工确认/撤销（POST /api/tasks/{id}/checks）。checked=true 写 task_checks，false 删除该行
+     *     （撤销确认后回自动判定）。只接受 MANUAL 题项；ARCHIVED 任务 409 FAILED_PRECONDITION。
+     */
+    TaskCheckRequest: {
+      /**
+       * Format: uuid
+       * @description 题项 ID（必须属于该任务，否则 404）。
+       */
+      item_id: string
+      /**
+       * Format: uuid
+       * @description 被确认的成员（必须是任务当前成员，否则 404）。
+       */
+      user_id: string
+      /** @description true=确认完成；false=撤销确认。 */
+      checked: boolean
+      /** @description 备注（可选，仅确认时有意义）。 */
+      note?: string | null
+    }
+    /** @description 人工确认结果（幂等：同一 item/user 重复确认结果一致）。 */
+    TaskCheckResult: {
+      /** Format: uuid */
+      task_id: string
+      /** Format: uuid */
+      item_id: string
+      /** Format: uuid */
+      user_id: string
+      checked: boolean
+      /**
+       * Format: uuid
+       * @description 执行本次确认的操作者用户 ID。
+       */
+      checked_by: string
+      /**
+       * Format: date-time
+       * @description 确认时间；撤销后为 null。
+       */
+      checked_at?: string | null
+      note?: string | null
+    }
+    /**
+     * @description 对象任务汇总行（GET /api/task-targets/{type}/{id}/summary）：**只回计数，不回成员明细**（08 B7）。
+     *     ARCHIVED 任务读归档快照，不重新判定。
+     */
+    TaskTargetSummary: {
+      /** Format: uuid */
+      task_id: string
+      title: string
+      status: components["schemas"]["TaskStatus"]
+      /** Format: date-time */
+      due_at: string
+      item_count: number
+      /** @description 该对象当前成员数（目标成员按当前实时解析；ARCHIVED 取快照）。 */
+      total_members: number
+      done_members: number
+      /** @description 完成率百分比（done_members/total_members*100；0 分母为 0）。 */
+      completion_rate: number
+    }
+    /** @description 对象任务汇总页（items 已具体化，link 六字段复用 Page）。 */
+    TaskTargetSummaryPage: components["schemas"]["Page"] & {
+      items?: components["schemas"]["TaskTargetSummary"][]
+    }
+    /** @description 任务红点（GET /api/task-badge-counts）：**别人布置给我且未完成**的 ACTIVE 任务数（R-W4-11）。 */
+    TaskBadgeCounts: {
+      /** @description 未完成任务数（自建任务不计、ARCHIVED 不计）。 */
+      unfinished_count: number
+    }
+    /**
+     * @description 团队状态（team.teams.status CHECK）。ACTIVE=正常；DISBANDED=已解散（成员行同事务删除，只保留队长与队名快照）。
+     * @example ACTIVE
      * @enum {string}
      */
-    ExportTargetType: "USER" | "CLASS" | "TEAM" | "TASK"
-    /**
-     * @description 内层文件格式（export.export_jobs.format CHECK）。CSV=逗号分隔、TXT=Tab 分隔（TSV）；
-     *     两者均为 UTF-8 BOM + CRLF 行尾、固定 6 列（提交时间/平台/题号/题名/题目链接/状态），
-     *     零记录学生也生成「BOM + 表头」文件（08 §2.15 #6）。
-     * @example CSV
-     * @enum {string}
-     */
-    ExportFormat: "CSV" | "TXT"
-    /**
-     * @description 打包格式（export.export_jobs.package_format CHECK）。SINGLE_FILE=USER 的单文件；
-     *     ZIP=CLASS/TEAM/TASK，ZIP 内只有 N 个单人文件（无目录/无说明/无合并版，08 §2.15 #8）。
-     *     由 target_type 推导，请求体不接受。
-     * @example ZIP
-     * @enum {string}
-     */
-    ExportPackageFormat: "SINGLE_FILE" | "ZIP"
-    /**
-     * @description 导出作业状态（export.export_jobs.status CHECK）：QUEUED→RUNNING→SUCCEEDED/FAILED，终态不可逆。
-     *     「过期」不是状态值：文件 24h 后由 expires_at 判定，下载返回 410；作业行保留 30 天（07 §6）。
-     * @example SUCCEEDED
-     * @enum {string}
-     */
-    ExportJobStatus: "QUEUED" | "RUNNING" | "SUCCEEDED" | "FAILED"
-    /**
-     * @description 导出作业（export.export_jobs）。不返回 file_path 与 error_message（内部排查信息）；
-     *     downloadable 由服务端按「status=SUCCEEDED 且 expires_at > now 且文件仍在」实时计算。
-     */
-    ExportJob: {
+    TeamStatus: "ACTIVE" | "DISBANDED"
+    /** @description 组长展示信息（**不含学号/邮箱**）。 */
+    TeamLeaderRef: {
       /** Format: uuid */
       id: string
-      target_type: components["schemas"]["ExportTargetType"]
+      name: string
+    }
+    /**
+     * @description 团队投影。教师只读；管理员可参与普通建队/入队与后台治理（08 §2.12-4）。
+     *     my_role 表示当前登录用户在该队的角色，非成员为 null（列表/详情直接消费，避免前端再查成员表）。
+     */
+    Team: {
       /**
        * Format: uuid
-       * @description 目标 ID；USER 目标为本人时为 null（发起人即目标人）。
+       * @description 团队 UUIDv7。
        */
-      target_id: string | null
-      format: components["schemas"]["ExportFormat"]
-      package_format: components["schemas"]["ExportPackageFormat"]
-      status: components["schemas"]["ExportJobStatus"]
+      id: string
+      /** @description 队名（1..32）；ACTIVE 队名大小写不敏感唯一。 */
+      name: string
+      /** @description 简介；空串表示未填写。 */
+      intro: string
+      /** @description 队内公告；空串表示未填写（组长可改，08 §2.12-3）。 */
+      announcement: string
+      leader: components["schemas"]["TeamLeaderRef"]
+      /** @description 成员数（含组长，≤10）。 */
+      member_count: number
+      status: components["schemas"]["TeamStatus"]
       /**
-       * Format: int64
-       * @description 已写入文件的数据行数（不含表头）；QUEUED/RUNNING 为 0。
+       * @description 当前登录用户在该队的角色；非成员（含教师/管理员未入队）为 null。
+       * @enum {string|null}
        */
-      rows: number
-      /** @description 导出的学生数（USER=1；ZIP=成员数）；未开始为 0。 */
-      students: number
-      /**
-       * Format: int64
-       * @description 文件字节数；未生成或失败为 0。
-       */
-      bytes: number
-      /** @description 失败原因稳定码（如 TOO_LARGE/INTERNAL）；非 FAILED 为 null。 */
-      error_code: string | null
+      my_role: "LEADER" | "MEMBER" | null
       /** Format: date-time */
       created_at: string
-      /**
-       * Format: date-time
-       * @description 进入终态的时间；未终态为 null。
-       */
-      finished_at: string | null
-      /**
-       * Format: date-time
-       * @description 下载截止时间（终态时 = finished_at + 24h）；未终态为 null。
-       */
-      expires_at: string | null
-      /** @description true 当且仅当 status=SUCCEEDED 且未过期且文件仍在；false 时下载返回 409/410/404。 */
-      downloadable: boolean
+      /** Format: date-time */
+      updated_at?: string
     }
-    /** @description 游标分页页对象（items 已具体化，link 六字段复用 Page）。 */
-    ExportJobsPage: components["schemas"]["Page"] & {
-      items?: components["schemas"]["ExportJob"][]
+    /** @description 团队页（items 已具体化，link 六字段复用 Page）。 */
+    TeamsPage: components["schemas"]["Page"] & {
+      items?: components["schemas"]["Team"][]
     }
     /**
-     * @description 导出过滤选项（写入 export.export_jobs.options JSONB）；全部可选，缺省=不过滤
-     *     （全量流水、全平台、全部判定）。from_at/to_at 为半开区间 [from_at, to_at)。
+     * @description 创建团队（POST /api/teams）。建队者自动成为 LEADER（08 §2.12-1）。
+     *     一人一队：已在任何 ACTIVE 团队时 409 ALREADY_EXISTS；ACTIVE 队名重复同样 409 ALREADY_EXISTS。
+     *     含队长成员数上限 10。
      */
-    ExportJobOptions: {
-      /**
-       * @description 只导出 verdict=AC 的提交；缺省 false（含 WA/TLE/RE 等全部判定）。
-       * @default false
-       */
-      only_ac: boolean
-      /**
-       * Format: date-time
-       * @description 提交时间下界（含，RFC 3339）；null/省略=不限。
-       */
-      from_at?: string | null
-      /**
-       * Format: date-time
-       * @description 提交时间上界（不含，RFC 3339）；null/省略=不限；与 from_at 同时给出时必须晚于 from_at，否则 422。
-       */
-      to_at?: string | null
-      /** @description 平台过滤；缺省=全部平台，空数组视为空范围 422 UNPROCESSABLE。 */
-      platforms?: components["schemas"]["Platform"][]
+    TeamCreateRequest: {
+      /** @description 队名（1..32，ACTIVE 内大小写不敏感唯一）。 */
+      name: string
+      /** @description 简介（可选）。 */
+      intro?: string
     }
     /**
-     * @description 创建导出作业的请求体。target_type=USER 时 target_id 可省略/null（导出本人）；
-     *     其余类型 target_id 必填，缺失 422 UNPROCESSABLE。options 省略等价于 {}。
+     * @description 修改团队（PATCH /api/teams/{id}）：组长或管理员可改名称/简介/公告（08 §2.12-3）。
+     *     改名与其它 ACTIVE 队伍冲突 409 ALREADY_EXISTS；已解散团队 409 FAILED_PRECONDITION。
      */
-    ExportJobCreateRequest: {
-      target_type: components["schemas"]["ExportTargetType"]
+    TeamPatchRequest: {
+      /** @description 新队名（ACTIVE 内大小写不敏感唯一）。 */
+      name?: string
+      /** @description 新简介。 */
+      intro?: string
+      /** @description 新公告。 */
+      announcement?: string
+    }
+    /**
+     * @description 解散团队（POST /api/teams/{id}/disband）的二次确认：confirm_name 必须与当前队名完全一致，
+     *     不一致返回 422 UNPROCESSABLE（防误触）。成功后同事务把状态置 DISBANDED、删除成员行、取消 PENDING 申请。
+     */
+    TeamDisbandRequest: {
+      /** @description 需要用户手工输入的当前队名。 */
+      confirm_name: string
+    }
+    /**
+     * @description 队内角色（team.team_members.role CHECK）。LEADER=组长（每队恰一人）；MEMBER=普通成员。
+     * @example LEADER
+     * @enum {string}
+     */
+    TeamRole: "LEADER" | "MEMBER"
+    /** @description 团队成员行（**不返回学号与邮箱**，08 §0.1）。 */
+    TeamMember: {
+      /** Format: uuid */
+      user_id: string
+      username: string
+      name: string
+      role: components["schemas"]["TeamRole"]
+      /** Format: date-time */
+      joined_at: string
+    }
+    /** @description 团队成员列表（成员数 ≤10，不分页）。 */
+    TeamMemberList: {
+      items: components["schemas"]["TeamMember"][]
+    }
+    /**
+     * @description 转让队长（POST /api/team-ownership-transfers）：组长或管理员发起；to_user_id 必须是本队成员。
+     *     事务内旧组长降为 MEMBER、新组长升为 LEADER。
+     */
+    TeamOwnershipTransferRequest: {
+      /** Format: uuid */
+      team_id: string
       /**
        * Format: uuid
-       * @description 目标 ID；USER 省略/null=本人，其余类型必填。
+       * @description 目标成员用户 ID（必须是本队成员，否则 422；用户不存在 404）。
        */
-      target_id?: string | null
-      format: components["schemas"]["ExportFormat"]
-      options?: components["schemas"]["ExportJobOptions"]
+      to_user_id: string
     }
     /**
-     * @description 操作日志行（ops.operation_logs）。actor_name 是操作时姓名快照（删号/改名后不变）；
-     *     detail 已脱敏（禁止密码/token/Cookie/请求体正文，ADR-009）；审计行保留 1 年、不物理删除（07 §3.11）。
+     * @description 申请列表范围（GET /api/team-applications?scope=）。MINE=我发出的申请（本人）；
+     *     REVIEW=待我审批的申请（组长=本队；管理员=全部；教师不可用）。
+     * @example MINE
+     * @enum {string}
      */
-    OperationLog: {
+    TeamApplicationScope: "MINE" | "REVIEW"
+    /**
+     * @description 申请列表的 status 过滤值（**不落库**，仅 GET /api/team-applications 使用）。
+     *     ALL=不过滤；其余值按申请状态精确过滤。缺省行为随 scope 变化：
+     *     scope=MINE 时缺省不过滤（返回我全部申请）；scope=REVIEW 时缺省 PENDING（待我审批）。
+     * @example ALL
+     * @enum {string}
+     */
+    TeamApplicationStatusFilter: "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED" | "ALL"
+    /** @description 申请人展示信息（**不含学号/邮箱**）。 */
+    TeamApplicationUser: {
       /** Format: uuid */
       id: string
+      username: string
+      name: string
+    }
+    /**
+     * @description 入队申请状态（team.team_applications.status CHECK）。PENDING→APPROVED/REJECTED（组长审批），
+     *     PENDING→CANCELLED（本人撤回）；被拒/撤回后可再次申请。
+     * @example PENDING
+     * @enum {string}
+     */
+    TeamApplicationStatus: "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED"
+    /** @description 入队申请（team.team_applications 投影）。team_name 为队名快照，便于撤回/历史页展示。 */
+    TeamApplication: {
+      /** Format: uuid */
+      id: string
+      /** Format: uuid */
+      team_id: string
+      team_name: string
+      user: components["schemas"]["TeamApplicationUser"]
+      status: components["schemas"]["TeamApplicationStatus"]
+      /** @description 始终是申请人填写的理由（审批不会覆盖）；可选。 */
+      reason?: string | null
       /**
        * Format: uuid
-       * @description 操作者用户 ID；系统/匿名动作为 null。
+       * @description 审批人用户 ID；PENDING 为 null。
        */
-      actor_id: string | null
-      /** @description 操作者姓名快照；未知为空串（列 NOT NULL DEFAULT ''）。 */
-      actor_name: string
-      /** @description 操作时角色文本（STUDENT/ASSISTANT/ADMIN/TEACHER）；系统任务为 null。 */
-      actor_role: string | null
-      /** @description 稳定点分动词（如 admin.class.create / export.job.create）。 */
-      action: string
-      /** @description 目标类型（snake_case 资源名，如 user/class/team/task/export_job/system_config）；无目标为 null。 */
-      target_type: string | null
-      /** @description 目标 ID（UUID 或业务键字符串）；无目标为 null。 */
-      target_id: string | null
-      /** @description 脱敏附加信息（JSON 对象，可为空对象）。 */
-      detail: {
-        [key: string]: unknown
-      }
-      /** @description 请求 ID（X-Request-ID），用于与日志对账；系统任务为 null。 */
-      request_id: string | null
+      reviewer_id?: string | null
+      /**
+       * Format: date-time
+       * @description 审批时间；PENDING 为 null。
+       */
+      reviewed_at?: string | null
+      /** @description 申请人是否已读本次审批结果（红点口径，POST .../viewed 清零）。 */
+      viewed_by_applicant: boolean
       /** Format: date-time */
       created_at: string
     }
-    /** @description 游标分页页对象（items 已具体化，link 六字段复用 Page）。 */
-    OperationLogsPage: components["schemas"]["Page"] & {
-      items?: components["schemas"]["OperationLog"][]
-    }
-    /** @description 配置键摘要（列表项；**不回显 value**，敏感配置只允许按 key 单独读取）。 */
-    SystemConfigKey: {
-      /** @example register.invite_code.teacher */
-      key: string
-      /** Format: date-time */
-      updated_at: string
-      /**
-       * Format: uuid
-       * @description 最后修改者用户 ID；系统写入为 null。
-       */
-      updated_by: string | null
-    }
-    /** @description 全部系统配置键摘要，按 key 升序；配置数量有限，不分页。 */
-    SystemConfigKeysResponse: components["schemas"]["SystemConfigKey"][]
-    /** @description 单个系统配置（ops.system_configs）；value 为原样 JSON 对象。 */
-    SystemConfig: {
-      /** @example register.invite_code.teacher */
-      key: string
-      /** @description JSON 对象配置值（教师邀请码为 {salt,hash} 十六进制结构）。 */
-      value: {
-        [key: string]: unknown
-      }
-      /** Format: date-time */
-      updated_at: string
-      /**
-       * Format: uuid
-       * @description 最后修改者用户 ID；系统写入为 null。
-       */
-      updated_by: string | null
+    /** @description 申请页（items 已具体化，link 六字段复用 Page）。 */
+    TeamApplicationsPage: components["schemas"]["Page"] & {
+      items?: components["schemas"]["TeamApplication"][]
     }
     /**
-     * @description 写入系统配置（整值替换，不合并）。value 必须是 JSON 对象；按 key 的结构校验
-     *     （register.invite_code.teacher 需 {salt,hash} 十六进制结构）失败返回 422 UNPROCESSABLE。
+     * @description 申请入队（POST /api/team-applications）。一人一队与错误码（08 §0.1）：
+     *     目标队已有该用户的 PENDING 申请 → 409 ALREADY_EXISTS；
+     *     已是该队成员或已在其他 ACTIVE 团队 → 409 FAILED_PRECONDITION；
+     *     团队满员/已解散 → 409 FAILED_PRECONDITION。
+     *     申请中不占名额（08 §2.12-2）。教师只读，403。
      */
-    SystemConfigPatchRequest: {
-      /** @description 新的配置值（JSON 对象，可为空对象）。 */
-      value: {
-        [key: string]: unknown
-      }
+    TeamApplicationCreateRequest: {
+      /** Format: uuid */
+      team_id: string
+      /** @description 申请理由（可选）。 */
+      reason?: string | null
     }
-    /** @description 配置写入结果（与 GET 单个配置相比不返回 updated_by）。 */
-    SystemConfigWriteResult: {
-      /** @example register.invite_code.teacher */
-      key: string
-      /** @description 写入后的 JSON 对象值。 */
-      value: {
-        [key: string]: unknown
-      }
-      /** Format: date-time */
-      updated_at: string
+    /**
+     * @description 审批决定（PATCH /api/team-applications/{id} 的 body.decision）：APPROVE=通过；REJECT=拒绝。
+     * @example APPROVE
+     * @enum {string}
+     */
+    TeamApplicationDecision: "APPROVE" | "REJECT"
+    /**
+     * @description 审批申请（PATCH /api/team-applications/{id}）。仅 PENDING 可审；APPROVE 时事务内锁 teams 行后
+     *     重新数人数（满员 409 FAILED_PRECONDITION），通过后取消该用户其它 PENDING 申请并写入成员行。
+     *     REJECT 时 reason 可选（被拒后可再次申请）；该 reason 本期只作输入校验，不落库、不覆盖 TeamApplication.reason。
+     */
+    TeamApplicationDecisionRequest: {
+      decision: components["schemas"]["TeamApplicationDecision"]
+      /** @description 可选；本期只作输入校验，不落库、不覆盖 TeamApplication.reason（申请人理由）。 */
+      reason?: string | null
+    }
+    /**
+     * @description 团队红点（GET /api/team-badge-counts，R-W4-11）：
+     *     组长 = 本队 PENDING 申请数；非组长 = 我的申请已处理且未读（viewed_by_applicant=false）数。
+     */
+    TeamBadgeCounts: {
+      /** @description 待我审批的申请数（非组长恒 0）。 */
+      pending_applications: number
+      /** @description 我的申请已处理未读数（组长/教师恒 0）。 */
+      application_updates: number
     }
   }
   responses: {
@@ -3565,13 +3242,6 @@ export interface components {
      * @example eyJpZCI6IjAxOTJmMGM0LTdhM2ItN2M0ZC04ZTlmLTAxMjM0NTY3ODlhYiJ9
      */
     Cursor: string
-    /**
-     * @description 导出创建幂等键（00 §5.4）：作用域 user+method+path，键保留 24h，只存状态与结果 ID，不缓存响应体；
-     *     相同键重放返回同一作业（202）。8..128 个可打印 ASCII 字符（A-Z a-z 0-9 . _ : -）；
-     *     缺失或格式非法 400 INVALID_ARGUMENT。
-     * @example export-2026-12-09-0192f0c4
-     */
-    IdempotencyKey: string
   }
   requestBodies: never
   headers: {
@@ -5199,7 +4869,7 @@ export interface operations {
       401: components["responses"]["Unauthenticated"]
     }
   }
-  getCultureArticles: {
+  getTasks: {
     parameters: {
       query?: {
         /**
@@ -5213,1263 +4883,14 @@ export interface operations {
          * @example eyJpZCI6IjAxOTJmMGM0LTdhM2ItN2M0ZC04ZTlmLTAxMjM0NTY3ODlhYiJ9
          */
         cursor?: components["parameters"]["Cursor"]
-        /** @description 栏目过滤；HONOR 不允许（400 INVALID_ARGUMENT）。 */
-        category?: components["schemas"]["CultureArticleCategory"]
-        /** @description 状态过滤；学生传 PUBLISHED 以外的值返回 403；staff 可查 PENDING/REJECTED/ARCHIVED（DRAFT 不经本接口暴露）。 */
-        status?: components["schemas"]["CultureArticleListStatus"]
-        /** @description 置顶过滤；true 只返回置顶文章，false 只返回非置顶，省略不区分。 */
-        pinned?: boolean
-      }
-      header?: never
-      path?: never
-      cookie?: never
-    }
-    requestBody?: never
-    responses: {
-      /** @description 文章页 */
-      200: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          "application/json": components["schemas"]["CultureArticlesPage"]
-        }
-      }
-      400: components["responses"]["BadRequest"]
-      401: components["responses"]["Unauthenticated"]
-      403: components["responses"]["Forbidden"]
-    }
-  }
-  postCultureArticle: {
-    parameters: {
-      query?: never
-      header: {
-        /** @description CSRF 双提交令牌；值来自 GET /api/auth/session 返回的 csrf_token，Cookie 认证的不安全方法必填。 */
-        "X-CSRF-Token": components["parameters"]["CsrfToken"]
-      }
-      path?: never
-      cookie?: never
-    }
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["CultureArticleCreateRequest"]
-      }
-    }
-    responses: {
-      /** @description 已创建 */
-      201: {
-        headers: {
-          /** @description 新文章地址（/api/culture/articles/{id}）。 */
-          Location?: string
-          [name: string]: unknown
-        }
-        content: {
-          "application/json": components["schemas"]["CultureArticleDetail"]
-        }
-      }
-      400: components["responses"]["BadRequest"]
-      401: components["responses"]["Unauthenticated"]
-      422: components["responses"]["Unprocessable"]
-    }
-  }
-  getCultureArticle: {
-    parameters: {
-      query?: never
-      header?: never
-      path: {
-        /** @description 文章 UUIDv7。 */
-        id: string
-      }
-      cookie?: never
-    }
-    requestBody?: never
-    responses: {
-      /** @description 文章详情 */
-      200: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          "application/json": components["schemas"]["CultureArticleDetail"]
-        }
-      }
-      400: components["responses"]["BadRequest"]
-      401: components["responses"]["Unauthenticated"]
-      404: components["responses"]["NotFound"]
-    }
-  }
-  deleteCultureArticle: {
-    parameters: {
-      query?: never
-      header: {
-        /** @description CSRF 双提交令牌；值来自 GET /api/auth/session 返回的 csrf_token，Cookie 认证的不安全方法必填。 */
-        "X-CSRF-Token": components["parameters"]["CsrfToken"]
-      }
-      path: {
-        /** @description 文章 UUIDv7。 */
-        id: string
-      }
-      cookie?: never
-    }
-    requestBody?: never
-    responses: {
-      /** @description 已归档（无响应体） */
-      204: {
-        headers: {
-          [name: string]: unknown
-        }
-        content?: never
-      }
-      401: components["responses"]["Unauthenticated"]
-      403: components["responses"]["Forbidden"]
-      404: components["responses"]["NotFound"]
-      409: components["responses"]["FailedPrecondition"]
-    }
-  }
-  patchCultureArticle: {
-    parameters: {
-      query?: never
-      header: {
-        /** @description CSRF 双提交令牌；值来自 GET /api/auth/session 返回的 csrf_token，Cookie 认证的不安全方法必填。 */
-        "X-CSRF-Token": components["parameters"]["CsrfToken"]
-      }
-      path: {
-        /** @description 文章 UUIDv7。 */
-        id: string
-      }
-      cookie?: never
-    }
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["CultureArticlePatchRequest"]
-      }
-    }
-    responses: {
-      /** @description 更新后的文章（含正文与当前用户互动状态） */
-      200: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          "application/json": components["schemas"]["CultureArticleDetail"]
-        }
-      }
-      400: components["responses"]["BadRequest"]
-      401: components["responses"]["Unauthenticated"]
-      403: components["responses"]["Forbidden"]
-      404: components["responses"]["NotFound"]
-      409: components["responses"]["FailedPrecondition"]
-      422: components["responses"]["Unprocessable"]
-    }
-  }
-  putCultureArticleLike: {
-    parameters: {
-      query?: never
-      header: {
-        /** @description CSRF 双提交令牌；值来自 GET /api/auth/session 返回的 csrf_token，Cookie 认证的不安全方法必填。 */
-        "X-CSRF-Token": components["parameters"]["CsrfToken"]
-      }
-      path: {
-        /** @description 文章 UUIDv7。 */
-        id: string
-      }
-      cookie?: never
-    }
-    requestBody?: never
-    responses: {
-      /** @description 当前点赞状态与总数 */
-      200: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          "application/json": components["schemas"]["CultureLikeState"]
-        }
-      }
-      400: components["responses"]["BadRequest"]
-      401: components["responses"]["Unauthenticated"]
-      404: components["responses"]["NotFound"]
-      409: components["responses"]["FailedPrecondition"]
-    }
-  }
-  deleteCultureArticleLike: {
-    parameters: {
-      query?: never
-      header: {
-        /** @description CSRF 双提交令牌；值来自 GET /api/auth/session 返回的 csrf_token，Cookie 认证的不安全方法必填。 */
-        "X-CSRF-Token": components["parameters"]["CsrfToken"]
-      }
-      path: {
-        /** @description 文章 UUIDv7。 */
-        id: string
-      }
-      cookie?: never
-    }
-    requestBody?: never
-    responses: {
-      /** @description 当前点赞状态与总数 */
-      200: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          "application/json": components["schemas"]["CultureLikeState"]
-        }
-      }
-      400: components["responses"]["BadRequest"]
-      401: components["responses"]["Unauthenticated"]
-      404: components["responses"]["NotFound"]
-      409: components["responses"]["FailedPrecondition"]
-    }
-  }
-  putCultureArticleFavorite: {
-    parameters: {
-      query?: never
-      header: {
-        /** @description CSRF 双提交令牌；值来自 GET /api/auth/session 返回的 csrf_token，Cookie 认证的不安全方法必填。 */
-        "X-CSRF-Token": components["parameters"]["CsrfToken"]
-      }
-      path: {
-        /** @description 文章 UUIDv7。 */
-        id: string
-      }
-      cookie?: never
-    }
-    requestBody?: never
-    responses: {
-      /** @description 当前收藏状态与总数 */
-      200: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          "application/json": components["schemas"]["CultureFavoriteState"]
-        }
-      }
-      400: components["responses"]["BadRequest"]
-      401: components["responses"]["Unauthenticated"]
-      404: components["responses"]["NotFound"]
-      409: components["responses"]["FailedPrecondition"]
-    }
-  }
-  deleteCultureArticleFavorite: {
-    parameters: {
-      query?: never
-      header: {
-        /** @description CSRF 双提交令牌；值来自 GET /api/auth/session 返回的 csrf_token，Cookie 认证的不安全方法必填。 */
-        "X-CSRF-Token": components["parameters"]["CsrfToken"]
-      }
-      path: {
-        /** @description 文章 UUIDv7。 */
-        id: string
-      }
-      cookie?: never
-    }
-    requestBody?: never
-    responses: {
-      /** @description 当前收藏状态与总数 */
-      200: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          "application/json": components["schemas"]["CultureFavoriteState"]
-        }
-      }
-      400: components["responses"]["BadRequest"]
-      401: components["responses"]["Unauthenticated"]
-      404: components["responses"]["NotFound"]
-      409: components["responses"]["FailedPrecondition"]
-    }
-  }
-  getCultureAssets: {
-    parameters: {
-      query?: {
-        /**
-         * @description 页大小，取值 1..100，默认 20。
-         * @example 20
-         */
-        limit?: components["parameters"]["Limit"]
-        /**
-         * @description 不透明游标（keyset 分页）。首次请求省略；下一页从上一页响应 next 链接原样取用，
-         *     客户端不得解析或自行构造。
-         * @example eyJpZCI6IjAxOTJmMGM0LTdhM2ItN2M0ZC04ZTlmLTAxMjM0NTY3ODlhYiJ9
-         */
-        cursor?: components["parameters"]["Cursor"]
-      }
-      header?: never
-      path?: never
-      cookie?: never
-    }
-    requestBody?: never
-    responses: {
-      /** @description 资产页 */
-      200: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          "application/json": components["schemas"]["CultureAssetsPage"]
-        }
-      }
-      400: components["responses"]["BadRequest"]
-      401: components["responses"]["Unauthenticated"]
-    }
-  }
-  postCultureAsset: {
-    parameters: {
-      query?: never
-      header: {
-        /** @description CSRF 双提交令牌；值来自 GET /api/auth/session 返回的 csrf_token，Cookie 认证的不安全方法必填。 */
-        "X-CSRF-Token": components["parameters"]["CsrfToken"]
-      }
-      path?: never
-      cookie?: never
-    }
-    requestBody: {
-      content: {
-        "multipart/form-data": components["schemas"]["CultureAssetUploadRequest"]
-      }
-    }
-    responses: {
-      /** @description 已上传 */
-      201: {
-        headers: {
-          /** @description 新资产地址（/api/culture/assets/{id}）。 */
-          Location?: string
-          [name: string]: unknown
-        }
-        content: {
-          "application/json": components["schemas"]["CultureAsset"]
-        }
-      }
-      400: components["responses"]["BadRequest"]
-      401: components["responses"]["Unauthenticated"]
-      413: components["responses"]["PayloadTooLarge"]
-      415: components["responses"]["UnsupportedMediaType"]
-      422: components["responses"]["Unprocessable"]
-    }
-  }
-  getCultureAsset: {
-    parameters: {
-      query?: never
-      header?: never
-      path: {
-        /** @description 图片资产 UUIDv7。 */
-        id: string
-      }
-      cookie?: never
-    }
-    requestBody?: never
-    responses: {
-      /** @description 图片二进制 */
-      200: {
-        headers: {
-          /**
-           * @description 私有缓存一天（值为 private, max-age=86400）。
-           * @example private, max-age=86400
-           */
-          "Cache-Control"?: string
-          /**
-           * @description 固定 nosniff，禁止浏览器按内容嗅探类型。
-           * @example nosniff
-           */
-          "X-Content-Type-Options"?: string
-          /**
-           * @description 内容指纹（带引号的强校验器），用于 If-None-Match 缓存校验。
-           * @example "sha256-5f3c9a7d"
-           */
-          ETag?: string
-          [name: string]: unknown
-        }
-        content: {
-          "image/jpeg": string
-          "image/png": string
-          "image/webp": string
-        }
-      }
-      400: components["responses"]["BadRequest"]
-      401: components["responses"]["Unauthenticated"]
-      404: components["responses"]["NotFound"]
-    }
-  }
-  getCultureHonors: {
-    parameters: {
-      query?: {
-        /**
-         * @description 页大小，取值 1..100，默认 20。
-         * @example 20
-         */
-        limit?: components["parameters"]["Limit"]
-        /**
-         * @description 不透明游标（keyset 分页）。首次请求省略；下一页从上一页响应 next 链接原样取用，
-         *     客户端不得解析或自行构造。
-         * @example eyJpZCI6IjAxOTJmMGM0LTdhM2ItN2M0ZC04ZTlmLTAxMjM0NTY3ODlhYiJ9
-         */
-        cursor?: components["parameters"]["Cursor"]
-      }
-      header?: never
-      path?: never
-      cookie?: never
-    }
-    requestBody?: never
-    responses: {
-      /** @description 荣誉页 */
-      200: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          "application/json": components["schemas"]["CultureHonorsPage"]
-        }
-      }
-      400: components["responses"]["BadRequest"]
-      401: components["responses"]["Unauthenticated"]
-    }
-  }
-  postCultureHonor: {
-    parameters: {
-      query?: never
-      header: {
-        /** @description CSRF 双提交令牌；值来自 GET /api/auth/session 返回的 csrf_token，Cookie 认证的不安全方法必填。 */
-        "X-CSRF-Token": components["parameters"]["CsrfToken"]
-      }
-      path?: never
-      cookie?: never
-    }
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["CultureHonorCreateRequest"]
-      }
-    }
-    responses: {
-      /** @description 已创建 */
-      201: {
-        headers: {
-          /** @description 新荣誉条目地址（/api/culture/honors/{id}）。 */
-          Location?: string
-          [name: string]: unknown
-        }
-        content: {
-          "application/json": components["schemas"]["CultureHonor"]
-        }
-      }
-      400: components["responses"]["BadRequest"]
-      401: components["responses"]["Unauthenticated"]
-      403: components["responses"]["Forbidden"]
-      422: components["responses"]["Unprocessable"]
-    }
-  }
-  getCultureHonor: {
-    parameters: {
-      query?: never
-      header?: never
-      path: {
-        /** @description 荣誉条目 UUIDv7。 */
-        id: string
-      }
-      cookie?: never
-    }
-    requestBody?: never
-    responses: {
-      /** @description 荣誉条目 */
-      200: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          "application/json": components["schemas"]["CultureHonor"]
-        }
-      }
-      400: components["responses"]["BadRequest"]
-      401: components["responses"]["Unauthenticated"]
-      404: components["responses"]["NotFound"]
-    }
-  }
-  deleteCultureHonor: {
-    parameters: {
-      query?: never
-      header: {
-        /** @description CSRF 双提交令牌；值来自 GET /api/auth/session 返回的 csrf_token，Cookie 认证的不安全方法必填。 */
-        "X-CSRF-Token": components["parameters"]["CsrfToken"]
-      }
-      path: {
-        /** @description 荣誉条目 UUIDv7。 */
-        id: string
-      }
-      cookie?: never
-    }
-    requestBody?: never
-    responses: {
-      /** @description 已删除（无响应体） */
-      204: {
-        headers: {
-          [name: string]: unknown
-        }
-        content?: never
-      }
-      401: components["responses"]["Unauthenticated"]
-      403: components["responses"]["Forbidden"]
-    }
-  }
-  patchCultureHonor: {
-    parameters: {
-      query?: never
-      header: {
-        /** @description CSRF 双提交令牌；值来自 GET /api/auth/session 返回的 csrf_token，Cookie 认证的不安全方法必填。 */
-        "X-CSRF-Token": components["parameters"]["CsrfToken"]
-      }
-      path: {
-        /** @description 荣誉条目 UUIDv7。 */
-        id: string
-      }
-      cookie?: never
-    }
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["CultureHonorPatchRequest"]
-      }
-    }
-    responses: {
-      /** @description 更新后的荣誉条目 */
-      200: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          "application/json": components["schemas"]["CultureHonor"]
-        }
-      }
-      400: components["responses"]["BadRequest"]
-      401: components["responses"]["Unauthenticated"]
-      403: components["responses"]["Forbidden"]
-      404: components["responses"]["NotFound"]
-      422: components["responses"]["Unprocessable"]
-    }
-  }
-  getBulletins: {
-    parameters: {
-      query?: {
-        /**
-         * @description 页大小，取值 1..100，默认 20。
-         * @example 20
-         */
-        limit?: components["parameters"]["Limit"]
-        /**
-         * @description 不透明游标（keyset 分页）。首次请求省略；下一页从上一页响应 next 链接原样取用，
-         *     客户端不得解析或自行构造。
-         * @example eyJpZCI6IjAxOTJmMGM0LTdhM2ItN2M0ZC04ZTlmLTAxMjM0NTY3ODlhYiJ9
-         */
-        cursor?: components["parameters"]["Cursor"]
-      }
-      header?: never
-      path?: never
-      cookie?: never
-    }
-    requestBody?: never
-    responses: {
-      /** @description 公告页 */
-      200: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          "application/json": components["schemas"]["BulletinsPage"]
-        }
-      }
-      400: components["responses"]["BadRequest"]
-      401: components["responses"]["Unauthenticated"]
-    }
-  }
-  postBulletin: {
-    parameters: {
-      query?: never
-      header: {
-        /** @description CSRF 双提交令牌；值来自 GET /api/auth/session 返回的 csrf_token，Cookie 认证的不安全方法必填。 */
-        "X-CSRF-Token": components["parameters"]["CsrfToken"]
-      }
-      path?: never
-      cookie?: never
-    }
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["BulletinCreateRequest"]
-      }
-    }
-    responses: {
-      /** @description 已发布 */
-      201: {
-        headers: {
-          /** @description 新公告地址（/api/bulletins/{id}）。 */
-          Location?: string
-          [name: string]: unknown
-        }
-        content: {
-          "application/json": components["schemas"]["Bulletin"]
-        }
-      }
-      400: components["responses"]["BadRequest"]
-      401: components["responses"]["Unauthenticated"]
-      403: components["responses"]["Forbidden"]
-    }
-  }
-  getBulletin: {
-    parameters: {
-      query?: never
-      header?: never
-      path: {
-        /** @description 公告 UUIDv7。 */
-        id: string
-      }
-      cookie?: never
-    }
-    requestBody?: never
-    responses: {
-      /** @description 公告详情 */
-      200: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          "application/json": components["schemas"]["Bulletin"]
-        }
-      }
-      400: components["responses"]["BadRequest"]
-      401: components["responses"]["Unauthenticated"]
-      404: components["responses"]["NotFound"]
-    }
-  }
-  deleteBulletin: {
-    parameters: {
-      query?: never
-      header: {
-        /** @description CSRF 双提交令牌；值来自 GET /api/auth/session 返回的 csrf_token，Cookie 认证的不安全方法必填。 */
-        "X-CSRF-Token": components["parameters"]["CsrfToken"]
-      }
-      path: {
-        /** @description 公告 UUIDv7。 */
-        id: string
-      }
-      cookie?: never
-    }
-    requestBody?: never
-    responses: {
-      /** @description 已删除（无响应体） */
-      204: {
-        headers: {
-          [name: string]: unknown
-        }
-        content?: never
-      }
-      401: components["responses"]["Unauthenticated"]
-      403: components["responses"]["Forbidden"]
-      404: components["responses"]["NotFound"]
-    }
-  }
-  patchBulletin: {
-    parameters: {
-      query?: never
-      header: {
-        /** @description CSRF 双提交令牌；值来自 GET /api/auth/session 返回的 csrf_token，Cookie 认证的不安全方法必填。 */
-        "X-CSRF-Token": components["parameters"]["CsrfToken"]
-      }
-      path: {
-        /** @description 公告 UUIDv7。 */
-        id: string
-      }
-      cookie?: never
-    }
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["BulletinPatchRequest"]
-      }
-    }
-    responses: {
-      /** @description 更新后的公告 */
-      200: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          "application/json": components["schemas"]["Bulletin"]
-        }
-      }
-      400: components["responses"]["BadRequest"]
-      401: components["responses"]["Unauthenticated"]
-      403: components["responses"]["Forbidden"]
-      404: components["responses"]["NotFound"]
-    }
-  }
-  getConversations: {
-    parameters: {
-      query?: {
-        /**
-         * @description 页大小，取值 1..100，默认 20。
-         * @example 20
-         */
-        limit?: components["parameters"]["Limit"]
-        /**
-         * @description 不透明游标（keyset 分页）。首次请求省略；下一页从上一页响应 next 链接原样取用，
-         *     客户端不得解析或自行构造。
-         * @example eyJpZCI6IjAxOTJmMGM0LTdhM2ItN2M0ZC04ZTlmLTAxMjM0NTY3ODlhYiJ9
-         */
-        cursor?: components["parameters"]["Cursor"]
-      }
-      header?: never
-      path?: never
-      cookie?: never
-    }
-    requestBody?: never
-    responses: {
-      /** @description 会话页 */
-      200: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          "application/json": components["schemas"]["ConversationsPage"]
-        }
-      }
-      400: components["responses"]["BadRequest"]
-      401: components["responses"]["Unauthenticated"]
-    }
-  }
-  postConversation: {
-    parameters: {
-      query?: never
-      header: {
-        /** @description CSRF 双提交令牌；值来自 GET /api/auth/session 返回的 csrf_token，Cookie 认证的不安全方法必填。 */
-        "X-CSRF-Token": components["parameters"]["CsrfToken"]
-      }
-      path?: never
-      cookie?: never
-    }
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["ConversationCreateRequest"]
-      }
-    }
-    responses: {
-      /** @description 会话已存在（返回同一会话，不重复创建） */
-      200: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          "application/json": components["schemas"]["ConversationSummary"]
-        }
-      }
-      /** @description 已新建会话 */
-      201: {
-        headers: {
-          /** @description 新会话地址（/api/conversations/{id}）。 */
-          Location?: string
-          [name: string]: unknown
-        }
-        content: {
-          "application/json": components["schemas"]["ConversationSummary"]
-        }
-      }
-      400: components["responses"]["BadRequest"]
-      401: components["responses"]["Unauthenticated"]
-      404: components["responses"]["NotFound"]
-      422: components["responses"]["Unprocessable"]
-    }
-  }
-  patchConversation: {
-    parameters: {
-      query?: never
-      header: {
-        /** @description CSRF 双提交令牌；值来自 GET /api/auth/session 返回的 csrf_token，Cookie 认证的不安全方法必填。 */
-        "X-CSRF-Token": components["parameters"]["CsrfToken"]
-      }
-      path: {
-        /** @description 会话 UUIDv7。 */
-        id: string
-      }
-      cookie?: never
-    }
-    requestBody?: never
-    responses: {
-      /** @description 标记结果 */
-      200: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          "application/json": components["schemas"]["ConversationReadReceipt"]
-        }
-      }
-      400: components["responses"]["BadRequest"]
-      401: components["responses"]["Unauthenticated"]
-      404: components["responses"]["NotFound"]
-    }
-  }
-  getConversationMessages: {
-    parameters: {
-      query?: {
-        /**
-         * @description 页大小，取值 1..100，默认 20。
-         * @example 20
-         */
-        limit?: components["parameters"]["Limit"]
-        /**
-         * @description 不透明游标（keyset 分页）。首次请求省略；下一页从上一页响应 next 链接原样取用，
-         *     客户端不得解析或自行构造。
-         * @example eyJpZCI6IjAxOTJmMGM0LTdhM2ItN2M0ZC04ZTlmLTAxMjM0NTY3ODlhYiJ9
-         */
-        cursor?: components["parameters"]["Cursor"]
-      }
-      header?: never
-      path: {
-        /** @description 会话 UUIDv7。 */
-        id: string
-      }
-      cookie?: never
-    }
-    requestBody?: never
-    responses: {
-      /** @description 消息页 */
-      200: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          "application/json": components["schemas"]["MessagesPage"]
-        }
-      }
-      400: components["responses"]["BadRequest"]
-      401: components["responses"]["Unauthenticated"]
-      404: components["responses"]["NotFound"]
-    }
-  }
-  postConversationMessage: {
-    parameters: {
-      query?: never
-      header: {
-        /** @description CSRF 双提交令牌；值来自 GET /api/auth/session 返回的 csrf_token，Cookie 认证的不安全方法必填。 */
-        "X-CSRF-Token": components["parameters"]["CsrfToken"]
-      }
-      path: {
-        /** @description 会话 UUIDv7。 */
-        id: string
-      }
-      cookie?: never
-    }
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["MessageCreateRequest"]
-      }
-    }
-    responses: {
-      /** @description 已发送 */
-      201: {
-        headers: {
-          /** @description 新消息地址（/api/conversations/{id}/messages/{message_id}）。 */
-          Location?: string
-          [name: string]: unknown
-        }
-        content: {
-          "application/json": components["schemas"]["Message"]
-        }
-      }
-      400: components["responses"]["BadRequest"]
-      401: components["responses"]["Unauthenticated"]
-      404: components["responses"]["NotFound"]
-      422: components["responses"]["Unprocessable"]
-    }
-  }
-  getBroadcasts: {
-    parameters: {
-      query?: {
-        /**
-         * @description received=消息中心收到的群发（缺省）；sent=我发出的群发（仅 staff）。
-         * @example received
-         */
-        scope?: "received" | "sent"
-        /**
-         * @description 页大小，取值 1..100，默认 20。
-         * @example 20
-         */
-        limit?: components["parameters"]["Limit"]
-        /**
-         * @description 不透明游标（keyset 分页）。首次请求省略；下一页从上一页响应 next 链接原样取用，
-         *     客户端不得解析或自行构造。
-         * @example eyJpZCI6IjAxOTJmMGM0LTdhM2ItN2M0ZC04ZTlmLTAxMjM0NTY3ODlhYiJ9
-         */
-        cursor?: components["parameters"]["Cursor"]
-      }
-      header?: never
-      path?: never
-      cookie?: never
-    }
-    requestBody?: never
-    responses: {
-      /** @description 群发页 */
-      200: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          "application/json": components["schemas"]["BroadcastsPage"]
-        }
-      }
-      400: components["responses"]["BadRequest"]
-      401: components["responses"]["Unauthenticated"]
-      403: components["responses"]["Forbidden"]
-    }
-  }
-  postBroadcast: {
-    parameters: {
-      query?: never
-      header: {
-        /** @description CSRF 双提交令牌；值来自 GET /api/auth/session 返回的 csrf_token，Cookie 认证的不安全方法必填。 */
-        "X-CSRF-Token": components["parameters"]["CsrfToken"]
-      }
-      path?: never
-      cookie?: never
-    }
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["BroadcastCreateRequest"]
-      }
-    }
-    responses: {
-      /** @description 已创建并进入异步投递 */
-      202: {
-        headers: {
-          /** @description 群发地址（/api/broadcasts/{id}）。 */
-          Location?: string
-          /**
-           * @description 建议轮询间隔（秒）。
-           * @example 5
-           */
-          "Retry-After"?: number
-          [name: string]: unknown
-        }
-        content: {
-          "application/json": components["schemas"]["Broadcast"]
-        }
-      }
-      400: components["responses"]["BadRequest"]
-      401: components["responses"]["Unauthenticated"]
-      403: components["responses"]["Forbidden"]
-      429: components["responses"]["RateLimited"]
-    }
-  }
-  patchBroadcastRead: {
-    parameters: {
-      query?: never
-      header: {
-        /** @description CSRF 双提交令牌；值来自 GET /api/auth/session 返回的 csrf_token，Cookie 认证的不安全方法必填。 */
-        "X-CSRF-Token": components["parameters"]["CsrfToken"]
-      }
-      path: {
-        /** @description 群发 UUIDv7（broadcasts.id）。 */
-        id: string
-      }
-      cookie?: never
-    }
-    requestBody?: never
-    responses: {
-      /** @description 该投递的已读时间 */
-      200: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          "application/json": components["schemas"]["BroadcastReadResult"]
-        }
-      }
-      400: components["responses"]["BadRequest"]
-      401: components["responses"]["Unauthenticated"]
-      404: components["responses"]["NotFound"]
-    }
-  }
-  getContentUnreadCounts: {
-    parameters: {
-      query?: never
-      header?: never
-      path?: never
-      cookie?: never
-    }
-    requestBody?: never
-    responses: {
-      /** @description 未读计数 */
-      200: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          "application/json": components["schemas"]["ContentUnreadCounts"]
-        }
-      }
-      401: components["responses"]["Unauthenticated"]
-    }
-  }
-  getExportJobs: {
-    parameters: {
-      query?: {
-        /**
-         * @description 页大小，取值 1..100，默认 20。
-         * @example 20
-         */
-        limit?: components["parameters"]["Limit"]
-        /**
-         * @description 不透明游标（keyset 分页）。首次请求省略；下一页从上一页响应 next 链接原样取用，
-         *     客户端不得解析或自行构造。
-         * @example eyJpZCI6IjAxOTJmMGM0LTdhM2ItN2M0ZC04ZTlmLTAxMjM0NTY3ODlhYiJ9
-         */
-        cursor?: components["parameters"]["Cursor"]
-      }
-      header?: never
-      path?: never
-      cookie?: never
-    }
-    requestBody?: never
-    responses: {
-      /** @description 导出任务页 */
-      200: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          "application/json": components["schemas"]["ExportJobsPage"]
-        }
-      }
-      400: components["responses"]["BadRequest"]
-      401: components["responses"]["Unauthenticated"]
-    }
-  }
-  postExportJob: {
-    parameters: {
-      query?: never
-      header: {
-        /** @description CSRF 双提交令牌；值来自 GET /api/auth/session 返回的 csrf_token，Cookie 认证的不安全方法必填。 */
-        "X-CSRF-Token": components["parameters"]["CsrfToken"]
-        /**
-         * @description 导出创建幂等键（00 §5.4）：作用域 user+method+path，键保留 24h，只存状态与结果 ID，不缓存响应体；
-         *     相同键重放返回同一作业（202）。8..128 个可打印 ASCII 字符（A-Z a-z 0-9 . _ : -）；
-         *     缺失或格式非法 400 INVALID_ARGUMENT。
-         * @example export-2026-12-09-0192f0c4
-         */
-        "Idempotency-Key": components["parameters"]["IdempotencyKey"]
-      }
-      path?: never
-      cookie?: never
-    }
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["ExportJobCreateRequest"]
-      }
-    }
-    responses: {
-      /** @description 已创建并进入异步执行（幂等重放返回同一作业） */
-      202: {
-        headers: {
-          /** @description 作业地址（/api/export-jobs/{id}）；幂等重放与原请求相同。 */
-          Location?: string
-          /**
-           * @description 建议轮询间隔（秒）。
-           * @example 5
-           */
-          "Retry-After"?: number
-          [name: string]: unknown
-        }
-        content: {
-          "application/json": components["schemas"]["ExportJob"]
-        }
-      }
-      400: components["responses"]["BadRequest"]
-      401: components["responses"]["Unauthenticated"]
-      403: components["responses"]["Forbidden"]
-      /**
-       * @description 状态冲突，按 code 区分：IDEMPOTENCY_IN_PROGRESS=同 Idempotency-Key 的首次请求仍在处理；
-       *     FAILED_PRECONDITION=当前用户已有 QUEUED/RUNNING 的导出作业（08 §2.15 #4 每用户最多 1 个进行中）。
-       */
-      409: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          "application/problem+json": components["schemas"]["Problem"]
-        }
-      }
-      /**
-       * @description 语义校验失败：目标非法、空范围、超 300 人或 20 万行预估 → UNPROCESSABLE；
-       *     同一 Idempotency-Key 但请求指纹不同 → IDEMPOTENCY_KEY_REUSED。
-       */
-      422: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          "application/problem+json": components["schemas"]["Problem"]
-        }
-      }
-      429: components["responses"]["RateLimited"]
-    }
-  }
-  getExportJob: {
-    parameters: {
-      query?: never
-      header?: never
-      path: {
-        /** @description 导出作业 UUIDv7。 */
-        id: string
-      }
-      cookie?: never
-    }
-    requestBody?: never
-    responses: {
-      /** @description 导出作业 */
-      200: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          "application/json": components["schemas"]["ExportJob"]
-        }
-      }
-      400: components["responses"]["BadRequest"]
-      401: components["responses"]["Unauthenticated"]
-      404: components["responses"]["NotFound"]
-    }
-  }
-  getExportJobFile: {
-    parameters: {
-      query?: never
-      header?: {
-        /**
-         * @description 可选单区间字节范围（bytes=start-end 或 bytes=start-）。满足时返回 206 + Content-Range；
-         *     语法非法或不可满足（含多区间）返回 400 INVALID_ARGUMENT。
-         * @example bytes=0-1023
-         */
-        Range?: string
-      }
-      path: {
-        /** @description 导出作业 UUIDv7。 */
-        id: string
-      }
-      cookie?: never
-    }
-    requestBody?: never
-    responses: {
-      /** @description 完整文件 */
-      200: {
-        headers: {
-          /**
-           * @description RFC 6266 附件名；同时提供 ASCII filename 与 RFC 5987 filename*=UTF-8''... 形式。
-           * @example attachment; filename="2023000001-张三.csv"; filename*=UTF-8'2023000001-%E5%BC%A0%E4%B8%89.csv
-           */
-          "Content-Disposition"?: string
-          /**
-           * @description 固定 no-store（导出文件含个人做题记录，禁止任何缓存）。
-           * @example no-store
-           */
-          "Cache-Control"?: string
-          /**
-           * @description 固定 nosniff，禁止浏览器按内容嗅探类型。
-           * @example nosniff
-           */
-          "X-Content-Type-Options"?: string
-          /**
-           * @description 带引号的文件内容强校验器。
-           * @example "sha256-5f3c9a7d"
-           */
-          ETag?: string
-          /**
-           * @description 固定 bytes，声明支持单区间 Range 请求。
-           * @example bytes
-           */
-          "Accept-Ranges"?: string
-          [name: string]: unknown
-        }
-        content: {
-          "text/csv; charset=utf-8": string
-          "text/plain; charset=utf-8": string
-          "application/zip": string
-        }
-      }
-      /** @description 部分内容（Range 命中） */
-      206: {
-        headers: {
-          /** @description 与 200 相同（RFC 6266 + RFC 5987）。 */
-          "Content-Disposition"?: string
-          /**
-           * @description 本次返回的字节区间与文件总长，如 bytes 0-1023/204800。
-           * @example bytes 0-1023/204800
-           */
-          "Content-Range"?: string
-          /**
-           * @description 固定 no-store。
-           * @example no-store
-           */
-          "Cache-Control"?: string
-          /**
-           * @description 固定 nosniff。
-           * @example nosniff
-           */
-          "X-Content-Type-Options"?: string
-          /**
-           * @description 带引号的文件内容强校验器。
-           * @example "sha256-5f3c9a7d"
-           */
-          ETag?: string
-          /**
-           * @description 固定 bytes。
-           * @example bytes
-           */
-          "Accept-Ranges"?: string
-          [name: string]: unknown
-        }
-        content: {
-          "text/csv; charset=utf-8": string
-          "text/plain; charset=utf-8": string
-          "application/zip": string
-        }
-      }
-      400: components["responses"]["BadRequest"]
-      401: components["responses"]["Unauthenticated"]
-      404: components["responses"]["NotFound"]
-      409: components["responses"]["FailedPrecondition"]
-      /** @description 导出文件已过期或已被清理（410 GONE）；过期不是作业状态值，按 expires_at 判定（08 §2.15 */
-      410: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          "application/problem+json": components["schemas"]["Problem"]
-        }
-      }
-    }
-  }
-  getOperationLogs: {
-    parameters: {
-      query?: {
-        /**
-         * @description 页大小，取值 1..100，默认 20。
-         * @example 20
-         */
-        limit?: components["parameters"]["Limit"]
-        /**
-         * @description 不透明游标（keyset 分页）。首次请求省略；下一页从上一页响应 next 链接原样取用，
-         *     客户端不得解析或自行构造。
-         * @example eyJpZCI6IjAxOTJmMGM0LTdhM2ItN2M0ZC04ZTlmLTAxMjM0NTY3ODlhYiJ9
-         */
-        cursor?: components["parameters"]["Cursor"]
-        /** @description 按操作者用户 ID 精确过滤。 */
-        actor_id?: string
-        /** @description 按动作精确过滤（稳定点分动词，如 admin.class.create）。 */
-        action?: string
-        /** @description 按目标类型精确过滤（snake_case 资源名，如 user/class/team/task/export_job/system_config）。 */
-        target_type?: string
-        /** @description 按目标 ID 精确过滤（UUID 或业务键字符串）。 */
+        /** @description 状态过滤；缺省 ACTIVE（ALL 同时返回 ACTIVE 与 ARCHIVED）。 */
+        status?: components["schemas"]["TaskStatusFilter"]
+        /** @description 按布置对象类型过滤；必须与 target_id 同时提供。 */
+        target_type?: components["schemas"]["TaskTargetType"]
+        /** @description 按布置对象 ID 过滤（班级/团队/用户 UUIDv7）。 */
         target_id?: string
-        /** @description 时间下界（含），RFC 3339。 */
-        from?: string
-        /** @description 时间上界（不含），RFC 3339；与 from 同时给出时必须晚于 from，否则 400。 */
-        to?: string
+        /** @description 按创建者过滤。 */
+        creator_id?: string
       }
       header?: never
       path?: never
@@ -6477,61 +4898,73 @@ export interface operations {
     }
     requestBody?: never
     responses: {
-      /** @description 操作日志页 */
+      /** @description 任务页（含全局 data_synced_at「数据同步至」水位） */
       200: {
         headers: {
           [name: string]: unknown
         }
         content: {
-          "application/json": components["schemas"]["OperationLogsPage"]
+          "application/json": components["schemas"]["TasksPage"]
+        }
+      }
+      400: components["responses"]["BadRequest"]
+      401: components["responses"]["Unauthenticated"]
+      422: components["responses"]["Unprocessable"]
+    }
+  }
+  postTask: {
+    parameters: {
+      query?: never
+      header: {
+        /** @description CSRF 双提交令牌；值来自 GET /api/auth/session 返回的 csrf_token，Cookie 认证的不安全方法必填。 */
+        "X-CSRF-Token": components["parameters"]["CsrfToken"]
+      }
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["TaskCreateRequest"]
+      }
+    }
+    responses: {
+      /** @description 已创建 */
+      201: {
+        headers: {
+          /** @description 新任务地址（/api/tasks/{id}）。 */
+          Location?: string
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["Task"]
         }
       }
       400: components["responses"]["BadRequest"]
       401: components["responses"]["Unauthenticated"]
       403: components["responses"]["Forbidden"]
+      404: components["responses"]["NotFound"]
+      422: components["responses"]["Unprocessable"]
     }
   }
-  getSystemConfigs: {
-    parameters: {
-      query?: never
-      header?: never
-      path?: never
-      cookie?: never
-    }
-    requestBody?: never
-    responses: {
-      /** @description 配置键摘要列表 */
-      200: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          "application/json": components["schemas"]["SystemConfigKeysResponse"]
-        }
-      }
-      401: components["responses"]["Unauthenticated"]
-      403: components["responses"]["Forbidden"]
-    }
-  }
-  getSystemConfig: {
+  getTask: {
     parameters: {
       query?: never
       header?: never
       path: {
-        /** @description 配置键（点分小写标识符，如 register.invite_code.teacher）。 */
-        key: string
+        /** @description 任务 UUIDv7。 */
+        id: string
       }
       cookie?: never
     }
     requestBody?: never
     responses: {
-      /** @description 单个系统配置 */
+      /** @description 任务详情 */
       200: {
         headers: {
           [name: string]: unknown
         }
         content: {
-          "application/json": components["schemas"]["SystemConfig"]
+          "application/json": components["schemas"]["Task"]
         }
       }
       400: components["responses"]["BadRequest"]
@@ -6540,7 +4973,7 @@ export interface operations {
       404: components["responses"]["NotFound"]
     }
   }
-  patchSystemConfig: {
+  patchTask: {
     parameters: {
       query?: never
       header: {
@@ -6548,30 +4981,696 @@ export interface operations {
         "X-CSRF-Token": components["parameters"]["CsrfToken"]
       }
       path: {
-        /** @description 配置键（点分小写标识符，如 register.invite_code.teacher）。 */
-        key: string
+        /** @description 任务 UUIDv7。 */
+        id: string
       }
       cookie?: never
     }
     requestBody: {
       content: {
-        "application/json": components["schemas"]["SystemConfigPatchRequest"]
+        "application/json": components["schemas"]["TaskCreateRequest"]
       }
     }
     responses: {
-      /** @description 写入结果 */
-      200: {
+      /** @description 已创建替代任务（旧任务已归档） */
+      201: {
         headers: {
+          /** @description 新任务地址（/api/tasks/{新id}）。 */
+          Location?: string
           [name: string]: unknown
         }
         content: {
-          "application/json": components["schemas"]["SystemConfigWriteResult"]
+          "application/json": components["schemas"]["TaskUpdateResponse"]
         }
       }
       400: components["responses"]["BadRequest"]
       401: components["responses"]["Unauthenticated"]
       403: components["responses"]["Forbidden"]
+      404: components["responses"]["NotFound"]
+      409: components["responses"]["FailedPrecondition"]
       422: components["responses"]["Unprocessable"]
+    }
+  }
+  postTaskArchive: {
+    parameters: {
+      query?: never
+      header: {
+        /** @description CSRF 双提交令牌；值来自 GET /api/auth/session 返回的 csrf_token，Cookie 认证的不安全方法必填。 */
+        "X-CSRF-Token": components["parameters"]["CsrfToken"]
+      }
+      path: {
+        /** @description 任务 UUIDv7。 */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 归档后的任务 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["Task"]
+        }
+      }
+      400: components["responses"]["BadRequest"]
+      401: components["responses"]["Unauthenticated"]
+      403: components["responses"]["Forbidden"]
+      404: components["responses"]["NotFound"]
+      409: components["responses"]["FailedPrecondition"]
+    }
+  }
+  getTaskStatistics: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 任务 UUIDv7。 */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 任务统计 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["TaskStatistics"]
+        }
+      }
+      400: components["responses"]["BadRequest"]
+      401: components["responses"]["Unauthenticated"]
+      403: components["responses"]["Forbidden"]
+      404: components["responses"]["NotFound"]
+    }
+  }
+  getTaskProgress: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 任务 UUIDv7。 */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 成员进度 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["TaskProgress"]
+        }
+      }
+      400: components["responses"]["BadRequest"]
+      401: components["responses"]["Unauthenticated"]
+      403: components["responses"]["Forbidden"]
+      404: components["responses"]["NotFound"]
+    }
+  }
+  postTaskCheck: {
+    parameters: {
+      query?: never
+      header: {
+        /** @description CSRF 双提交令牌；值来自 GET /api/auth/session 返回的 csrf_token，Cookie 认证的不安全方法必填。 */
+        "X-CSRF-Token": components["parameters"]["CsrfToken"]
+      }
+      path: {
+        /** @description 任务 UUIDv7。 */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["TaskCheckRequest"]
+      }
+    }
+    responses: {
+      /** @description 人工确认结果 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["TaskCheckResult"]
+        }
+      }
+      400: components["responses"]["BadRequest"]
+      401: components["responses"]["Unauthenticated"]
+      403: components["responses"]["Forbidden"]
+      404: components["responses"]["NotFound"]
+      409: components["responses"]["FailedPrecondition"]
+      422: components["responses"]["Unprocessable"]
+    }
+  }
+  getTaskTargetSummary: {
+    parameters: {
+      query?: {
+        /**
+         * @description 页大小，取值 1..100，默认 20。
+         * @example 20
+         */
+        limit?: components["parameters"]["Limit"]
+        /**
+         * @description 不透明游标（keyset 分页）。首次请求省略；下一页从上一页响应 next 链接原样取用，
+         *     客户端不得解析或自行构造。
+         * @example eyJpZCI6IjAxOTJmMGM0LTdhM2ItN2M0ZC04ZTlmLTAxMjM0NTY3ODlhYiJ9
+         */
+        cursor?: components["parameters"]["Cursor"]
+        /** @description 状态过滤；缺省 ACTIVE。 */
+        status?: components["schemas"]["TaskStatusFilter"]
+      }
+      header?: never
+      path: {
+        /** @description 对象类型。 */
+        type: components["schemas"]["TaskTargetType"]
+        /** @description 对象 ID（班级/团队/用户 UUIDv7）。 */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 对象任务汇总页 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["TaskTargetSummaryPage"]
+        }
+      }
+      400: components["responses"]["BadRequest"]
+      401: components["responses"]["Unauthenticated"]
+      403: components["responses"]["Forbidden"]
+      404: components["responses"]["NotFound"]
+    }
+  }
+  getTaskBadgeCounts: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 任务红点 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["TaskBadgeCounts"]
+        }
+      }
+      401: components["responses"]["Unauthenticated"]
+    }
+  }
+  getTeams: {
+    parameters: {
+      query?: {
+        /**
+         * @description 页大小，取值 1..100，默认 20。
+         * @example 20
+         */
+        limit?: components["parameters"]["Limit"]
+        /**
+         * @description 不透明游标（keyset 分页）。首次请求省略；下一页从上一页响应 next 链接原样取用，
+         *     客户端不得解析或自行构造。
+         * @example eyJpZCI6IjAxOTJmMGM0LTdhM2ItN2M0ZC04ZTlmLTAxMjM0NTY3ODlhYiJ9
+         */
+        cursor?: components["parameters"]["Cursor"]
+        /** @description 队名关键字（忽略前后空白，大小写不敏感）。 */
+        keyword?: string
+        /** @description 状态过滤；缺省 ACTIVE。 */
+        status?: components["schemas"]["TeamStatus"]
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 团队页 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["TeamsPage"]
+        }
+      }
+      400: components["responses"]["BadRequest"]
+      401: components["responses"]["Unauthenticated"]
+    }
+  }
+  postTeam: {
+    parameters: {
+      query?: never
+      header: {
+        /** @description CSRF 双提交令牌；值来自 GET /api/auth/session 返回的 csrf_token，Cookie 认证的不安全方法必填。 */
+        "X-CSRF-Token": components["parameters"]["CsrfToken"]
+      }
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["TeamCreateRequest"]
+      }
+    }
+    responses: {
+      /** @description 已创建 */
+      201: {
+        headers: {
+          /** @description 新团队地址（/api/teams/{id}）。 */
+          Location?: string
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["Team"]
+        }
+      }
+      400: components["responses"]["BadRequest"]
+      401: components["responses"]["Unauthenticated"]
+      403: components["responses"]["Forbidden"]
+      409: components["responses"]["Conflict"]
+      422: components["responses"]["Unprocessable"]
+    }
+  }
+  getTeam: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 团队 UUIDv7。 */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 团队详情 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["Team"]
+        }
+      }
+      400: components["responses"]["BadRequest"]
+      401: components["responses"]["Unauthenticated"]
+      404: components["responses"]["NotFound"]
+    }
+  }
+  patchTeam: {
+    parameters: {
+      query?: never
+      header: {
+        /** @description CSRF 双提交令牌；值来自 GET /api/auth/session 返回的 csrf_token，Cookie 认证的不安全方法必填。 */
+        "X-CSRF-Token": components["parameters"]["CsrfToken"]
+      }
+      path: {
+        /** @description 团队 UUIDv7。 */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["TeamPatchRequest"]
+      }
+    }
+    responses: {
+      /** @description 更新后的团队 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["Team"]
+        }
+      }
+      400: components["responses"]["BadRequest"]
+      401: components["responses"]["Unauthenticated"]
+      403: components["responses"]["Forbidden"]
+      404: components["responses"]["NotFound"]
+      409: components["responses"]["Conflict"]
+      422: components["responses"]["Unprocessable"]
+    }
+  }
+  postTeamDisband: {
+    parameters: {
+      query?: never
+      header: {
+        /** @description CSRF 双提交令牌；值来自 GET /api/auth/session 返回的 csrf_token，Cookie 认证的不安全方法必填。 */
+        "X-CSRF-Token": components["parameters"]["CsrfToken"]
+      }
+      path: {
+        /** @description 团队 UUIDv7。 */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["TeamDisbandRequest"]
+      }
+    }
+    responses: {
+      /** @description 解散后的团队 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["Team"]
+        }
+      }
+      400: components["responses"]["BadRequest"]
+      401: components["responses"]["Unauthenticated"]
+      403: components["responses"]["Forbidden"]
+      404: components["responses"]["NotFound"]
+      409: components["responses"]["FailedPrecondition"]
+      422: components["responses"]["Unprocessable"]
+    }
+  }
+  getTeamMembers: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 团队 UUIDv7。 */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 成员列表 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["TeamMemberList"]
+        }
+      }
+      400: components["responses"]["BadRequest"]
+      401: components["responses"]["Unauthenticated"]
+      404: components["responses"]["NotFound"]
+    }
+  }
+  deleteTeamMember: {
+    parameters: {
+      query?: never
+      header: {
+        /** @description CSRF 双提交令牌；值来自 GET /api/auth/session 返回的 csrf_token，Cookie 认证的不安全方法必填。 */
+        "X-CSRF-Token": components["parameters"]["CsrfToken"]
+      }
+      path: {
+        /** @description 团队 UUIDv7。 */
+        id: string
+        /** @description 被移出的用户 UUIDv7。 */
+        userId: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 已移出（无响应体） */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      401: components["responses"]["Unauthenticated"]
+      403: components["responses"]["Forbidden"]
+      404: components["responses"]["NotFound"]
+      409: components["responses"]["FailedPrecondition"]
+    }
+  }
+  postTeamLeave: {
+    parameters: {
+      query?: never
+      header: {
+        /** @description CSRF 双提交令牌；值来自 GET /api/auth/session 返回的 csrf_token，Cookie 认证的不安全方法必填。 */
+        "X-CSRF-Token": components["parameters"]["CsrfToken"]
+      }
+      path: {
+        /** @description 团队 UUIDv7。 */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 已退出（无响应体） */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      401: components["responses"]["Unauthenticated"]
+      404: components["responses"]["NotFound"]
+      409: components["responses"]["FailedPrecondition"]
+    }
+  }
+  postTeamOwnershipTransfer: {
+    parameters: {
+      query?: never
+      header: {
+        /** @description CSRF 双提交令牌；值来自 GET /api/auth/session 返回的 csrf_token，Cookie 认证的不安全方法必填。 */
+        "X-CSRF-Token": components["parameters"]["CsrfToken"]
+      }
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["TeamOwnershipTransferRequest"]
+      }
+    }
+    responses: {
+      /** @description 转让后的团队 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["Team"]
+        }
+      }
+      400: components["responses"]["BadRequest"]
+      401: components["responses"]["Unauthenticated"]
+      403: components["responses"]["Forbidden"]
+      404: components["responses"]["NotFound"]
+      409: components["responses"]["FailedPrecondition"]
+      422: components["responses"]["Unprocessable"]
+    }
+  }
+  getTeamApplications: {
+    parameters: {
+      query?: {
+        /**
+         * @description 页大小，取值 1..100，默认 20。
+         * @example 20
+         */
+        limit?: components["parameters"]["Limit"]
+        /**
+         * @description 不透明游标（keyset 分页）。首次请求省略；下一页从上一页响应 next 链接原样取用，
+         *     客户端不得解析或自行构造。
+         * @example eyJpZCI6IjAxOTJmMGM0LTdhM2ItN2M0ZC04ZTlmLTAxMjM0NTY3ODlhYiJ9
+         */
+        cursor?: components["parameters"]["Cursor"]
+        /** @description 申请范围；缺省 MINE。 */
+        scope?: components["schemas"]["TeamApplicationScope"]
+        /**
+         * @description 缺省：scope=MINE 时不过滤（返回我全部申请）；scope=REVIEW 时默认 PENDING（待我审批）。
+         *     显式传值按值过滤，ALL 表示不过滤。
+         */
+        status?: components["schemas"]["TeamApplicationStatusFilter"]
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 申请页 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["TeamApplicationsPage"]
+        }
+      }
+      400: components["responses"]["BadRequest"]
+      401: components["responses"]["Unauthenticated"]
+      403: components["responses"]["Forbidden"]
+    }
+  }
+  postTeamApplication: {
+    parameters: {
+      query?: never
+      header: {
+        /** @description CSRF 双提交令牌；值来自 GET /api/auth/session 返回的 csrf_token，Cookie 认证的不安全方法必填。 */
+        "X-CSRF-Token": components["parameters"]["CsrfToken"]
+      }
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["TeamApplicationCreateRequest"]
+      }
+    }
+    responses: {
+      /** @description 已提交申请 */
+      201: {
+        headers: {
+          /** @description 申请地址（/api/team-applications/{id}）。 */
+          Location?: string
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["TeamApplication"]
+        }
+      }
+      400: components["responses"]["BadRequest"]
+      401: components["responses"]["Unauthenticated"]
+      403: components["responses"]["Forbidden"]
+      404: components["responses"]["NotFound"]
+      409: components["responses"]["Conflict"]
+      422: components["responses"]["Unprocessable"]
+    }
+  }
+  deleteTeamApplication: {
+    parameters: {
+      query?: never
+      header: {
+        /** @description CSRF 双提交令牌；值来自 GET /api/auth/session 返回的 csrf_token，Cookie 认证的不安全方法必填。 */
+        "X-CSRF-Token": components["parameters"]["CsrfToken"]
+      }
+      path: {
+        /** @description 申请 UUIDv7。 */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 已撤回（无响应体） */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      401: components["responses"]["Unauthenticated"]
+      403: components["responses"]["Forbidden"]
+      404: components["responses"]["NotFound"]
+      409: components["responses"]["FailedPrecondition"]
+    }
+  }
+  patchTeamApplication: {
+    parameters: {
+      query?: never
+      header: {
+        /** @description CSRF 双提交令牌；值来自 GET /api/auth/session 返回的 csrf_token，Cookie 认证的不安全方法必填。 */
+        "X-CSRF-Token": components["parameters"]["CsrfToken"]
+      }
+      path: {
+        /** @description 申请 UUIDv7。 */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["TeamApplicationDecisionRequest"]
+      }
+    }
+    responses: {
+      /** @description 审批后的申请 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["TeamApplication"]
+        }
+      }
+      400: components["responses"]["BadRequest"]
+      401: components["responses"]["Unauthenticated"]
+      403: components["responses"]["Forbidden"]
+      404: components["responses"]["NotFound"]
+      409: components["responses"]["FailedPrecondition"]
+      422: components["responses"]["Unprocessable"]
+    }
+  }
+  postTeamApplicationViewed: {
+    parameters: {
+      query?: never
+      header: {
+        /** @description CSRF 双提交令牌；值来自 GET /api/auth/session 返回的 csrf_token，Cookie 认证的不安全方法必填。 */
+        "X-CSRF-Token": components["parameters"]["CsrfToken"]
+      }
+      path: {
+        /** @description 申请 UUIDv7。 */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 更新后的申请 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["TeamApplication"]
+        }
+      }
+      401: components["responses"]["Unauthenticated"]
+      403: components["responses"]["Forbidden"]
+      404: components["responses"]["NotFound"]
+    }
+  }
+  getTeamBadgeCounts: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 团队红点 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["TeamBadgeCounts"]
+        }
+      }
+      401: components["responses"]["Unauthenticated"]
     }
   }
 }
