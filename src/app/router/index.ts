@@ -124,6 +124,30 @@ const routes: RouteRecordRaw[] = [
     meta: { adminGuard: true, title: "任务管理", subtitle: "全部任务 · 归档 · 统计入口" },
   },
   {
+    path: "/teams",
+    name: "Teams",
+    component: () => import("@/pages/teams/TeamsPage.vue"),
+    meta: { title: "团队", subtitle: "一人一队 · 申请制入队 · 我的团队置顶" },
+  },
+  {
+    path: "/teams/applications",
+    name: "TeamApplications",
+    component: () => import("@/pages/teams/TeamApplicationsPage.vue"),
+    meta: { title: "入队申请", subtitle: "我的申请 · 组长待审批" },
+  },
+  {
+    path: "/teams/:id",
+    name: "TeamDetail",
+    component: () => import("@/pages/teams/TeamDetailPage.vue"),
+    meta: { title: "团队详情", subtitle: "成员 · 公告 · 统计 · 治理" },
+  },
+  {
+    path: "/admin/teams",
+    name: "AdminTeams",
+    component: () => import("@/pages/admin/teams/AdminTeamsPage.vue"),
+    meta: { adminGuard: true, title: "团队治理", subtitle: "全部团队 · 强制解散 · 移出成员" },
+  },
+  {
     path: "/admin/sync-jobs",
     name: "AdminSyncJobs",
     component: () => import("@/pages/admin/sync-jobs/AdminSyncJobsPage.vue"),
