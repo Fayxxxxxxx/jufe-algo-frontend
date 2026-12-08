@@ -1327,7 +1327,8 @@ export interface paths {
     /**
      * 入队申请列表
      * @description scope=MINE（缺省）返回我发出的申请；scope=REVIEW 返回待我审批的申请
-     *     （组长=本队；管理员=全部；教师请求 REVIEW 403）。status 可选过滤。
+     *     （组长=本队；管理员=全部；教师请求 REVIEW 403）。status 缺省随 scope：
+     *     MINE 不过滤、REVIEW 默认 PENDING；显式传值按值过滤，ALL 不过滤。
      *     游标分页，按 created_at 倒序。
      */
     get: operations["getTeamApplications"]
@@ -2974,12 +2975,13 @@ export interface components {
      */
     TeamApplicationScope: "MINE" | "REVIEW"
     /**
-     * @description 入队申请状态（team.team_applications.status CHECK）。PENDING→APPROVED/REJECTED（组长审批），
-     *     PENDING→CANCELLED（本人撤回）；被拒/撤回后可再次申请。
-     * @example PENDING
+     * @description 申请列表的 status 过滤值（**不落库**，仅 GET /api/team-applications 使用）。
+     *     ALL=不过滤；其余值按申请状态精确过滤。缺省行为随 scope 变化：
+     *     scope=MINE 时缺省不过滤（返回我全部申请）；scope=REVIEW 时缺省 PENDING（待我审批）。
+     * @example ALL
      * @enum {string}
      */
-    TeamApplicationStatus: "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED"
+    TeamApplicationStatusFilter: "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED" | "ALL"
     /** @description 申请人展示信息（**不含学号/邮箱**）。 */
     TeamApplicationUser: {
       /** Format: uuid */
@@ -2987,6 +2989,13 @@ export interface components {
       username: string
       name: string
     }
+    /**
+     * @description 入队申请状态（team.team_applications.status CHECK）。PENDING→APPROVED/REJECTED（组长审批），
+     *     PENDING→CANCELLED（本人撤回）；被拒/撤回后可再次申请。
+     * @example PENDING
+     * @enum {string}
+     */
+    TeamApplicationStatus: "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED"
     /** @description 入队申请（team.team_applications 投影）。team_name 为队名快照，便于撤回/历史页展示。 */
     TeamApplication: {
       /** Format: uuid */
@@ -5451,8 +5460,11 @@ export interface operations {
         cursor?: components["parameters"]["Cursor"]
         /** @description 申请范围；缺省 MINE。 */
         scope?: components["schemas"]["TeamApplicationScope"]
-        /** @description 申请状态过滤（缺省不过滤）。 */
-        status?: components["schemas"]["TeamApplicationStatus"]
+        /**
+         * @description 缺省：scope=MINE 时不过滤（返回我全部申请）；scope=REVIEW 时默认 PENDING（待我审批）。
+         *     显式传值按值过滤，ALL 表示不过滤。
+         */
+        status?: components["schemas"]["TeamApplicationStatusFilter"]
       }
       header?: never
       path?: never
