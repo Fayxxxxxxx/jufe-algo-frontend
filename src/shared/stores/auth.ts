@@ -1,10 +1,12 @@
 /**
- * 认证 store（F03）：会话状态的唯一来源。
+ * 认证 store（F03 / W2-16）：会话状态的唯一来源。
  *
  * - 会话由后端 HttpOnly Cookie 承载（ADR-001），前端只在内存里保留用户摘要与 CSRF token。
- * - ensureInitialized() 并发去重；失败不缓存（可重试），与 v1 语义一致。
- * - 角色：后端返回字符串枚举（UserRole: STUDENT/ASSISTANT/ADMIN/TEACHER，08 §0.1），
- *   前端不做角色编号换算（v1 的 roleId 0~3 已废弃）。
+ * - ensureInitialized() 并发去重；失败不缓存（可重试）。
+ * - must_change_password=true 表示仍在使用 seed / 管理员下发的初始密码：除
+ *   「查会话 / 改密 / 登出」外的私有接口会 403 FAILED_PRECONDITION（08 §2.1 #6），
+ *   路由守卫据此把人导向 /me/profile。
+ * - 角色：后端返回字符串枚举（STUDENT/ASSISTANT/ADMIN/TEACHER，08 §0.1），前端不做编号换算。
  */
 import { computed, ref } from "vue"
 import { defineStore } from "pinia"
@@ -15,12 +17,7 @@ import { toast } from "@/shared/utils/toast"
 
 export type UserRole = components["schemas"]["UserRole"]
 export type UserSummary = components["schemas"]["UserSummary"]
-
-/** 会话内存态（csrf_token 只在内存，不进 localStorage —— ADR-001） */
-interface SessionPayload {
-  user: UserSummary
-  csrf_token: string
-}
+export type SessionPayload = components["schemas"]["Session"]
 
 const LOGIN_PATH = "/login"
 
@@ -35,6 +32,7 @@ export const safeRedirect = (raw: unknown, fallback = "/"): string => {
 export const useAuthStore = defineStore("auth", () => {
   const user = ref<UserSummary | null>(null)
   const csrfToken = ref<string | null>(null)
+  const mustChangePassword = ref(false)
   const initialized = ref(false)
   const loading = ref(false)
   const lastError = ref<Problem | null>(null)
@@ -53,6 +51,7 @@ export const useAuthStore = defineStore("auth", () => {
   const setSession = (payload: SessionPayload): void => {
     user.value = payload.user
     csrfToken.value = payload.csrf_token
+    mustChangePassword.value = payload.must_change_password === true
     initialized.value = true
     lastError.value = null
   }
@@ -60,7 +59,7 @@ export const useAuthStore = defineStore("auth", () => {
   const clearSession = (): void => {
     user.value = null
     csrfToken.value = null
-    // 注意：不清 initialized —— 已确认过「未登录」，除非 force 重试
+    mustChangePassword.value = false
   }
 
   /** 登录：POST /api/auth/session（用户名/密码明文走 TLS，无客户端预哈希 —— ADR-017） */
@@ -76,7 +75,7 @@ export const useAuthStore = defineStore("auth", () => {
       lastError.value = problem
       return problem
     }
-    setSession(data as SessionPayload)
+    setSession(data)
     return null
   }
 
@@ -107,7 +106,7 @@ export const useAuthStore = defineStore("auth", () => {
         initialized.value = true
         return false
       }
-      setSession(data as SessionPayload)
+      setSession(data)
       return true
     })().finally(() => {
       initPromise = null
@@ -115,10 +114,16 @@ export const useAuthStore = defineStore("auth", () => {
     return initPromise
   }
 
+  /** 改密成功后本机会话仍有效，但语义上要求重新登录（全局提示一次） */
+  const markPasswordChanged = (): void => {
+    mustChangePassword.value = false
+  }
+
   return {
     // state
     user,
     csrfToken,
+    mustChangePassword,
     initialized,
     loading,
     lastError,
@@ -136,12 +141,13 @@ export const useAuthStore = defineStore("auth", () => {
     login,
     logout,
     ensureInitialized,
+    markPasswordChanged,
   }
 })
 
 /**
  * 把 store 接进 shared/api/client（401 跳登录 + CSRF token 来源）。
- * 由 app/main.ts 在 router 创建后调用一次。
+ * 由 src/main.ts 在 router 创建后调用一次。
  */
 export const installAuthClientHooks = (navigateToLogin: (problem: Problem) => void): void => {
   configureClient({
@@ -154,7 +160,7 @@ export const installAuthClientHooks = (navigateToLogin: (problem: Problem) => vo
     onTrace: (traceId, path) => {
       if (!traceId) return
       // 只打一条精简日志（不打印响应体，避免泄露）
-      console.warn(`[api] trace_id=${traceId} path=${path}`)
+      console.warn("[api] trace_id=" + traceId + " path=" + path)
     },
   })
 }
@@ -165,5 +171,8 @@ export const landingPathFor = (roleValue: UserRole | null): string => {
   if (roleValue === "ASSISTANT" || roleValue === "TEACHER") return "/coach/overview"
   return "/"
 }
+
+/** 我的资料页（改密/退出入口；must_change_password 时唯一可达的私有页） */
+export const PROFILE_PATH = "/me/profile"
 
 export { LOGIN_PATH }

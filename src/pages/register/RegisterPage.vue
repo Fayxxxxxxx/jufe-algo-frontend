@@ -2,26 +2,46 @@
   <section class="auth-wrap">
     <div class="card">
       <div class="card-h">
-        <div class="card-t">注册 / 认领</div>
-        <div class="card-s">学生认领账号 · 教师邀请码注册（W2 接入具体表单）</div>
+        <div class="card-t">注册</div>
+        <div class="card-s">学生认领名单账号 · 教师使用邀请码</div>
       </div>
       <div class="card-b">
-        <EmptyState
-          title="注册流程待 W2 接入"
-          description="W1 只提供路由与页面骨架；W2-04/W2-13 落地认领与教师注册。"
-          icon="inbox"
-        >
-          <RouterLink to="/login"><AppButton size="sm">返回登录</AppButton></RouterLink>
-        </EmptyState>
+        <div class="tabs" role="tablist" aria-label="注册方式">
+          <AppButton
+            :variant="mode === 'claim' ? 'primary' : 'default'"
+            size="sm"
+            role="tab"
+            :aria-selected="mode === 'claim'"
+            @click="mode = 'claim'"
+            >学生认领</AppButton
+          >
+          <AppButton
+            :variant="mode === 'teacher' ? 'primary' : 'default'"
+            size="sm"
+            role="tab"
+            :aria-selected="mode === 'teacher'"
+            @click="mode = 'teacher'"
+            >教师邀请码</AppButton
+          >
+        </div>
+
+        <ClaimForm v-if="mode === 'claim'" />
+        <TeacherRegisterForm v-else />
       </div>
     </div>
   </section>
 </template>
 
 <script setup lang="ts">
-import { RouterLink } from "vue-router"
+/**
+ * 注册页（W2-16）：学生认领 / 教师邀请码 两个 Tab。
+ * 逻辑都在各自表单组件（features/auth）里，页面只做编排。
+ */
+import { ref } from "vue"
+import { ClaimForm, TeacherRegisterForm } from "@/features/auth"
 import AppButton from "@/shared/ui/AppButton.vue"
-import EmptyState from "@/shared/ui/states/EmptyState.vue"
+
+const mode = ref<"claim" | "teacher">("claim")
 </script>
 
 <style scoped>
@@ -49,5 +69,12 @@ import EmptyState from "@/shared/ui/states/EmptyState.vue"
 }
 .card-b {
   padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.tabs {
+  display: flex;
+  gap: 8px;
 }
 </style>

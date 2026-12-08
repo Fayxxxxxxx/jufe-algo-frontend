@@ -8,7 +8,7 @@
  * - 不满足 → /403（显式页，不静默回首页）；未登录 → /login?redirect=<站内路径>。
  */
 import { createRouter, createWebHistory, type RouteRecordRaw } from "vue-router"
-import { useAuthStore, safeRedirect, LOGIN_PATH } from "@/shared/stores/auth"
+import { useAuthStore, safeRedirect, LOGIN_PATH, PROFILE_PATH } from "@/shared/stores/auth"
 
 declare module "vue-router" {
   interface RouteMeta {
@@ -42,6 +42,12 @@ const routes: RouteRecordRaw[] = [
     name: "Register",
     component: () => import("@/pages/register/RegisterPage.vue"),
     meta: { public: true, title: "注册", subtitle: "" },
+  },
+  {
+    path: PROFILE_PATH,
+    name: "Profile",
+    component: () => import("@/pages/me/ProfilePage.vue"),
+    meta: { title: "我的资料", subtitle: "账号 · 学籍 · 密码" },
   },
   {
     path: "/403",
@@ -84,6 +90,16 @@ router.beforeEach(async (to) => {
   const loggedIn = await auth.ensureInitialized()
   if (!loggedIn) {
     return { path: LOGIN_PATH, query: { redirect: safeRedirect(to.fullPath) } }
+  }
+
+  // 初始/临时密码：除本页/403/404 外一律导向改密（08 §2.1 #6 的 403 FAILED_PRECONDITION 前置）
+  if (
+    auth.mustChangePassword &&
+    to.name !== "Profile" &&
+    to.name !== "Forbidden" &&
+    to.name !== "NotFound"
+  ) {
+    return { path: PROFILE_PATH, query: { mustChange: "1" } }
   }
 
   // 角色守卫（后端仍会二次校验；前端只做显示/路由守卫 —— 08 §0.1 末句）

@@ -1,59 +1,56 @@
 <template>
   <section class="auth-wrap">
-    <form class="card" @submit.prevent="submit">
+    <div class="card">
       <div class="card-h">
-        <div class="card-t">登录</div>
+        <div class="card-t">{{ title }}</div>
         <div class="card-s">JUFE Algo</div>
       </div>
       <div class="card-b">
-        <ErrorState v-if="errorText" :title="errorTitle" :message="errorText" @retry="submit" />
-        <label class="fld">
-          <span>用户名</span>
-          <input v-model.trim="username" autocomplete="username" required />
-        </label>
-        <label class="fld">
-          <span>密码</span>
-          <input v-model="password" type="password" autocomplete="current-password" required />
-        </label>
-        <AppButton variant="primary" type="submit" block :disabled="submitting">
-          {{ submitting ? "登录中…" : "登录" }}
-        </AppButton>
-        <p class="hint">没有账号？<RouterLink to="/register">去注册 / 认领</RouterLink></p>
+        <p v-if="registered" class="ok">注册成功，请登录。</p>
+        <p v-if="changed" class="ok">密码已修改，请用新密码登录。</p>
+        <p v-if="redirectNotice" class="tips">{{ redirectNotice }}</p>
+        <LoginForm @success="onSuccess" />
       </div>
-    </form>
+    </div>
   </section>
 </template>
 
 <script setup lang="ts">
-import { ref } from "vue"
-import { useRoute, useRouter, RouterLink } from "vue-router"
-import { useAuthStore, safeRedirect, landingPathFor } from "@/shared/stores/auth"
-import { problemMessage } from "@/shared/api/problem"
-import AppButton from "@/shared/ui/AppButton.vue"
-import ErrorState from "@/shared/ui/states/ErrorState.vue"
+/**
+ * 登录页（W2-16）。
+ * - 失败提示由 LoginForm 用 problem.detail 呈现
+ * - 成功后按 safeRedirect 回跳；must_change_password=true 时强制去 /me/profile（08 §2.1 #6）
+ */
+import { computed } from "vue"
+import { useRoute, useRouter } from "vue-router"
+import {
+  LoginForm,
+  landingPathFor,
+  PROFILE_PATH,
+  safeRedirect,
+  useAuthStore,
+} from "@/features/auth"
 
 const auth = useAuthStore()
 const route = useRoute()
 const router = useRouter()
 
-const username = ref("")
-const password = ref("")
-const submitting = ref(false)
-const errorText = ref("")
-const errorTitle = ref("登录失败")
+const registered = computed(() => route.query.registered === "1")
+const changed = computed(() => route.query.changed === "1")
+const redirectNotice = computed(() =>
+  typeof route.query.redirect === "string" && route.query.redirect
+    ? "登录后将返回：" + route.query.redirect
+    : "",
+)
+const title = computed(() => (registered.value ? "登录" : "登录"))
 
-const submit = async (): Promise<void> => {
-  if (submitting.value) return
-  submitting.value = true
-  errorText.value = ""
-  const problem = await auth.login(username.value, password.value)
-  submitting.value = false
-  if (problem) {
-    errorText.value = problemMessage(problem)
+const onSuccess = async (): Promise<void> => {
+  if (auth.mustChangePassword) {
+    await router.replace(PROFILE_PATH)
     return
   }
-  const redirect = safeRedirect(route.query.redirect, landingPathFor(auth.role))
-  await router.replace(redirect)
+  const target = safeRedirect(route.query.redirect, landingPathFor(auth.role))
+  await router.replace(target)
 }
 </script>
 
@@ -86,26 +83,14 @@ const submit = async (): Promise<void> => {
   flex-direction: column;
   gap: 12px;
 }
-.fld {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  font-size: 12px;
-  color: var(--ink-2);
-}
-.fld input {
-  height: 34px;
-  padding: 0 10px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-ctl);
-  background: var(--card);
-  color: var(--ink);
-  font-family: var(--font);
-  font-size: 13px;
-}
-.hint {
+.ok {
   margin: 0;
+  color: var(--ok);
   font-size: 12px;
+}
+.tips {
+  margin: 0;
   color: var(--ink-3);
+  font-size: 12px;
 }
 </style>

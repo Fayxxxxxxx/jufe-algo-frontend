@@ -7,6 +7,9 @@
         </div>
         <nav class="nav" aria-label="主导航">
           <RouterLink class="nav-item" to="/">主页</RouterLink>
+          <RouterLink v-if="auth.isLogin" class="nav-item" to="/me/profile">我的资料</RouterLink>
+          <RouterLink v-if="!auth.isLogin" class="nav-item" to="/login">登录</RouterLink>
+          <RouterLink v-if="!auth.isLogin" class="nav-item" to="/register">注册 / 认领</RouterLink>
         </nav>
         <div class="sidebar-foot">
           <button class="theme-toggle" type="button" @click="cycleTheme">
@@ -60,7 +63,7 @@ import {
   THEME_CHOICES,
   type ThemeChoice,
 } from "@/shared/utils/theme"
-import AuthBrand from "@/features/auth/components/AuthBrand.vue"
+import { AuthBrand } from "@/features/auth"
 import Footer from "@/app/layout/Footer.vue"
 import LoadingState from "@/shared/ui/states/LoadingState.vue"
 import ToastNotification from "@/shared/ui/ToastNotification.vue"

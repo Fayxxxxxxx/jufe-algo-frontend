@@ -27,6 +27,13 @@ let hooks: ClientHooks = {
   onUnauthenticated: () => {},
 }
 
+/**
+ * 生成契约把 X-CSRF-Token 声明为必填 header（components/security.yaml），
+ * 但真实值只在运行时才有。feature api 层用它把 header 形状补全；
+ * 中间件仍会以 store 里的最新 token 覆盖（两者同源，不会冲突）。
+ */
+export const currentCsrfToken = (): string => hooks.getCsrfToken() ?? ""
+
 /** app 启动时注入真实实现（必须在首次请求前调用） */
 export const configureClient = (next: ClientHooks): void => {
   hooks = next

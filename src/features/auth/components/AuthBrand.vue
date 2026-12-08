@@ -1,6 +1,6 @@
 <template>
   <div class="auth-brand">
-    <img class="auth-logo" src="/jufe-logo-banner.png" alt="JUFE Algo" />
+    <img class="auth-logo" :src="logoUrl" alt="JUFE Algo" />
   </div>
 </template>
 
@@ -12,6 +12,9 @@
  * public/jufe-logo-banner.png 使用（三套主题下白字红底都清晰）。壳的 App.vue
  * 侧栏用校徽（public/jufe-emblem.png）+ 文字。
  */
+
+/** public 静态资源用字符串绑定，避免被当作模块解析（vite/vitest 下更稳） */
+const logoUrl = "/jufe-logo-banner.png"
 </script>
 
 <style scoped>
