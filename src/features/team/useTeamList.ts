@@ -55,9 +55,7 @@ export const useTeamList = () => {
 
   /** 我的团队置顶（其余保持后端顺序；Array.prototype.sort 稳定） */
   const sortedRows = computed(() =>
-    [...rows.value].sort(
-      (a, b) => Number(b.my_role !== null) - Number(a.my_role !== null),
-    ),
+    [...rows.value].sort((a, b) => Number(b.my_role !== null) - Number(a.my_role !== null)),
   )
 
   const load = async (cursor?: string): Promise<void> => {
@@ -130,9 +128,7 @@ export const useTeamList = () => {
     pendingByTeam.value[teamId] ?? null
 
   /** 建队：成功返回新团队（页面跳详情），失败返回中文提示 */
-  const create = async (
-    body: TeamCreateRequest,
-  ): Promise<{ team: Team | null; error: string }> => {
+  const create = async (body: TeamCreateRequest): Promise<{ team: Team | null; error: string }> => {
     const result = await createTeam(body)
     if (result.problem) {
       return { team: null, error: teamActionErrorMessage(result.problem, "create") }

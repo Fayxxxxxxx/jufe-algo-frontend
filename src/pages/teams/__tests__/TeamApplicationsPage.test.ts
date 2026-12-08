@@ -38,8 +38,7 @@ const stubs = {
   AppButton: { template: '<button v-bind="$attrs"><slot /></button>' },
 }
 
-const mountPage = () =>
-  mount(TeamApplicationsPage, { attachTo: document.body, global: { stubs } })
+const mountPage = () => mount(TeamApplicationsPage, { attachTo: document.body, global: { stubs } })
 
 const signIn = (role: "STUDENT" | "TEACHER" | "ADMIN" | "ASSISTANT") => {
   useAuthStore().setSession({
@@ -92,7 +91,9 @@ describe("入队申请页（W4-11）", () => {
     await vi.waitFor(() => expect(viewed).toContain(APPLICATION_MINE_APPROVED.id))
 
     await wrapper.find('[data-testid="withdraw-application"]').trigger("click")
-    await vi.waitFor(() => expect(document.querySelector('[data-testid="confirm-ok"]')).toBeTruthy())
+    await vi.waitFor(() =>
+      expect(document.querySelector('[data-testid="confirm-ok"]')).toBeTruthy(),
+    )
     ;(document.querySelector('[data-testid="confirm-ok"]') as HTMLButtonElement).click()
     await vi.waitFor(() => expect(deletes).toBe(1))
     await vi.waitFor(() => expect(toastMessages.join(" ")).toContain("已撤回申请"))
@@ -118,7 +119,9 @@ describe("入队申请页（W4-11）", () => {
     const wrapper = mountPage()
     await vi.waitFor(() => expect(wrapper.text()).toContain("孙七"))
     await wrapper.find('[data-testid="approve-application"]').trigger("click")
-    await vi.waitFor(() => expect(document.querySelector('[data-testid="confirm-ok"]')).toBeTruthy())
+    await vi.waitFor(() =>
+      expect(document.querySelector('[data-testid="confirm-ok"]')).toBeTruthy(),
+    )
     ;(document.querySelector('[data-testid="confirm-ok"]') as HTMLButtonElement).click()
     await vi.waitFor(() => expect(bodies.length).toBe(1))
     expect(bodies[0].decision).toBe("APPROVE")

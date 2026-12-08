@@ -43,13 +43,7 @@ export const formatTeamDateTime = (value: string | null | undefined): string => 
   const date = parseTeamDateTime(value)
   if (!date) return "—"
   const parts = shanghaiDateParts(date)
-  return (
-    formatTeamDate(value) +
-    " " +
-    padTwo(parts.hour) +
-    ":" +
-    padTwo(parts.minute)
-  )
+  return formatTeamDate(value) + " " + padTwo(parts.hour) + ":" + padTwo(parts.minute)
 }
 
 /** RFC3339 → 北京时间 MM-DD HH:mm（列表省宽度）；空/非法 → 「—」 */
@@ -57,7 +51,15 @@ export const formatTeamShortDateTime = (value: string | null | undefined): strin
   const date = parseTeamDateTime(value)
   if (!date) return "—"
   const parts = shanghaiDateParts(date)
-  return padTwo(parts.month) + "-" + padTwo(parts.day) + " " + padTwo(parts.hour) + ":" + padTwo(parts.minute)
+  return (
+    padTwo(parts.month) +
+    "-" +
+    padTwo(parts.day) +
+    " " +
+    padTwo(parts.hour) +
+    ":" +
+    padTwo(parts.minute)
+  )
 }
 
 /* ---------------- 枚举文案 / 公共状态色类（.st.ok/.wait/.none/.bad） ---------------- */
@@ -110,9 +112,7 @@ export const teamApplicationStatusLabel = (status: unknown): string => {
 }
 
 /** 入队申请状态 → 公共状态色类 */
-export const teamApplicationStatusClass = (
-  status: unknown,
-): "ok" | "wait" | "none" | "bad" => {
+export const teamApplicationStatusClass = (status: unknown): "ok" | "wait" | "none" | "bad" => {
   if (status === "APPROVED") return "ok"
   if (status === "PENDING") return "wait"
   if (status === "REJECTED") return "bad"
@@ -158,15 +158,7 @@ export const teamBadgeText = (value: unknown): string => {
 /* ---------------- 写操作错误提示映射（故障兜底，不覆盖后端 detail） ---------------- */
 
 export type TeamActionContext =
-  | "create"
-  | "update"
-  | "apply"
-  | "decide"
-  | "withdraw"
-  | "leave"
-  | "kick"
-  | "transfer"
-  | "disband"
+  "create" | "update" | "apply" | "decide" | "withdraw" | "leave" | "kick" | "transfer" | "disband"
 
 /**
  * 团队写操作失败 → 中文提示。

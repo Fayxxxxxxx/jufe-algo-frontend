@@ -80,7 +80,9 @@ describe("后台团队治理页（W4-11）", () => {
     expect(wrapper.findAll('[data-testid="admin-disband"]').length).toBeGreaterThan(0)
 
     await wrapper.findAll('[data-testid="admin-disband"]').at(0)!.trigger("click")
-    await vi.waitFor(() => expect(document.querySelector('[data-testid="disband-name"]')).toBeTruthy())
+    await vi.waitFor(() =>
+      expect(document.querySelector('[data-testid="disband-name"]')).toBeTruthy(),
+    )
     const input = document.querySelector('[data-testid="disband-name"]') as HTMLInputElement
     const button = document.querySelector('[data-testid="disband-confirm"]') as HTMLButtonElement
     input.value = "算法"

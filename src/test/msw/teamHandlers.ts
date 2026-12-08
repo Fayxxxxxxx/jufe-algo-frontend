@@ -120,11 +120,7 @@ export const TEAM_MEMBER_WANGWU: TeamMember = {
   joined_at: "2026-12-03T02:00:00Z",
 }
 
-export const TEAM_MEMBERS: TeamMember[] = [
-  TEAM_MEMBER_LEADER,
-  TEAM_MEMBER_LISI,
-  TEAM_MEMBER_WANGWU,
-]
+export const TEAM_MEMBERS: TeamMember[] = [TEAM_MEMBER_LEADER, TEAM_MEMBER_LISI, TEAM_MEMBER_WANGWU]
 
 export const teamMemberList = (items: TeamMember[] = TEAM_MEMBERS): TeamMemberList => ({ items })
 
@@ -207,7 +203,10 @@ export const MINE_APPLICATIONS: TeamApplication[] = [
 
 export const REVIEW_APPLICATIONS: TeamApplication[] = [APPLICATION_PENDING]
 
-export const teamsPage = (items: Team[] = [TEAM_A, TEAM_B, TEAM_FULL], withNext = false): TeamsPage => ({
+export const teamsPage = (
+  items: Team[] = [TEAM_A, TEAM_B, TEAM_FULL],
+  withNext = false,
+): TeamsPage => ({
   items,
   self: "/api/teams?limit=20",
   first: "/api/teams?limit=20",

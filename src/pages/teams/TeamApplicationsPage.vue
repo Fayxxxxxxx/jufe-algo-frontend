@@ -159,7 +159,11 @@ const switching = ref(false)
 
 const approveMessage = computed(() =>
   approveTarget.value
-    ? "确认通过「" + approveTarget.value.user.name + "」对「" + approveTarget.value.team_name + "」的入队申请？"
+    ? "确认通过「" +
+      approveTarget.value.user.name +
+      "」对「" +
+      approveTarget.value.team_name +
+      "」的入队申请？"
     : "",
 )
 const withdrawMessage = computed(() =>

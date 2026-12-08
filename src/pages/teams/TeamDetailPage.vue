@@ -17,7 +17,9 @@
         <div class="head-main">
           <div class="title-line">
             <h1 class="h1">{{ team.name }}</h1>
-            <span class="st" :class="teamStatusClass(team.status)">{{ teamStatusLabel(team.status) }}</span>
+            <span class="st" :class="teamStatusClass(team.status)">{{
+              teamStatusLabel(team.status)
+            }}</span>
           </div>
           <p class="sub">
             组长 {{ team.leader.name }} · 成员 {{ teamMemberCountText(team.member_count) }} · 创建
@@ -29,9 +31,16 @@
             编辑资料
           </AppButton>
           <AppButton v-if="canReview" size="sm" data-testid="review-link" @click="openReviewPage">
-            审批申请<template v-if="reviewApplications.length">（{{ reviewApplications.length }}）</template>
+            审批申请<template v-if="reviewApplications.length"
+              >（{{ reviewApplications.length }}）</template
+            >
           </AppButton>
-          <AppButton v-if="canGovern && memberCount > 1" size="sm" data-testid="transfer-team" @click="openTransfer()">
+          <AppButton
+            v-if="canGovern && memberCount > 1"
+            size="sm"
+            data-testid="transfer-team"
+            @click="openTransfer()"
+          >
             转让队长
           </AppButton>
           <AppButton
@@ -63,13 +72,20 @@
           >
             撤回申请
           </AppButton>
-          <AppButton size="sm" :disabled="loading || statsLoading" data-testid="refresh-team" @click="refresh">
+          <AppButton
+            size="sm"
+            :disabled="loading || statsLoading"
+            data-testid="refresh-team"
+            @click="refresh"
+          >
             刷新
           </AppButton>
         </div>
       </header>
 
-      <p v-if="teacher" class="notice">教师账号只读：可以查看团队与统计，不能加入、审批或治理团队。</p>
+      <p v-if="teacher" class="notice">
+        教师账号只读：可以查看团队与统计，不能加入、审批或治理团队。
+      </p>
       <p v-else-if="pendingApplication" class="notice">
         入队申请待组长审批；申请中不占名额，通过后才正式入队。
       </p>
@@ -346,9 +362,7 @@ const approveTarget = ref<TeamApplication | null>(null)
 const approving = ref(false)
 
 const leaveMessage = computed(() =>
-  team.value
-    ? "退出后可以立即加入新团队。确认退出「" + team.value.name + "」吗？"
-    : "",
+  team.value ? "退出后可以立即加入新团队。确认退出「" + team.value.name + "」吗？" : "",
 )
 const kickMessage = computed(() =>
   kickTarget.value
@@ -359,9 +373,7 @@ const withdrawMessage = computed(() =>
   team.value ? "确认撤回对「" + team.value.name + "」的入队申请？" : "",
 )
 const approveMessage = computed(() =>
-  approveTarget.value
-    ? "确认通过「" + approveTarget.value.user.name + "」的入队申请？"
-    : "",
+  approveTarget.value ? "确认通过「" + approveTarget.value.user.name + "」的入队申请？" : "",
 )
 
 const openReviewPage = (): void => {

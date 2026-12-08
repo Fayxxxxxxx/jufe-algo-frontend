@@ -59,8 +59,7 @@ const signIn = (role: "STUDENT" | "TEACHER" | "ADMIN" | "ASSISTANT") => {
   })
 }
 
-const teamHandler = (team = TEAM_A) =>
-  http.get("/api/teams/:id", () => HttpResponse.json(team))
+const teamHandler = (team = TEAM_A) => http.get("/api/teams/:id", () => HttpResponse.json(team))
 
 describe("团队详情页（W4-11）", () => {
   beforeEach(() => {
@@ -139,7 +138,9 @@ describe("团队详情页（W4-11）", () => {
     const wrapper = mountPage()
     await vi.waitFor(() => expect(wrapper.text()).toContain("算法一队"))
     await wrapper.find('[data-testid="disband-team"]').trigger("click")
-    await vi.waitFor(() => expect(document.querySelector('[data-testid="disband-name"]')).toBeTruthy())
+    await vi.waitFor(() =>
+      expect(document.querySelector('[data-testid="disband-name"]')).toBeTruthy(),
+    )
 
     const input = document.querySelector('[data-testid="disband-name"]') as HTMLInputElement
     const button = document.querySelector('[data-testid="disband-confirm"]') as HTMLButtonElement
@@ -194,10 +195,14 @@ describe("团队详情页（W4-11）", () => {
     const wrapper = mountPage()
     await vi.waitFor(() => expect(wrapper.text()).toContain("算法一队"))
     await wrapper.find('[data-testid="apply-team"]').trigger("click")
-    await vi.waitFor(() => expect(document.querySelector('[data-testid="apply-submit"]')).toBeTruthy())
+    await vi.waitFor(() =>
+      expect(document.querySelector('[data-testid="apply-submit"]')).toBeTruthy(),
+    )
     ;(document.querySelector('[data-testid="apply-submit"]') as HTMLButtonElement).click()
     await vi.waitFor(() => expect(toastMessages.join(" ")).toContain("申请已提交"))
-    await vi.waitFor(() => expect(wrapper.find('[data-testid="withdraw-application"]').exists()).toBe(true))
+    await vi.waitFor(() =>
+      expect(wrapper.find('[data-testid="withdraw-application"]').exists()).toBe(true),
+    )
     wrapper.unmount()
   })
 })

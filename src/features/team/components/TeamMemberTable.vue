@@ -21,7 +21,7 @@
       </span>
     </template>
     <template #cell-joined="{ row }">
-      <span class="muted">{{ formatTeamDate(String(row.joined_at ?? '')) }}</span>
+      <span class="muted">{{ formatTeamDate(String(row.joined_at ?? "")) }}</span>
     </template>
     <template #cell-actions="{ row }">
       <div class="acts">

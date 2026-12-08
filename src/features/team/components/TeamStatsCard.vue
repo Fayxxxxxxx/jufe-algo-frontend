@@ -4,7 +4,12 @@
       <div class="card-t">团队统计</div>
       <div class="card-s">OJD 统计快照 · 已解散团队仍可查历史</div>
       <div class="r">
-        <AppButton size="sm" :disabled="loading" data-testid="stats-refresh" @click="$emit('retry')">
+        <AppButton
+          size="sm"
+          :disabled="loading"
+          data-testid="stats-refresh"
+          @click="$emit('retry')"
+        >
           刷新
         </AppButton>
       </div>

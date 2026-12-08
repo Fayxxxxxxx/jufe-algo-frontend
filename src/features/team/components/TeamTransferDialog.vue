@@ -3,9 +3,7 @@
     <div class="body">
       <ErrorState v-if="errorText" title="转让失败" :message="errorText" @retry="submit" />
 
-      <p class="note">
-        转让后你会降为普通成员，新组长获得改名 / 公告 / 审批 / 踢人等治理权限。
-      </p>
+      <p class="note">转让后你会降为普通成员，新组长获得改名 / 公告 / 审批 / 踢人等治理权限。</p>
 
       <label class="fld">
         <span>新组长</span>
@@ -56,9 +54,7 @@ const toUserId = ref("")
 const busy = ref(false)
 const errorText = ref("")
 
-const candidateMembers = computed(() =>
-  props.members.filter((member) => member.role !== "LEADER"),
-)
+const candidateMembers = computed(() => props.members.filter((member) => member.role !== "LEADER"))
 
 watch(
   () => [props.open, props.team?.id, props.presetUserId] as const,
@@ -66,7 +62,8 @@ watch(
     if (!open) return
     const preset = props.presetUserId ?? ""
     toUserId.value =
-      preset && props.members.some((member) => member.user_id === preset && member.role !== "LEADER")
+      preset &&
+      props.members.some((member) => member.user_id === preset && member.role !== "LEADER")
         ? preset
         : ""
     busy.value = false

@@ -41,8 +41,7 @@ const stubs = {
   AppButton: { template: '<button v-bind="$attrs"><slot /></button>' },
 }
 
-const mountPage = () =>
-  mount(TeamsPage, { attachTo: document.body, global: { stubs } })
+const mountPage = () => mount(TeamsPage, { attachTo: document.body, global: { stubs } })
 
 const signIn = (role: "STUDENT" | "TEACHER" | "ADMIN" | "ASSISTANT") => {
   useAuthStore().setSession({
@@ -125,19 +124,17 @@ describe("团队列表页（W4-11）", () => {
     server.use(
       listHandler([TEAM_A]),
       http.get("/api/team-applications", () => HttpResponse.json(teamApplicationsPage([]))),
-      http.post("/api/team-applications", () =>
-        problemResponse(409, "FAILED_PRECONDITION", ""),
-      ),
+      http.post("/api/team-applications", () => problemResponse(409, "FAILED_PRECONDITION", "")),
     )
     signIn("STUDENT")
     const wrapper = mountPage()
     await vi.waitFor(() => expect(wrapper.text()).toContain("算法一队"))
     await wrapper.find('[data-testid="apply-team"]').trigger("click")
-    await vi.waitFor(() => expect(document.querySelector('[data-testid="apply-submit"]')).toBeTruthy())
-    ;(document.querySelector('[data-testid="apply-submit"]') as HTMLButtonElement).click()
     await vi.waitFor(() =>
-      expect(document.body.textContent ?? "").toContain("已满员/已解散"),
+      expect(document.querySelector('[data-testid="apply-submit"]')).toBeTruthy(),
     )
+    ;(document.querySelector('[data-testid="apply-submit"]') as HTMLButtonElement).click()
+    await vi.waitFor(() => expect(document.body.textContent ?? "").toContain("已满员/已解散"))
     wrapper.unmount()
   })
 
@@ -157,7 +154,9 @@ describe("团队列表页（W4-11）", () => {
     const wrapper = mountPage()
     await vi.waitFor(() => expect(wrapper.text()).toContain("算法一队"))
     await wrapper.find('[data-testid="withdraw-application"]').trigger("click")
-    await vi.waitFor(() => expect(document.querySelector('[data-testid="confirm-ok"]')).toBeTruthy())
+    await vi.waitFor(() =>
+      expect(document.querySelector('[data-testid="confirm-ok"]')).toBeTruthy(),
+    )
     ;(document.querySelector('[data-testid="confirm-ok"]') as HTMLButtonElement).click()
     await vi.waitFor(() => expect(deletes).toBe(1))
     await vi.waitFor(() => expect(toastMessages.join(" ")).toContain("已撤回申请"))

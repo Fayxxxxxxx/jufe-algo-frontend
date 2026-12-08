@@ -172,7 +172,7 @@ const withdrawing = ref(false)
 
 const withdrawMessage = computed(() =>
   withdrawTarget.value
-    ? '确认撤回对「' + withdrawTarget.value.name + '」的入队申请？撤回后可以重新申请。'
+    ? "确认撤回对「" + withdrawTarget.value.name + "」的入队申请？撤回后可以重新申请。"
     : "",
 )
 

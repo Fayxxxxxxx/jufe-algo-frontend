@@ -18,7 +18,12 @@
       </div>
     </template>
     <template #cell-team="{ row }">
-      <AppButton size="sm" variant="ghost" data-testid="open-team" @click="$emit('viewTeam', String(row.team_id ?? ''))">
+      <AppButton
+        size="sm"
+        variant="ghost"
+        data-testid="open-team"
+        @click="$emit('viewTeam', String(row.team_id ?? ''))"
+      >
         <LongText :text="String(row.team_name ?? '')" />
       </AppButton>
     </template>
@@ -27,19 +32,17 @@
         <span class="st" :class="teamApplicationStatusClass(row.status)">
           {{ teamApplicationStatusLabel(row.status) }}
         </span>
-        <span v-if="isUnread(row)" class="st wait">
-          未读
-        </span>
+        <span v-if="isUnread(row)" class="st wait"> 未读 </span>
       </div>
     </template>
     <template #cell-reason="{ row }">
       <LongText :text="String(row.reason ?? '') || '—'" />
     </template>
     <template #cell-created="{ row }">
-      <span class="muted">{{ formatTeamDate(String(row.created_at ?? '')) }}</span>
+      <span class="muted">{{ formatTeamDate(String(row.created_at ?? "")) }}</span>
     </template>
     <template #cell-reviewed="{ row }">
-      <span class="muted">{{ formatTeamDate(String(row.reviewed_at ?? '')) }}</span>
+      <span class="muted">{{ formatTeamDate(String(row.reviewed_at ?? "")) }}</span>
     </template>
     <template #cell-actions="{ row }">
       <div class="acts">

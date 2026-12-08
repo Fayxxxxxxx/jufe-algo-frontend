@@ -28,11 +28,16 @@
       <span class="st" :class="teamStatusClass(row.status)">{{ teamStatusLabel(row.status) }}</span>
     </template>
     <template #cell-created="{ row }">
-      <span class="muted">{{ formatTeamDate(String(row.created_at ?? '')) }}</span>
+      <span class="muted">{{ formatTeamDate(String(row.created_at ?? "")) }}</span>
     </template>
     <template #cell-actions="{ row }">
       <div class="acts">
-        <AppButton size="sm" variant="ghost" data-testid="view-team" @click="$emit('view', asTeam(row))">
+        <AppButton
+          size="sm"
+          variant="ghost"
+          data-testid="view-team"
+          @click="$emit('view', asTeam(row))"
+        >
           查看
         </AppButton>
         <AppButton

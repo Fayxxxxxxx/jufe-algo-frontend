@@ -18,11 +18,7 @@ export { useTeamBadge } from "./useTeamBadge"
 export { useTeamDetail } from "./useTeamDetail"
 export { useTeamList } from "./useTeamList"
 
-export {
-  TEAM_BADGE_UPDATED_EVENT,
-  emitTeamBadgeUpdated,
-  onTeamBadgeUpdated,
-} from "./badge"
+export { TEAM_BADGE_UPDATED_EVENT, emitTeamBadgeUpdated, onTeamBadgeUpdated } from "./badge"
 
 export {
   canApplyToTeam,

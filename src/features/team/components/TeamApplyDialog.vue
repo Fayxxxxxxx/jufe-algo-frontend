@@ -8,9 +8,7 @@
     <div class="body">
       <ErrorState v-if="errorText" title="申请失败" :message="errorText" @retry="submit" />
 
-      <p class="note">
-        申请制：申请中不占名额，组长审批通过后才入队。一人只能加入一个团队。
-      </p>
+      <p class="note">申请制：申请中不占名额，组长审批通过后才入队。一人只能加入一个团队。</p>
 
       <label class="fld">
         <span>申请理由（可选，最多 500 字）</span>
