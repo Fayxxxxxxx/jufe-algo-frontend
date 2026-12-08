@@ -94,6 +94,36 @@ const routes: RouteRecordRaw[] = [
     meta: { title: "比赛赛历", subtitle: "近 7 天 ~ 未来 30 天" },
   },
   {
+    path: "/tasks",
+    name: "Tasks",
+    component: () => import("@/pages/tasks/TasksPage.vue"),
+    meta: { title: "任务", subtitle: "进行中 · 已归档 · 我创建的 / 我班 / 我队 / 个人" },
+  },
+  {
+    path: "/tasks/new",
+    name: "TaskNew",
+    component: () => import("@/pages/tasks/TaskFormPage.vue"),
+    meta: { title: "新建任务", subtitle: "对象 · 题项 · 粘贴解析" },
+  },
+  {
+    path: "/tasks/:id/edit",
+    name: "TaskEdit",
+    component: () => import("@/pages/tasks/TaskFormPage.vue"),
+    meta: { title: "修改任务", subtitle: "保存 = 旧任务归档 + 新建" },
+  },
+  {
+    path: "/tasks/:id",
+    name: "TaskDetail",
+    component: () => import("@/pages/tasks/TaskDetailPage.vue"),
+    meta: { title: "任务详情", subtitle: "状态 · 题项 · 统计 · 人工确认" },
+  },
+  {
+    path: "/admin/tasks",
+    name: "AdminTasks",
+    component: () => import("@/pages/admin/tasks/AdminTasksPage.vue"),
+    meta: { adminGuard: true, title: "任务管理", subtitle: "全部任务 · 归档 · 统计入口" },
+  },
+  {
     path: "/admin/sync-jobs",
     name: "AdminSyncJobs",
     component: () => import("@/pages/admin/sync-jobs/AdminSyncJobsPage.vue"),
