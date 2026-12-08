@@ -191,6 +191,178 @@ export const rosterImportsPage = () => ({
   last: "/api/roster-imports?limit=20",
 })
 
+/* ---------------- W3e（OJI 绑定 / 插件授权 / OJD 统计）fixtures ---------------- */
+
+/** OJ 绑定 fixture：CF 已绑定且同步成功；洛谷绑定但走插件模式 */
+export const OJ_ACCOUNT_CF = {
+  id: "01930000-0000-7000-8000-000000000501",
+  platform: "CODEFORCES",
+  username: "tourist",
+  binding_version: 1,
+  bound_at: "2026-12-01T02:00:00Z",
+  mode: "SERVER",
+  status: "SUCCEEDED",
+  pending_full_sync: false,
+  last_success_at: "2026-12-08T02:00:00Z",
+  last_fetched_count: 120,
+  consecutive_failure: 0,
+}
+
+export const OJ_ACCOUNT_LUOGU = {
+  id: "01930000-0000-7000-8000-000000000502",
+  platform: "LUOGU",
+  username: "s20230001",
+  binding_version: 1,
+  bound_at: "2026-12-02T02:00:00Z",
+  mode: "PLUGIN",
+  status: "IDLE",
+  pending_full_sync: true,
+  last_success_at: null,
+  last_fetched_count: null,
+  consecutive_failure: 0,
+}
+
+export const ojAccountsList = (items = [OJ_ACCOUNT_CF, OJ_ACCOUNT_LUOGU]) => ({ items })
+
+/** 同步状态 fixture：默认 RUNNING（用于轮询用例） */
+export const SYNC_STATE_RUNNING = {
+  account_id: OJ_ACCOUNT_CF.id,
+  platform: "CODEFORCES",
+  mode: "SERVER",
+  status: "RUNNING",
+  checkpoint: "page-3",
+  pending_full_sync: false,
+  last_started_at: "2026-12-08T03:00:00Z",
+  last_finished_at: null,
+  last_success_at: "2026-12-08T02:00:00Z",
+  last_error: null,
+  last_fetched_count: 40,
+  consecutive_failure: 0,
+  updated_at: "2026-12-08T03:00:10Z",
+}
+
+/** 同步状态 fixture：失败（带 last_error） */
+export const SYNC_STATE_FAILED = {
+  ...SYNC_STATE_RUNNING,
+  status: "FAILED",
+  last_error: "平台返回人机验证，已停止自动重试。",
+  consecutive_failure: 2,
+}
+
+/**
+ * 平台统计 fixture —— **力扣：submit_history_available=false 且 total_submits=null**
+ * 这是「仅汇总」语义的关键样本：前端必须显示「仅汇总」，绝不能渲染成 0。
+ */
+export const PLATFORM_STATS = {
+  items: [
+    {
+      platform: "CODEFORCES",
+      bound: true,
+      total_ac: 300,
+      total_submits: 900,
+      ac_submits: 300,
+      submit_history_available: true,
+      daily_ac_available: true,
+      updated_at: "2026-12-08T02:00:00Z",
+    },
+    {
+      platform: "LEETCODE",
+      bound: true,
+      total_ac: 120,
+      total_submits: null,
+      ac_submits: null,
+      submit_history_available: false,
+      daily_ac_available: false,
+      updated_at: "2026-12-08T02:00:00Z",
+    },
+    {
+      platform: "LUOGU",
+      bound: true,
+      total_ac: null,
+      total_submits: null,
+      ac_submits: null,
+      submit_history_available: false,
+      daily_ac_available: false,
+      updated_at: null,
+    },
+  ],
+}
+
+/** 个人统计 fixture：力扣被排除在时间窗之外 */
+export const USER_STATISTICS = {
+  user_id: "01930000-0000-7000-8000-000000000101",
+  period: "CAREER",
+  career_ac: 420,
+  period_ac: 420,
+  period_submits: 900,
+  solved_problems: 420,
+  active_days: 88,
+  last_submit_at: "2026-12-08T02:00:00Z",
+  availability: {
+    submit_history_available: true,
+    ac_detail_available: false,
+    excluded_platforms: ["LEETCODE"],
+  },
+}
+
+/** 热力图 fixture：力扣日 AC 不可得 → day.ac = null */
+export const HEATMAP = {
+  from: "2026-01-01",
+  to: "2026-12-08",
+  mode: "SUBMIT",
+  days: [
+    { date: "2026-12-07", submits: 5, ac: null },
+    { date: "2026-12-08", submits: 2, ac: null },
+  ],
+  totals: { submits: 7, ac: null },
+  availability: {
+    submit_history_available: true,
+    ac_detail_available: false,
+    excluded_platforms: ["LEETCODE"],
+  },
+}
+
+/** 插件授权 fixture：一条 LUOGU ACTIVE、一条 QOJ REVOKED */
+export const PLUGIN_AUTHORIZATIONS = {
+  items: [
+    {
+      id: "01930000-0000-7000-8000-000000000601",
+      platform: "LUOGU",
+      status: "ACTIVE",
+      scope: "oj:sync",
+      created_at: "2026-12-05T02:00:00Z",
+      expires_at: null,
+      last_used_at: "2026-12-08T01:00:00Z",
+      revoked_at: null,
+      client_kind: "userscript",
+      client_version: "0.1.5",
+      risk_version: null,
+    },
+    {
+      id: "01930000-0000-7000-8000-000000000602",
+      platform: "QOJ",
+      status: "REVOKED",
+      scope: "oj:sync",
+      created_at: "2026-12-01T02:00:00Z",
+      expires_at: null,
+      last_used_at: null,
+      revoked_at: "2026-12-02T02:00:00Z",
+      client_kind: "userscript",
+      client_version: "0.1.4",
+      risk_version: null,
+    },
+  ],
+}
+
+/** 授权发起结果 fixture（claim_code 是一次性测试替身，非真实凭据） */
+export const PLUGIN_GRANT = {
+  id: "01930000-0000-7000-8000-000000000603",
+  platform: "LUOGU",
+  authorization_url: "http://localhost:3000/plugin/authorize?code=fixture",
+  claim_code: "claimcodefixture", // gitleaks:allow
+  claim_code_expires_at: "2026-12-08T03:02:00Z",
+}
+
 export const handlers = [
   http.get("/api/auth/session", () =>
     HttpResponse.json(PROBLEM_401, {
@@ -285,4 +457,23 @@ export const handlers = [
         },
       }),
   ),
+
+  // ---- W3e：OJI 绑定 / 同步状态 / 插件授权 / OJD 统计 ----
+  http.get("/api/oj-accounts", () => HttpResponse.json(ojAccountsList())),
+  http.post("/api/oj-accounts", async ({ request }) => {
+    const body = (await request.json()) as Record<string, unknown>
+    if (!body?.username) {
+      return problemResponse(400, "INVALID_ARGUMENT", "OJ 用户名不能为空。")
+    }
+    return HttpResponse.json(OJ_ACCOUNT_CF, { status: 201 })
+  }),
+  http.patch("/api/oj-accounts/:id", () => HttpResponse.json(OJ_ACCOUNT_CF)),
+  http.delete("/api/oj-accounts/:id", () => new HttpResponse(null, { status: 204 })),
+  http.get("/api/oj-accounts/:id/sync-state", () => HttpResponse.json(SYNC_STATE_RUNNING)),
+  http.get("/api/plugin-authorizations", () => HttpResponse.json(PLUGIN_AUTHORIZATIONS)),
+  http.post("/api/plugin-authorizations", () => HttpResponse.json(PLUGIN_GRANT, { status: 201 })),
+  http.delete("/api/plugin-authorizations/:id", () => new HttpResponse(null, { status: 204 })),
+  http.get("/api/users/:id/statistics", () => HttpResponse.json(USER_STATISTICS)),
+  http.get("/api/users/:id/statistics/heatmap", () => HttpResponse.json(HEATMAP)),
+  http.get("/api/users/:id/statistics/platforms", () => HttpResponse.json(PLATFORM_STATS)),
 ]

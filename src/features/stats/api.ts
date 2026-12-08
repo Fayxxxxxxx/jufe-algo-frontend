@@ -1,0 +1,67 @@
+/**
+ * features/stats 的传输层（OJD）：个人统计 / 热力图 / 平台维度。
+ *
+ * 契约要点（08 §2.10 + 生成类型）：
+ * - 力扣**没有提交流水**：availability.submit_history_available=false、
+ *   时间窗 AC/日 AC 不含力扣；相关字段是 **null 而不是 0**。
+ * - 本层只搬运数据，不做任何 null→0 的兜底（那是展示层要显式区分的语义）。
+ */
+import { client, problemOf } from "@/shared/api/client"
+import { toProblem, type Problem } from "@/shared/api/problem"
+import type { components } from "@/api/gen/types"
+
+export type UserStatistics = components["schemas"]["UserStatistics"]
+export type StatsPeriod = components["schemas"]["StatsPeriod"]
+export type StatisticsAvailability = components["schemas"]["StatisticsAvailability"]
+export type Heatmap = components["schemas"]["Heatmap"]
+export type HeatmapDay = components["schemas"]["HeatmapDay"]
+export type HeatmapMode = components["schemas"]["HeatmapMode"]
+export type PlatformStatistics = components["schemas"]["PlatformStatistics"]
+export type PlatformStatisticsList = components["schemas"]["PlatformStatisticsList"]
+export type Platform = components["schemas"]["Platform"]
+
+export interface ApiResult<T> {
+  data: T | null
+  problem: Problem | null
+}
+
+const ok = <T>(data: T): ApiResult<T> => ({ data, problem: null })
+const fail = <T>(problem: Problem): ApiResult<T> => ({ data: null, problem })
+
+/** 个人统计（period 缺省由后端决定，一般是 CAREER） */
+export const fetchUserStatistics = async (
+  userId: string,
+  period?: StatsPeriod,
+): Promise<ApiResult<UserStatistics>> => {
+  const { data, response } = await client.GET("/api/users/{id}/statistics", {
+    params: { path: { id: userId }, ...(period ? { query: { period } } : {}) },
+  })
+  const problem = problemOf(response, data)
+  if (problem || !data) return fail(problem ?? toProblem(data, response.status))
+  return ok(data)
+}
+
+/** 热力图（from/to 为 YYYY-MM-DD；mode 默认 SUBMIT） */
+export const fetchUserHeatmap = async (
+  userId: string,
+  range: { from: string; to: string; mode?: HeatmapMode },
+): Promise<ApiResult<Heatmap>> => {
+  const { data, response } = await client.GET("/api/users/{id}/statistics/heatmap", {
+    params: { path: { id: userId }, query: range },
+  })
+  const problem = problemOf(response, data)
+  if (problem || !data) return fail(problem ?? toProblem(data, response.status))
+  return ok(data)
+}
+
+/** 平台维度统计（力扣行会出现 submit_history_available=false + null 计数） */
+export const fetchUserPlatformStats = async (
+  userId: string,
+): Promise<ApiResult<PlatformStatisticsList>> => {
+  const { data, response } = await client.GET("/api/users/{id}/statistics/platforms", {
+    params: { path: { id: userId } },
+  })
+  const problem = problemOf(response, data)
+  if (problem || !data) return fail(problem ?? toProblem(data, response.status))
+  return ok(data)
+}

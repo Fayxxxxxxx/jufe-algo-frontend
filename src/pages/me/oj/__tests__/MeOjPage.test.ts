@@ -1,0 +1,196 @@
+/**
+ * W3e-01/02：OJ 绑定页（成功 / 失败 / 校验 / 权限 4 类 + 同步轮询能停）。
+ */
+import { beforeEach, describe, expect, it, vi } from "vitest"
+import { mount } from "@vue/test-utils"
+import { createPinia, setActivePinia } from "pinia"
+import { http, HttpResponse } from "msw"
+import { server } from "@/test/msw/server"
+import MeOjPage from "@/pages/me/oj/MeOjPage.vue"
+import {
+  OJ_ACCOUNT_CF,
+  ojAccountsList,
+  problemResponse,
+  SYNC_STATE_FAILED,
+} from "@/test/msw/handlers"
+import { useAuthStore } from "@/shared/stores/auth"
+
+vi.mock("vue-router", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("vue-router")>()
+  return {
+    ...actual,
+    useRouter: () => ({
+      push: vi.fn(),
+      replace: vi.fn(),
+      currentRoute: { value: { name: "MeOj" } },
+    }),
+    RouterLink: { template: "<a><slot /></a>" },
+  }
+})
+
+const mountPage = () =>
+  mount(MeOjPage, {
+    attachTo: document.body,
+    global: {
+      stubs: {
+        "font-awesome-icon": true,
+        AppButton: { template: '<button v-bind="$attrs"><slot /></button>' },
+        RouterLink: { template: "<a><slot /></a>" },
+      },
+    },
+  })
+
+const seed = (role: "STUDENT" | "TEACHER" = "STUDENT") => {
+  const auth = useAuthStore()
+  auth.setSession({
+    user: {
+      id: "01930000-0000-7000-8000-000000000101",
+      username: "s20230001",
+      name: "张三",
+      role,
+      student_id: "2202506853",
+      avatar_url: "",
+    },
+    csrf_token: "a".repeat(64),
+    must_change_password: false,
+  })
+  return auth
+}
+
+const flush = async (): Promise<void> => {
+  for (let i = 0; i < 6; i++) await Promise.resolve()
+  await new Promise((resolve) => setTimeout(resolve, 0))
+}
+
+describe("OJ 绑定页（W3e-01）", () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+  })
+
+  it("成功：6 个平台都渲染，已绑定的显示用户名，洛谷标「需插件」", async () => {
+    seed()
+    server.use(http.get("/api/oj-accounts", () => HttpResponse.json(ojAccountsList())))
+    const wrapper = mountPage()
+    await vi.waitFor(() => expect(wrapper.text()).toContain("tourist"))
+    for (const label of ["CodeForces", "AtCoder", "牛客", "力扣", "洛谷", "QOJ"]) {
+      expect(wrapper.text()).toContain(label)
+    }
+    expect(wrapper.text()).toContain("需插件")
+    expect(wrapper.text()).toContain("仅支持中国站")
+    expect(wrapper.text()).toContain("已绑定 2 / 6")
+    wrapper.unmount()
+  })
+
+  it("失败：列表 403 → 「无权限」五态（教师无 OJ 段）", async () => {
+    seed("TEACHER")
+    server.use(
+      http.get("/api/oj-accounts", () =>
+        problemResponse(403, "FORBIDDEN", "教师不能绑定 OJ 账号。"),
+      ),
+    )
+    const wrapper = mountPage()
+    await vi.waitFor(() => expect(wrapper.text()).toContain("教师不能绑定 OJ 账号"))
+    expect(wrapper.text()).toContain("不能绑定 OJ")
+    wrapper.unmount()
+  })
+
+  it("失败：绑定冲突 409 → 弹窗内展示 problem.detail，不关闭弹窗", async () => {
+    seed()
+    server.use(
+      http.get("/api/oj-accounts", () => HttpResponse.json(ojAccountsList())),
+      http.post("/api/oj-accounts", () =>
+        problemResponse(409, "ALREADY_EXISTS", "该用户名已被其他账号绑定。"),
+      ),
+    )
+    const wrapper = mountPage()
+    await vi.waitFor(() => expect(wrapper.text()).toContain("tourist"))
+    // 点第一个未绑定平台（AtCoder 的「绑定」按钮）
+    const bindButtons = wrapper.findAll('[data-testid="oj-bind"]')
+    expect(bindButtons.length).toBeGreaterThan(0)
+    await bindButtons[0]!.trigger("click")
+    await flush()
+    const input = document.querySelector('[data-testid="oj-username"]') as HTMLInputElement
+    expect(input).toBeTruthy()
+    input.value = "someone"
+    input.dispatchEvent(new Event("input"))
+    await flush()
+    ;(document.querySelector('[data-testid="oj-submit"]') as HTMLButtonElement).click()
+    await vi.waitFor(() =>
+      expect(document.body.textContent ?? "").toContain("该用户名已被其他账号绑定"),
+    )
+    expect(document.querySelector('[data-testid="oj-submit"]')).toBeTruthy()
+    wrapper.unmount()
+  })
+
+  it("校验：用户名为空时就地拦截，不发 POST", async () => {
+    seed()
+    let posts = 0
+    server.use(
+      http.get("/api/oj-accounts", () => HttpResponse.json(ojAccountsList())),
+      http.post("/api/oj-accounts", () => {
+        posts += 1
+        return HttpResponse.json(OJ_ACCOUNT_CF, { status: 201 })
+      }),
+    )
+    const wrapper = mountPage()
+    await vi.waitFor(() =>
+      expect(wrapper.findAll('[data-testid="oj-bind"]').length).toBeGreaterThan(0),
+    )
+    await wrapper.findAll('[data-testid="oj-bind"]')[0]!.trigger("click")
+    await flush()
+    ;(document.querySelector('[data-testid="oj-submit"]') as HTMLButtonElement).click()
+    await flush()
+    expect(posts).toBe(0)
+    expect(document.body.textContent ?? "").toContain("请填写 OJ 用户名")
+    wrapper.unmount()
+  })
+
+  it("解绑要二次确认：取消不发请求", async () => {
+    seed()
+    let deletes = 0
+    server.use(
+      http.get("/api/oj-accounts", () => HttpResponse.json(ojAccountsList())),
+      http.delete("/api/oj-accounts/:id", () => {
+        deletes += 1
+        return new HttpResponse(null, { status: 204 })
+      }),
+    )
+    const wrapper = mountPage()
+    await vi.waitFor(() =>
+      expect(wrapper.findAll('[data-testid="oj-unbind"]').length).toBeGreaterThan(0),
+    )
+    await wrapper.findAll('[data-testid="oj-unbind"]')[0]!.trigger("click")
+    await flush()
+    expect(document.body.textContent ?? "").toContain("无法恢复")
+    ;(document.querySelector('[data-testid="confirm-cancel"]') as HTMLButtonElement).click()
+    await flush()
+    expect(deletes).toBe(0)
+    wrapper.unmount()
+  })
+
+  it("同步状态：数据来自 sync-state 接口；失败时显示人话且停止轮询", async () => {
+    vi.useFakeTimers()
+    seed()
+    let calls = 0
+    server.use(
+      http.get("/api/oj-accounts", () => HttpResponse.json(ojAccountsList())),
+      http.get("/api/oj-accounts/:id/sync-state", () => {
+        calls += 1
+        return HttpResponse.json(SYNC_STATE_FAILED)
+      }),
+    )
+    const wrapper = mountPage()
+    await vi.waitFor(() =>
+      expect(wrapper.findAll('[data-testid="oj-sync-state"]').length).toBeGreaterThan(0),
+    )
+    await wrapper.findAll('[data-testid="oj-sync-state"]')[0]!.trigger("click")
+    await vi.waitFor(() => expect(document.body.textContent ?? "").toContain("同步失败"))
+    // 失败态是终态：不该继续轮询
+    const before = calls
+    await vi.advanceTimersByTimeAsync(6000)
+    expect(calls).toBe(before)
+    expect(document.body.textContent ?? "").toContain("人机验证")
+    vi.useRealTimers()
+    wrapper.unmount()
+  })
+})

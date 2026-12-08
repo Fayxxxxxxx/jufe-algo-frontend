@@ -8,6 +8,7 @@
         <nav class="nav" aria-label="主导航">
           <RouterLink class="nav-item" to="/">主页</RouterLink>
           <RouterLink v-if="auth.isLogin" class="nav-item" to="/me/profile">我的资料</RouterLink>
+          <RouterLink v-if="showOjNav" class="nav-item" to="/me/oj">OJ 绑定</RouterLink>
 
           <!-- 后台入口：只对管理员显示（隐藏 ≠ 权限，守卫与后端仍会拦） -->
           <template v-if="auth.isAdmin">
@@ -82,6 +83,9 @@ import ErrorBoundary from "@/app/ErrorBoundary.vue"
 const route = useRoute()
 const auth = useAuthStore()
 const sidebarOpen = ref(false)
+
+/** 教师没有 OJ 段（绑定接口 403），入口也不显示 */
+const showOjNav = computed(() => auth.isLogin && !auth.isTeacher)
 
 /* ---------------- 主题（F04）：四档选择 + 三主题应用 ---------------- */
 const choice = ref<ThemeChoice>(

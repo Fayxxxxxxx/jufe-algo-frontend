@@ -17,6 +17,12 @@
 
       <template v-else>
         <ProfileAccountCard :user="profile" :email="profile?.email ?? null" @saved="onSaved" />
+        <StatsSummaryCard
+          :statistics="statistics"
+          :loading="statisticsLoading"
+          :error-text="statisticsError"
+          @retry="loadStatistics"
+        />
         <ProfileEnrollmentCard
           :admin-class-name="profile?.admin_class_name ?? null"
           :elective-class-name="profile?.elective_class_name ?? null"
@@ -56,12 +62,16 @@ import {
   type User,
 } from "@/features/users"
 import { ChangePasswordCard } from "@/features/auth"
+import { StatsSummaryCard, useUserStats } from "@/features/stats"
 import { toast } from "@/shared/utils/toast"
 import LoadingState from "@/shared/ui/states/LoadingState.vue"
 import ErrorState from "@/shared/ui/states/ErrorState.vue"
 
 const auth = useAuthStore()
 const router = useRouter()
+const { statistics, statisticsLoading, statisticsError, loadStatistics } = useUserStats(
+  () => auth.user?.id ?? null,
+)
 
 const profile = ref<User | null>(null)
 const loading = ref(true)
@@ -118,7 +128,11 @@ const onLogout = async (): Promise<void> => {
   await router.replace("/login")
 }
 
-onMounted(load)
+onMounted(async () => {
+  await load()
+  // 统计块独立加载：资料接口失败（例如强制改密态 403）不影响它自己的错误态
+  void loadStatistics()
+})
 </script>
 
 <style scoped>

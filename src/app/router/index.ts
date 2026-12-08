@@ -52,6 +52,18 @@ const routes: RouteRecordRaw[] = [
     meta: { title: "我的资料", subtitle: "账号 · 学籍 · 密码" },
   },
   {
+    path: "/me/oj",
+    name: "MeOj",
+    component: () => import("@/pages/me/oj/MeOjPage.vue"),
+    meta: { title: "OJ 绑定与同步", subtitle: "绑定 · 同步进度 · 插件授权" },
+  },
+  {
+    path: "/plugin/authorize",
+    name: "PluginAuthorize",
+    component: () => import("@/pages/plugin-authorize/PluginAuthorizePage.vue"),
+    meta: { title: "插件授权", subtitle: "洛谷 / QOJ 同步授权" },
+  },
+  {
     path: "/admin/users",
     name: "AdminUsers",
     component: () => import("@/pages/admin/users/AdminUsersPage.vue"),
