@@ -99,6 +99,123 @@ export interface paths {
     patch: operations["patchAuthPassword"]
     trace?: never
   }
+  "/api/plugin/claims": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * 用领取码换一次性插件 code
+     * @description 公开接口：**不读 Cookie**（security: []）。凭证 = 请求体中的 claim_code（授权页显示的一次性领取码）。
+     *     写 claimed_at；重复领取返回 409。成功返回一次性 code（供 /api/plugin/tokens 做 PKCE 交换），
+     *     code 只在本次响应出现，**不得写入日志或长期保存**。
+     */
+    post: operations["postPluginClaim"]
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  "/api/plugin/tokens": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * 用 code + PKCE verifier 换 device token
+     * @description 公开接口：**不读 Cookie**（security: []）。凭证 = 一次性 code + PKCE S256 code_verifier。
+     *     校验一次性语义与 challenge；成功写 token_hash、status=ACTIVE、expires_at=90 天，返回 device token
+     *     （**仅在本次响应出现一次**）。risk_version 不一致返回 422，要求重新授权。
+     */
+    post: operations["postPluginToken"]
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  "/api/plugin/sync-sessions": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * 创建/恢复同步会话
+     * @description 公开接口：**不读 Cookie**（security: []）。凭证 = Header `X-Plugin-Token`（device token）。
+     *     新建返回 201 + Location；同 request_id 重放或恢复未完成会话返回 200（幂等）。
+     *     并发会话存在时按 2 分钟无进展视为 abandoned 后可替换；restart ≤3。
+     *     响应给出 expected_page 与 page_delay_seconds，旧协议脚本据此节流。
+     */
+    post: operations["postPluginSyncSession"]
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  "/api/plugin/sync-sessions/{id}/pages": {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 同步会话 id。 */
+        id: string
+      }
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * 上报一页同步数据
+     * @description 公开接口：**不读 Cookie**（security: []）。凭证 = Header `X-Plugin-Session-Token`（30 分钟 TTL）。
+     *     校验页大小/顺序/digest 后同事务 ingest + 回执（重复页幂等，返回 duplicate=true）。
+     *     只写 ojdata.submissions 与 ojdata.solved_problems，绝不写汇总表（08 §2.9-5）。
+     *     非法页返回 422；超限（洛谷 500 页/10000 条，QOJ 200 页/20000 条）也返回 422。
+     */
+    post: operations["postPluginSyncSessionPage"]
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  "/api/plugin/sync-sessions/{id}": {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 同步会话 id。 */
+        id: string
+      }
+      cookie?: never
+    }
+    /**
+     * 同步会话状态
+     * @description 公开接口：**不读 Cookie**（security: []）。凭证 = Header `X-Plugin-Session-Token`。
+     *     返回会话进度/完成标志；完成后可幂等读取（不改变状态）。
+     */
+    get: operations["getPluginSyncSession"]
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   "/api/users": {
     parameters: {
       query?: never
@@ -955,6 +1072,153 @@ export interface components {
       /** @description 新密码（10..128；不得与当前密码相同）。 */
       new_password: string
     }
+    /** @description 领取请求：凭证就是 body 里的 claim_code。 */
+    PluginClaimRequest: {
+      /** @description 授权页显示的一次性领取码（服务端只存哈希）。 */
+      claim_code: string
+    }
+    /** @description 一次性 code；用于 PKCE 交换，不得持久化。 */
+    PluginClaimResponse: {
+      /** @description 一次性 code（仅本次返回；不写日志、不入示例）。 */
+      plugin_code: string
+      /**
+       * @description PKCE 方法固定 S256。
+       * @enum {string}
+       */
+      challenge_method?: "S256"
+      /** Format: date-time */
+      expires_at: string
+    }
+    /** @description code + PKCE verifier 交换 device token。 */
+    PluginTokenRequest: {
+      /** @description 上一步领取到的一次性 code。 */
+      code: string
+      /** @description PKCE verifier（43..128 字符 base64url）。 */
+      code_verifier: string
+      /** @description 客户端类型（如 userscript）。 */
+      client_kind?: string
+      /** @description 脚本版本（用于排障，不参与鉴权）。 */
+      client_version?: string
+      /** @description 用户确认过的风险协议版本；与当前不一致返回 422（要求重新授权）。 */
+      risk_version?: string
+    }
+    /** @description device token（一次性下发；写入本地存储，不得回传服务端以外的地方）。 */
+    PluginTokenResponse: {
+      /** @description device token 明文（仅本次响应；服务端只存 SHA-256）。 */
+      token: string
+      /** Format: date-time */
+      expires_at: string
+      /** @description 授权范围；固定 oj.sync。 */
+      scope: string
+      /** @description 本次授权对应的风险协议版本。 */
+      risk_version?: string
+    }
+    /**
+     * @description 支持浏览器插件同步的平台（oj.plugin_authorizations.platform CHECK；洛谷/QOJ 服务端抓取已硬禁用）。
+     * @example LUOGU
+     * @enum {string}
+     */
+    PluginPlatform: "LUOGU" | "QOJ"
+    /** @description 创建/恢复同步会话请求。 */
+    PluginSyncSessionCreateRequest: {
+      platform: components["schemas"]["PluginPlatform"]
+      /** @description 客户端请求 id；同 id 重放返回同一会话（幂等）。 */
+      request_id: string
+      /** @description 每页条数（洛谷 ≤20；QOJ ≤100）。 */
+      per_page: number
+      /** @description 远端报告的总条数（服务端据此算 pages=ceil(records/per_page) 并硬校验）。 */
+      remote_count: number
+    }
+    /** @description 会话硬上限（按平台：洛谷 500 页/10000 条；QOJ 200 页/20000 条）。 */
+    PluginSyncLimits: {
+      max_pages: number
+      max_records: number
+      per_page: number
+    }
+    /** @description 会话创建/恢复结果。 */
+    PluginSyncSession: {
+      /** Format: uuid */
+      session_id: string
+      /** @description 会话 token（仅本次返回；后续分页/状态请求放 X-Plugin-Session-Token）。 */
+      session_token: string
+      expected_page: number
+      /** @description 建议的页间延迟（旧脚本据此节流）。 */
+      page_delay_seconds: number
+      /** Format: date-time */
+      expires_at: string
+      limits: components["schemas"]["PluginSyncLimits"]
+    }
+    /**
+     * @description 判题结果（ojdata.submissions.verdict CHECK）。AC=通过；其余为失败详情；UNKNOWN=平台未给出可识别状态。
+     * @example AC
+     * @enum {string}
+     */
+    Verdict:
+      | "AC"
+      | "WRONG_ANSWER"
+      | "TIME_LIMIT_EXCEEDED"
+      | "MEMORY_LIMIT_EXCEEDED"
+      | "RUNTIME_ERROR"
+      | "COMPILE_ERROR"
+      | "OUTPUT_LIMIT_EXCEEDED"
+      | "PRESENTATION_ERROR"
+      | "UNKNOWN"
+    /** @description 单条提交记录（插件上报的最小字段集；服务端不补合成行）。 */
+    PluginSyncRecord: {
+      external_submit_id: string
+      problem_key: string
+      problem_name?: string
+      verdict: components["schemas"]["Verdict"]
+      language?: string
+      /** Format: date-time */
+      submitted_at: string
+      /** @description 平台比赛号；空串表示非比赛提交。 */
+      contest_id?: string
+      /** @description 该记录是否使题目首次通过（插件判定，服务端仍按 problem_key 去重）。 */
+      solved?: boolean
+    }
+    /** @description 一页数据。第 1 页起、页内条数不得超过会话 per_page。 */
+    PluginSyncPageRequest: {
+      page: number
+      records: components["schemas"]["PluginSyncRecord"][]
+      /** @description 本页内容的 SHA-256（服务端复核；不一致返回 422）。 */
+      digest: string
+      has_next: boolean
+      /** @description 客户端断点（不透明字符串）。 */
+      checkpoint?: string | null
+    }
+    /** @description 分页回执（幂等：重复页返回 duplicated=true，不重复计数）。 */
+    PluginSyncPageReceipt: {
+      page: number
+      /** @description 本页实际落库（去重后）条数。 */
+      accepted: number
+      duplicated: boolean
+      /** @description 远程结束/断点达成时为 true。 */
+      completed: boolean
+      next_expected_page?: number
+      checkpoint?: string | null
+    }
+    /**
+     * @description 插件同步会话状态（会话表由插件同步作业维护，PG 30min TTL；不进 oj schema 的 CHECK，属运行态）。
+     * @example ACTIVE
+     * @enum {string}
+     */
+    PluginSyncSessionStatus: "ACTIVE" | "DONE" | "TERMINATED"
+    /** @description 会话状态（完成后可幂等读取）。 */
+    "PluginSyncSessionStatus-2": {
+      /** Format: uuid */
+      session_id: string
+      platform: components["schemas"]["PluginPlatform"]
+      status: components["schemas"]["PluginSyncSessionStatus"]
+      pages_received: number
+      records_received: number
+      expected_page: number
+      completed: boolean
+      checkpoint?: string | null
+      /** Format: date-time */
+      expires_at: string
+      last_error?: string | null
+    }
     /**
      * @description 用户状态（iam.users.status CHECK）。ACTIVE=在校可用；LEFT=离校；GRADUATED=毕业；DISABLED=禁用。
      *     只有 ACTIVE 能登录与进入榜单/统计资格（08 §0.1 统一资格）。
@@ -1339,12 +1603,6 @@ export interface components {
       platform?: "CODEFORCES" | "ATCODER" | "NOWCODER" | "LUOGU" | "QOJ" | "LEETCODE" | null
     }
     /**
-     * @description 支持浏览器插件同步的平台（oj.plugin_authorizations.platform CHECK；洛谷/QOJ 服务端抓取已硬禁用）。
-     * @example LUOGU
-     * @enum {string}
-     */
-    PluginPlatform: "LUOGU" | "QOJ"
-    /**
      * @description 插件授权状态（oj.plugin_authorizations.status CHECK）。PENDING=已发授权码待领取；ACTIVE=已换取 device token；REVOKED=已撤销。
      * @example ACTIVE
      * @enum {string}
@@ -1388,21 +1646,6 @@ export interface components {
       /** Format: date-time */
       claim_code_expires_at: string
     }
-    /**
-     * @description 判题结果（ojdata.submissions.verdict CHECK）。AC=通过；其余为失败详情；UNKNOWN=平台未给出可识别状态。
-     * @example AC
-     * @enum {string}
-     */
-    Verdict:
-      | "AC"
-      | "WRONG_ANSWER"
-      | "TIME_LIMIT_EXCEEDED"
-      | "MEMORY_LIMIT_EXCEEDED"
-      | "RUNTIME_ERROR"
-      | "COMPILE_ERROR"
-      | "OUTPUT_LIMIT_EXCEEDED"
-      | "PRESENTATION_ERROR"
-      | "UNKNOWN"
     /** @description 提交记录（ojdata.submissions；不写合成行）。 */
     Submission: {
       /** Format: uuid */
@@ -1778,6 +2021,15 @@ export interface components {
         "application/problem+json": components["schemas"]["Problem"]
       }
     }
+    /** @description 客户端协议版本过旧（426 UPGRADE_REQUIRED）；插件接口专用，detail 会给出最低支持版本。 */
+    UpgradeRequired: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        "application/problem+json": components["schemas"]["Problem"]
+      }
+    }
     /** @description 已登录但无权限（403 PERMISSION_DENIED）。 */
     Forbidden: {
       headers: {
@@ -1809,6 +2061,12 @@ export interface components {
   parameters: {
     /** @description CSRF 双提交令牌；值来自 GET /api/auth/session 返回的 csrf_token，Cookie 认证的不安全方法必填。 */
     CsrfToken: string
+    /** @description 插件协议版本（整数，最低 1）。低于服务端最低版本返回 426 UPGRADE_REQUIRED，脚本应提示用户升级。 */
+    PluginProtocolVersion: number
+    /** @description device token（90 天有效；仅在 POST /api/plugin/tokens 响应中发放一次；不读 Cookie）。 */
+    PluginTokenHeader: string
+    /** @description 同步会话 token（30 分钟 TTL；由创建/恢复会话的响应发放，只对该会话有效）。 */
+    PluginSessionTokenHeader: string
     /**
      * @description 页大小，取值 1..100，默认 20。
      * @example 20
@@ -2003,6 +2261,187 @@ export interface operations {
       401: components["responses"]["Unauthenticated"]
       403: components["responses"]["CsrfFailed"]
       422: components["responses"]["Unprocessable"]
+    }
+  }
+  postPluginClaim: {
+    parameters: {
+      query?: never
+      header: {
+        /** @description 插件协议版本（整数，最低 1）。低于服务端最低版本返回 426 UPGRADE_REQUIRED，脚本应提示用户升级。 */
+        "X-Plugin-Protocol-Version": components["parameters"]["PluginProtocolVersion"]
+      }
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PluginClaimRequest"]
+      }
+    }
+    responses: {
+      /** @description 一次性 code（响应不含任何设备凭据） */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["PluginClaimResponse"]
+        }
+      }
+      400: components["responses"]["BadRequest"]
+      409: components["responses"]["Conflict"]
+      422: components["responses"]["Unprocessable"]
+      426: components["responses"]["UpgradeRequired"]
+      429: components["responses"]["RateLimited"]
+    }
+  }
+  postPluginToken: {
+    parameters: {
+      query?: never
+      header: {
+        /** @description 插件协议版本（整数，最低 1）。低于服务端最低版本返回 426 UPGRADE_REQUIRED，脚本应提示用户升级。 */
+        "X-Plugin-Protocol-Version": components["parameters"]["PluginProtocolVersion"]
+      }
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PluginTokenRequest"]
+      }
+    }
+    responses: {
+      /** @description device token（一次性下发；样例中不含真实值） */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["PluginTokenResponse"]
+        }
+      }
+      400: components["responses"]["BadRequest"]
+      401: components["responses"]["Unauthenticated"]
+      422: components["responses"]["Unprocessable"]
+      426: components["responses"]["UpgradeRequired"]
+      429: components["responses"]["RateLimited"]
+    }
+  }
+  postPluginSyncSession: {
+    parameters: {
+      query?: never
+      header: {
+        /** @description 插件协议版本（整数，最低 1）。低于服务端最低版本返回 426 UPGRADE_REQUIRED，脚本应提示用户升级。 */
+        "X-Plugin-Protocol-Version": components["parameters"]["PluginProtocolVersion"]
+        /** @description device token（90 天有效；仅在 POST /api/plugin/tokens 响应中发放一次；不读 Cookie）。 */
+        "X-Plugin-Token": components["parameters"]["PluginTokenHeader"]
+      }
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PluginSyncSessionCreateRequest"]
+      }
+    }
+    responses: {
+      /** @description 重放/恢复已有会话（不新建） */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["PluginSyncSession"]
+        }
+      }
+      /** @description 新会话已创建 */
+      201: {
+        headers: {
+          /** @description 会话状态地址（/api/plugin/sync-sessions/{id}）。 */
+          Location?: string
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["PluginSyncSession"]
+        }
+      }
+      400: components["responses"]["BadRequest"]
+      401: components["responses"]["Unauthenticated"]
+      409: components["responses"]["Conflict"]
+      422: components["responses"]["Unprocessable"]
+      426: components["responses"]["UpgradeRequired"]
+      429: components["responses"]["RateLimited"]
+    }
+  }
+  postPluginSyncSessionPage: {
+    parameters: {
+      query?: never
+      header: {
+        /** @description 插件协议版本（整数，最低 1）。低于服务端最低版本返回 426 UPGRADE_REQUIRED，脚本应提示用户升级。 */
+        "X-Plugin-Protocol-Version": components["parameters"]["PluginProtocolVersion"]
+        /** @description 同步会话 token（30 分钟 TTL；由创建/恢复会话的响应发放，只对该会话有效）。 */
+        "X-Plugin-Session-Token": components["parameters"]["PluginSessionTokenHeader"]
+      }
+      path: {
+        /** @description 同步会话 id。 */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PluginSyncPageRequest"]
+      }
+    }
+    responses: {
+      /** @description 已接收（或重复页幂等确认） */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["PluginSyncPageReceipt"]
+        }
+      }
+      400: components["responses"]["BadRequest"]
+      401: components["responses"]["Unauthenticated"]
+      404: components["responses"]["NotFound"]
+      409: components["responses"]["Conflict"]
+      422: components["responses"]["Unprocessable"]
+      426: components["responses"]["UpgradeRequired"]
+      429: components["responses"]["RateLimited"]
+    }
+  }
+  getPluginSyncSession: {
+    parameters: {
+      query?: never
+      header: {
+        /** @description 插件协议版本（整数，最低 1）。低于服务端最低版本返回 426 UPGRADE_REQUIRED，脚本应提示用户升级。 */
+        "X-Plugin-Protocol-Version": components["parameters"]["PluginProtocolVersion"]
+        /** @description 同步会话 token（30 分钟 TTL；由创建/恢复会话的响应发放，只对该会话有效）。 */
+        "X-Plugin-Session-Token": components["parameters"]["PluginSessionTokenHeader"]
+      }
+      path: {
+        /** @description 同步会话 id。 */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 会话状态 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["PluginSyncSessionStatus-2"]
+        }
+      }
+      400: components["responses"]["BadRequest"]
+      401: components["responses"]["Unauthenticated"]
+      404: components["responses"]["NotFound"]
+      426: components["responses"]["UpgradeRequired"]
     }
   }
   getUsers: {
