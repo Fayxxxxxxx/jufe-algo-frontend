@@ -101,10 +101,27 @@ jobs:
       # 两仓同属一个 owner 且为公开仓，actions/checkout 直接取默认分支即可（无需 PAT）。
       # 注意：该 step 依赖后端 main 已包含 api/openapi（W0-02 之后），早于该时点会红——
       # 属预期的时序依赖，不是本 step 的缺陷。
+      # 后端契约所在分支的解析：重构期间契约在长期分支上，主线可能尚无该目录。
+      # 规则：优先取与本次推送/PR 同名的分支，若后端仓没有同名分支则回退 main。
+      - name: Resolve backend contract ref
+        id: contract_ref
+        run: |
+          set -euo pipefail
+          candidate="${GITHUB_HEAD_REF:-${GITHUB_REF_NAME}}"
+          if [ -z "$candidate" ]; then candidate=main; fi
+          if git ls-remote --exit-code --heads https://github.com/Mrldr184/jufe-algo-backend.git "$candidate" >/dev/null 2>&1; then
+            echo "ref=$candidate" >> "$GITHUB_OUTPUT"
+            echo "contract ref: $candidate (same name as current ref)"
+          else
+            echo "ref=main" >> "$GITHUB_OUTPUT"
+            echo "contract ref: main (no same-name branch in backend repo)"
+          fi
+
       - name: Checkout backend OpenAPI contract
         uses: actions/checkout@v4
         with:
           repository: Mrldr184/jufe-algo-backend
+          ref: ${{ steps.contract_ref.outputs.ref }}
           path: .contract
           fetch-depth: 1
 
