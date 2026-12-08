@@ -140,7 +140,6 @@
       </label>
 
       <p v-if="serverError" class="err-text" data-testid="honor-server-error">{{ serverError }}</p>
-      <p v-if="clientError" class="err-text" data-testid="honor-client-error">{{ clientError }}</p>
     </div>
 
     <template #footer>
@@ -207,7 +206,6 @@ interface MemberRow {
 const form = reactive<CultureHonorFormValues>(emptyCultureHonorForm())
 const memberRows = ref<MemberRow[]>([])
 const fieldErrors = ref<CultureHonorFormErrors>({})
-const clientError = ref("")
 
 const keyword = ref("")
 const searching = ref(false)
@@ -216,7 +214,6 @@ const results = ref<CultureUser[]>([])
 
 const resetFromHonor = (): void => {
   fieldErrors.value = {}
-  clientError.value = ""
   keyword.value = ""
   results.value = []
   searchError.value = ""
@@ -286,7 +283,6 @@ const onClose = (): void => {
 
 const onSubmit = (): void => {
   if (props.submitting) return
-  clientError.value = ""
   fieldErrors.value = validateCultureHonorForm(form)
   if (Object.keys(fieldErrors.value).length > 0) return
   emit("submit", {

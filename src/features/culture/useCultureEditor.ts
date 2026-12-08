@@ -34,7 +34,8 @@ export const useCultureEditor = (articleId?: string) => {
   const form = reactive<CultureArticleForm>(emptyCultureArticleForm())
   const existing = ref<CultureArticleDetail | null>(null)
 
-  const loading = ref(false)
+  // 编辑模式挂载即 load()：初始加载态，避免先闪空表单再切加载态
+  const loading = ref(Boolean(articleId))
   const loadError = ref("")
   const notFound = ref(false)
   const forbidden = ref(false)

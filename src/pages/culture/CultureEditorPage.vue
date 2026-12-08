@@ -174,19 +174,16 @@ const {
   form,
   existing,
   isEdit,
-  canEdit,
   loading,
   loadError,
   notFound,
-  forbidden: forbiddenByAuthor,
+  forbidden,
   saving,
   submitError,
   fieldErrors,
   load,
   submit,
 } = useCultureEditor(articleId.value)
-
-const forbidden = computed(() => forbiddenByAuthor.value || (isEdit.value && !canEdit.value))
 
 const categoryOptions = computed(() => {
   // HONOR 只允许 staff 新建；编辑已有 HONOR 文章时保留该栏目
