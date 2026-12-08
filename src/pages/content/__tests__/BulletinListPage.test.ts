@@ -1,0 +1,138 @@
+/**
+ * W5-10：公告列表（空态 / 置顶与游标加载更多 / 错误态 / staff 删除交互）。
+ */
+import { beforeEach, describe, expect, it, vi } from "vitest"
+import { mount } from "@vue/test-utils"
+import { createPinia, setActivePinia } from "pinia"
+import { http, HttpResponse } from "msw"
+import { server } from "@/test/msw/server"
+import { SESSION_PAYLOAD, problemResponse } from "@/test/msw/handlers"
+import BulletinListPage from "@/pages/content/bulletins/BulletinListPage.vue"
+import { useAuthStore } from "@/shared/stores/auth"
+import { BULLETIN_ROW, BULLETIN_ROW_OLD, bulletinsPage } from "./fixtures"
+
+const push = vi.fn()
+vi.mock("vue-router", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("vue-router")>()
+  return {
+    ...actual,
+    useRouter: () => ({
+      push,
+      replace: vi.fn(),
+      currentRoute: { value: { name: "BulletinList" } },
+    }),
+    useRoute: () => ({ params: {}, query: {} }),
+    RouterLink: { template: '<a :href="to"><slot /></a>', props: ["to"] },
+  }
+})
+
+const mountPage = () =>
+  mount(BulletinListPage, {
+    attachTo: document.body,
+    global: {
+      stubs: {
+        "font-awesome-icon": true,
+        AppButton: { template: '<button v-bind="$attrs"><slot /></button>' },
+        RouterLink: { template: '<a :href="to"><slot /></a>', props: ["to"] },
+      },
+    },
+  })
+
+const seed = (role: "STUDENT" | "ASSISTANT" = "STUDENT"): void => {
+  const auth = useAuthStore()
+  auth.setSession({
+    user: { ...SESSION_PAYLOAD.user, role },
+    csrf_token: "a".repeat(64),
+    must_change_password: false,
+  })
+}
+
+const settle = async (): Promise<void> => {
+  for (let i = 0; i < 8; i++) await Promise.resolve()
+  await new Promise((resolve) => setTimeout(resolve, 20))
+}
+
+describe("公告列表（W5-10）", () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    push.mockClear()
+  })
+
+  it("空态：没有任何公告时给 EmptyState 与原因，学生看不到新建入口", async () => {
+    seed("STUDENT")
+    server.use(http.get("/api/bulletins", () => HttpResponse.json(bulletinsPage([], null))))
+    const wrapper = mountPage()
+    await vi.waitFor(() => expect(wrapper.text()).toContain("还没有公告"))
+    expect(wrapper.text()).toContain("助教、管理员或教师发布公告后会出现在这里")
+    expect(wrapper.text()).not.toContain("新建公告")
+    expect(wrapper.text()).not.toContain("发布第一条公告")
+    await settle()
+    wrapper.unmount()
+  })
+
+  it("成功：置顶标记 + 作者快照 + 时间（Asia/Shanghai）+ staff 操作；加载更多带游标追加", async () => {
+    const queries: string[] = []
+    server.use(
+      http.get("/api/bulletins", ({ request }) => {
+        const url = new URL(request.url)
+        queries.push(url.search)
+        const cursor = url.searchParams.get("cursor")
+        if (cursor) return HttpResponse.json(bulletinsPage([BULLETIN_ROW_OLD], null))
+        return HttpResponse.json(
+          bulletinsPage([BULLETIN_ROW], "/api/bulletins?limit=20&cursor=page2"),
+        )
+      }),
+    )
+    seed("ASSISTANT")
+    const wrapper = mountPage()
+    await vi.waitFor(() => expect(wrapper.text()).toContain("期末考试安排"))
+    expect(wrapper.text()).toContain("置顶")
+    expect(wrapper.text()).toContain("李老师")
+    // 2026-12-08T02:00:00Z → 北京时间 10:00（不是浏览器本地时区）
+    expect(wrapper.text()).toContain("2026-12-08 10:00")
+    expect(wrapper.text()).toContain("新建公告")
+    expect(wrapper.findAll('[data-testid="bulletin-edit"]').length).toBe(1)
+    expect(wrapper.findAll('[data-testid="bulletin-row"]').length).toBe(1)
+
+    await wrapper.find('[data-testid="bulletin-more"]').trigger("click")
+    await vi.waitFor(() => expect(wrapper.text()).toContain("上周训练总结"))
+    expect(queries.some((query) => query.includes("cursor=page2"))).toBe(true)
+    expect(wrapper.findAll('[data-testid="bulletin-row"]').length).toBe(2)
+    await settle()
+    wrapper.unmount()
+  })
+
+  it("错误态：500 → 卡内错误条 + 重试（不弹整页遮罩）", async () => {
+    seed("STUDENT")
+    server.use(
+      http.get("/api/bulletins", () => problemResponse(500, "INTERNAL", "公告服务暂时不可用")),
+    )
+    const wrapper = mountPage()
+    await vi.waitFor(() => expect(wrapper.text()).toContain("公告服务暂时不可用"))
+    expect(wrapper.text()).toContain("重试")
+    await settle()
+    wrapper.unmount()
+  })
+
+  it("staff 删除：二次确认后 DELETE，成功回列表刷新", async () => {
+    const deleted: string[] = []
+    server.use(
+      http.get("/api/bulletins", () => HttpResponse.json(bulletinsPage([BULLETIN_ROW], null))),
+      http.delete("/api/bulletins/:id", ({ params }) => {
+        deleted.push(String(params.id))
+        return new HttpResponse(null, { status: 204 })
+      }),
+    )
+    seed("ASSISTANT")
+    const wrapper = mountPage()
+    await vi.waitFor(() =>
+      expect(wrapper.findAll('[data-testid="bulletin-delete"]').length).toBe(1),
+    )
+    await wrapper.find('[data-testid="bulletin-delete"]').trigger("click")
+    await vi.waitFor(() => expect(document.body.textContent ?? "").toContain("删除后无法恢复"))
+    ;(document.querySelector('[data-testid="confirm-ok"]') as HTMLButtonElement).click()
+    await vi.waitFor(() => expect(deleted).toContain(BULLETIN_ROW.id))
+    await settle()
+    wrapper.unmount()
+  })
+})
