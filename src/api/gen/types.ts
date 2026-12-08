@@ -342,6 +342,181 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  "/api/oj-accounts": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * 我的 OJ 绑定列表（含同步状态摘要）
+     * @description 返回当前用户的平台绑定 + 同步状态摘要。**进度/同步态由 OJI 提供，不读 OJD 统计**（08 §4 注）。
+     *     教师角色禁止绑定 OJ（08 §2.6-1），其列表恒为空。
+     */
+    get: operations["getOJAccounts"]
+    put?: never
+    /**
+     * 绑定 OJ 账号
+     * @description 创建绑定 + sync_states（IDLE；SERVER 平台需服务端可抓，LUOGU/QOJ 为 PLUGIN）。
+     *     唯一约束：(user_id, platform) 与 (platform, lower(username))，冲突返回 409。教师角色返回 403。
+     */
+    post: operations["postOJAccount"]
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  "/api/oj-accounts/{id}": {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 绑定 UUIDv7。 */
+        id: string
+      }
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    /**
+     * 解绑 OJ 账号
+     * @description 同事务清理：sync_states、插件授权与同步会话/回执、ojdata 五类数据（submissions/solved/platform_stats/daily/contest_participations）；
+     *     提交后清统计缓存（08 §2.6-3）。幂等：不存在也返回 204？——不：不存在的 id 返回 404（与其他资源一致）。
+     */
+    delete: operations["deleteOJAccount"]
+    options?: never
+    head?: never
+    /**
+     * 换绑 OJ 账号
+     * @description 换绑：binding_version+1；服务端可抓平台置 pending_full_sync=true（插件平台不置）；在跑任务按 binding_version 守卫，
+     *     提交后补投合并 BIND 作业（08 §2.6-2）。只能改自己的绑定（staff 亦不可代改）。
+     */
+    patch: operations["patchOJAccount"]
+    trace?: never
+  }
+  "/api/oj-accounts/{id}/sync-state": {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 绑定 UUIDv7。 */
+        id: string
+      }
+      cookie?: never
+    }
+    /**
+     * 同步状态
+     * @description 只读同步状态（mode/status/checkpoint/pending_full_sync/last_*）；**同步进度属 OJI，不来自 OJD**（08 §4 注）。
+     */
+    get: operations["getOJAccountSyncState"]
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  "/api/sync-jobs": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * 同步作业列表（管理员）
+     * @description 后台作业列表；管理员可查任意用户，普通用户仅能看自己的（08 §0.1 后台治理）。按 created_at 倒序 keyset 分页。
+     */
+    get: operations["getSyncJobs"]
+    put?: never
+    /**
+     * 创建同步作业
+     * @description 创建 sync_jobs（QUEUED）+ River InsertTx（同事务）→ 202 + Location + Retry-After（GET 轮询，08 §2.7-1）。
+     *     同一 (user, platform, kind) 已有 QUEUED/RUNNING 时返回 409（活跃唯一键）。
+     */
+    post: operations["postSyncJob"]
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  "/api/sync-jobs/{id}": {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 作业 UUIDv7。 */
+        id: string
+      }
+      cookie?: never
+    }
+    /**
+     * 同步作业详情（轮询）
+     * @description 轮询用；只能读自己的作业，管理员可读任意（08 §0.1）。终态含 error_code/error_message。
+     */
+    get: operations["getSyncJob"]
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  "/api/plugin-authorizations": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * 我的插件授权列表
+     * @description 返回本人授权（不含 token/claim_code 等任何凭据；凭据只在校验时使用，不在响应中出现）。
+     */
+    get: operations["getPluginAuthorizations"]
+    put?: never
+    /**
+     * 创建插件授权（发授权码）
+     * @description 写 PENDING 行：code_hash、claim_code_hash、PKCE challenge、code_expires_at（2 分钟）；
+     *     返回 authorization_url + claim_code（**claim_code 仅本次返回**，脚本用它去公开接口兑换一次性 code）。
+     *     教师禁止（403）；同平台已有 ACTIVE 授权时返回 409（需先撤销）。
+     */
+    post: operations["postPluginAuthorization"]
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  "/api/plugin-authorizations/{id}": {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 授权 UUIDv7。 */
+        id: string
+      }
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    /**
+     * 撤销插件授权
+     * @description 写 revoked_at；撤销后插件同步接口 fail-closed 401（08 §2.8-3）。幂等：已撤销仍返回 204。
+     */
+    delete: operations["deletePluginAuthorization"]
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   "/api/submissions": {
     parameters: {
       query?: never
@@ -1054,6 +1229,165 @@ export interface components {
      * @enum {string}
      */
     Platform: "CODEFORCES" | "ATCODER" | "NOWCODER" | "LUOGU" | "QOJ" | "LEETCODE"
+    /**
+     * @description 同步模式（oj.sync_states.mode CHECK）。SERVER=服务端抓取（CF/AtCoder/NowCoder/LEETCODE）；PLUGIN=浏览器插件同步（LUOGU/QOJ）。
+     * @example SERVER
+     * @enum {string}
+     */
+    SyncMode: "SERVER" | "PLUGIN"
+    /**
+     * @description 同步状态（oj.sync_states.status CHECK）。SUCCEEDED/FAILED 为终态，之后回 IDLE 并保留 last_*。
+     * @example IDLE
+     * @enum {string}
+     */
+    SyncStatus: "IDLE" | "QUEUED" | "RUNNING" | "SUCCEEDED" | "FAILED"
+    /** @description 平台绑定 + 同步状态摘要（进度属 OJI）。 */
+    OJAccount: {
+      /** Format: uuid */
+      id: string
+      platform: components["schemas"]["Platform"]
+      username: string
+      binding_version: number
+      /** Format: date-time */
+      bound_at?: string
+      mode: components["schemas"]["SyncMode"]
+      status: components["schemas"]["SyncStatus"]
+      pending_full_sync?: boolean
+      /** Format: date-time */
+      last_success_at?: string | null
+      last_fetched_count?: number | null
+      consecutive_failure?: number
+    }
+    /** @description 我的绑定列表。 */
+    OJAccountList: {
+      items: components["schemas"]["OJAccount"][]
+    }
+    /** @description 绑定请求。 */
+    OJAccountCreateRequest: {
+      platform: components["schemas"]["Platform"]
+      username: string
+    }
+    /** @description 换绑请求（只允许改 username）。 */
+    OJAccountPatchRequest: {
+      username: string
+    }
+    /** @description 同步状态（OJI 运行态；不读 OJD）。 */
+    SyncState: {
+      /** Format: uuid */
+      account_id: string
+      platform: components["schemas"]["Platform"]
+      mode: components["schemas"]["SyncMode"]
+      status: components["schemas"]["SyncStatus"]
+      checkpoint?: string | null
+      pending_full_sync: boolean
+      /** Format: date-time */
+      last_started_at?: string | null
+      /** Format: date-time */
+      last_finished_at?: string | null
+      /** Format: date-time */
+      last_success_at?: string | null
+      last_error?: string | null
+      last_fetched_count?: number | null
+      consecutive_failure: number
+      /** Format: date-time */
+      updated_at?: string
+    }
+    /**
+     * @description 同步作业状态（oj.sync_jobs.status CHECK）。QUEUED/RUNNING→SUCCEEDED/FAILED/EXPIRED（2h 未推进置 EXPIRED）。
+     * @example QUEUED
+     * @enum {string}
+     */
+    SyncJobStatus: "QUEUED" | "RUNNING" | "SUCCEEDED" | "FAILED" | "EXPIRED"
+    /**
+     * @description 同步作业类型（oj.sync_jobs.kind CHECK）。CRON=定时；MANUAL=手动刷新；BIND=绑定/换绑补投；REBUILD=重建。
+     * @example MANUAL
+     * @enum {string}
+     */
+    SyncJobKind: "CRON" | "MANUAL" | "BIND" | "REBUILD"
+    /** @description 同步作业。 */
+    SyncJob: {
+      /** Format: uuid */
+      id: string
+      /** Format: uuid */
+      user_id: string
+      /** @enum {string|null} */
+      platform?: "CODEFORCES" | "ATCODER" | "NOWCODER" | "LUOGU" | "QOJ" | "LEETCODE" | null
+      kind: components["schemas"]["SyncJobKind"]
+      status: components["schemas"]["SyncJobStatus"]
+      error_code?: string | null
+      error_message?: string | null
+      /** Format: date-time */
+      created_at: string
+      /** Format: date-time */
+      started_at?: string | null
+      /** Format: date-time */
+      finished_at?: string | null
+    }
+    /** @description 作业页（keyset）。 */
+    SyncJobsPage: {
+      items: components["schemas"]["SyncJob"][]
+      self: string
+      first: string
+      prev?: string | null
+      next?: string | null
+      last: string
+    }
+    /** @description 创建作业。 */
+    SyncJobCreateRequest: {
+      kind: components["schemas"]["SyncJobKind"]
+      /** @enum {string|null} */
+      platform?: "CODEFORCES" | "ATCODER" | "NOWCODER" | "LUOGU" | "QOJ" | "LEETCODE" | null
+    }
+    /**
+     * @description 支持浏览器插件同步的平台（oj.plugin_authorizations.platform CHECK；洛谷/QOJ 服务端抓取已硬禁用）。
+     * @example LUOGU
+     * @enum {string}
+     */
+    PluginPlatform: "LUOGU" | "QOJ"
+    /**
+     * @description 插件授权状态（oj.plugin_authorizations.status CHECK）。PENDING=已发授权码待领取；ACTIVE=已换取 device token；REVOKED=已撤销。
+     * @example ACTIVE
+     * @enum {string}
+     */
+    PluginAuthorizationStatus: "PENDING" | "ACTIVE" | "REVOKED"
+    /** @description 插件授权记录（**不含任何凭据**）。 */
+    PluginAuthorization: {
+      /** Format: uuid */
+      id: string
+      platform: components["schemas"]["PluginPlatform"]
+      status: components["schemas"]["PluginAuthorizationStatus"]
+      scope: string
+      /** Format: date-time */
+      created_at?: string
+      /** Format: date-time */
+      expires_at?: string | null
+      /** Format: date-time */
+      last_used_at?: string | null
+      /** Format: date-time */
+      revoked_at?: string | null
+      client_kind?: string | null
+      client_version?: string | null
+      risk_version?: string | null
+    }
+    /** @description 我的授权列表。 */
+    PluginAuthorizationsResponse: {
+      items: components["schemas"]["PluginAuthorization"][]
+    }
+    /** @description 创建授权（body=platform）。 */
+    PluginAuthorizationCreateRequest: {
+      platform: components["schemas"]["PluginPlatform"]
+    }
+    /** @description 授权码发放结果。claim_code 只在本响应出现一次，禁止记录/示例化。 */
+    PluginAuthorizationGrant: {
+      /** Format: uuid */
+      id: string
+      platform: components["schemas"]["PluginPlatform"]
+      authorization_url: string
+      /** @description 一次性领取码（仅本次返回；客户端不得落日志/持久化示例）。 */
+      claim_code: string
+      /** Format: date-time */
+      claim_code_expires_at: string
+    }
     /**
      * @description 判题结果（ojdata.submissions.verdict CHECK）。AC=通过；其余为失败详情；UNKNOWN=平台未给出可识别状态。
      * @example AC
@@ -2212,6 +2546,334 @@ export interface operations {
       400: components["responses"]["BadRequest"]
       401: components["responses"]["Unauthenticated"]
       403: components["responses"]["Forbidden"]
+    }
+  }
+  getOJAccounts: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 绑定列表 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["OJAccountList"]
+        }
+      }
+      401: components["responses"]["Unauthenticated"]
+      403: components["responses"]["Forbidden"]
+    }
+  }
+  postOJAccount: {
+    parameters: {
+      query?: never
+      header: {
+        /** @description CSRF 双提交令牌；值来自 GET /api/auth/session 返回的 csrf_token，Cookie 认证的不安全方法必填。 */
+        "X-CSRF-Token": components["parameters"]["CsrfToken"]
+      }
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["OJAccountCreateRequest"]
+      }
+    }
+    responses: {
+      /** @description 已创建 */
+      201: {
+        headers: {
+          /** @description 新绑定地址（/api/oj-accounts/{id}）。 */
+          Location?: string
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["OJAccount"]
+        }
+      }
+      400: components["responses"]["BadRequest"]
+      401: components["responses"]["Unauthenticated"]
+      403: components["responses"]["Forbidden"]
+      409: components["responses"]["Conflict"]
+      422: components["responses"]["Unprocessable"]
+    }
+  }
+  deleteOJAccount: {
+    parameters: {
+      query?: never
+      header: {
+        /** @description CSRF 双提交令牌；值来自 GET /api/auth/session 返回的 csrf_token，Cookie 认证的不安全方法必填。 */
+        "X-CSRF-Token": components["parameters"]["CsrfToken"]
+      }
+      path: {
+        /** @description 绑定 UUIDv7。 */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 已解绑（无响应体） */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      401: components["responses"]["Unauthenticated"]
+      403: components["responses"]["Forbidden"]
+      404: components["responses"]["NotFound"]
+    }
+  }
+  patchOJAccount: {
+    parameters: {
+      query?: never
+      header: {
+        /** @description CSRF 双提交令牌；值来自 GET /api/auth/session 返回的 csrf_token，Cookie 认证的不安全方法必填。 */
+        "X-CSRF-Token": components["parameters"]["CsrfToken"]
+      }
+      path: {
+        /** @description 绑定 UUIDv7。 */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["OJAccountPatchRequest"]
+      }
+    }
+    responses: {
+      /** @description 换绑后的绑定 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["OJAccount"]
+        }
+      }
+      400: components["responses"]["BadRequest"]
+      401: components["responses"]["Unauthenticated"]
+      403: components["responses"]["Forbidden"]
+      404: components["responses"]["NotFound"]
+      409: components["responses"]["Conflict"]
+      422: components["responses"]["Unprocessable"]
+    }
+  }
+  getOJAccountSyncState: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 绑定 UUIDv7。 */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 同步状态 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["SyncState"]
+        }
+      }
+      400: components["responses"]["BadRequest"]
+      401: components["responses"]["Unauthenticated"]
+      403: components["responses"]["Forbidden"]
+      404: components["responses"]["NotFound"]
+    }
+  }
+  getSyncJobs: {
+    parameters: {
+      query?: {
+        /** @description 页大小（1..100，默认 20）。 */
+        limit?: number
+        /** @description 不透明游标（base64url）。 */
+        cursor?: string
+        /** @description 按用户过滤（管理员）。 */
+        user_id?: string
+        /** @description 按状态过滤。 */
+        status?: components["schemas"]["SyncJobStatus"]
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 作业页 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["SyncJobsPage"]
+        }
+      }
+      400: components["responses"]["BadRequest"]
+      401: components["responses"]["Unauthenticated"]
+      403: components["responses"]["Forbidden"]
+    }
+  }
+  postSyncJob: {
+    parameters: {
+      query?: never
+      header: {
+        /** @description CSRF 双提交令牌；值来自 GET /api/auth/session 返回的 csrf_token，Cookie 认证的不安全方法必填。 */
+        "X-CSRF-Token": components["parameters"]["CsrfToken"]
+      }
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["SyncJobCreateRequest"]
+      }
+    }
+    responses: {
+      /** @description 已入队 */
+      202: {
+        headers: {
+          /** @description 作业地址（/api/sync-jobs/{id}）。 */
+          Location?: string
+          /**
+           * @description 建议轮询间隔（秒）。
+           * @example 5
+           */
+          "Retry-After"?: number
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["SyncJob"]
+        }
+      }
+      400: components["responses"]["BadRequest"]
+      401: components["responses"]["Unauthenticated"]
+      403: components["responses"]["Forbidden"]
+      409: components["responses"]["Conflict"]
+      422: components["responses"]["Unprocessable"]
+      429: components["responses"]["RateLimited"]
+    }
+  }
+  getSyncJob: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 作业 UUIDv7。 */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 作业详情 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["SyncJob"]
+        }
+      }
+      400: components["responses"]["BadRequest"]
+      401: components["responses"]["Unauthenticated"]
+      403: components["responses"]["Forbidden"]
+      404: components["responses"]["NotFound"]
+    }
+  }
+  getPluginAuthorizations: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 授权列表 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["PluginAuthorizationsResponse"]
+        }
+      }
+      401: components["responses"]["Unauthenticated"]
+    }
+  }
+  postPluginAuthorization: {
+    parameters: {
+      query?: never
+      header: {
+        /** @description CSRF 双提交令牌；值来自 GET /api/auth/session 返回的 csrf_token，Cookie 认证的不安全方法必填。 */
+        "X-CSRF-Token": components["parameters"]["CsrfToken"]
+      }
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PluginAuthorizationCreateRequest"]
+      }
+    }
+    responses: {
+      /** @description 已创建 */
+      201: {
+        headers: {
+          /** @description 授权记录地址（/api/plugin-authorizations/{id}）。 */
+          Location?: string
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["PluginAuthorizationGrant"]
+        }
+      }
+      400: components["responses"]["BadRequest"]
+      401: components["responses"]["Unauthenticated"]
+      403: components["responses"]["Forbidden"]
+      409: components["responses"]["Conflict"]
+      422: components["responses"]["Unprocessable"]
+      429: components["responses"]["RateLimited"]
+    }
+  }
+  deletePluginAuthorization: {
+    parameters: {
+      query?: never
+      header: {
+        /** @description CSRF 双提交令牌；值来自 GET /api/auth/session 返回的 csrf_token，Cookie 认证的不安全方法必填。 */
+        "X-CSRF-Token": components["parameters"]["CsrfToken"]
+      }
+      path: {
+        /** @description 授权 UUIDv7。 */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 已撤销（无响应体） */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      401: components["responses"]["Unauthenticated"]
+      403: components["responses"]["Forbidden"]
+      404: components["responses"]["NotFound"]
     }
   }
   getSubmissions: {
