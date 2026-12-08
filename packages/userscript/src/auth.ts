@@ -5,8 +5,9 @@
 //   · 页面由脚本 window.open 打开（页面要求 window.opener，否则阻断）；
 //   · 用户在页面上选平台并点「发起授权」→ 页面自己生成 PKCE 对，用私有接口
 //     POST /api/plugin-authorizations 提交 code_challenge，拿到 authorization_url + claim_code；
-//   · 页面把 verifier 通过 postMessage 交给 opener（当前 type = "jufe-algo:plugin-pkce"），
-//     并把 claim_code 展示给用户复制；
+//   · 页面把 verifier（type = "jufe-algo:plugin-pkce"）与领取码
+//     （type = "jufe-algo:plugin-claim"）通过 postMessage 交给 opener（I-172 修复后两条都发），
+//     领取码仍展示给用户用于手工兜底；
 //   · 插件用 claim_code 调 POST /api/plugin/claims 领取一次性 code，再用 code + verifier
 //     调 POST /api/plugin/tokens 换 device token（08 §2.8-2）。
 //
@@ -44,6 +45,12 @@ export const DEPRECATED_AUTHORIZE_PAGE_PATH = "/plugin/sync/authorize"
 
 /** 现网授权页把 PKCE verifier 交给 opener 的消息类型（W3e-02 pkce.ts / usePluginAuthorizations.ts）。 */
 export const AUTHORIZE_MESSAGE_PKCE = "jufe-algo:plugin-pkce"
+
+/**
+ * 授权页把一次性领取码交给 opener 的消息类型（W3d-07 / I-172 的快路径）。
+ * 08 §2.9-6：领取仍以 claim 轮询为主通道，收到该消息只是省去手工粘贴。
+ */
+export const AUTHORIZE_MESSAGE_CLAIM = "jufe-algo:plugin-claim"
 
 /** 旧 v1 授权页回传消息类型（pluginSync.ts；现网页面不再发送，保留兼容）。 */
 export const LEGACY_AUTHORIZED_MESSAGE = "jufe.sync.authorized"
@@ -173,6 +180,13 @@ export type AuthorizeMessageRejectReason =
 
 export type AuthorizeMessageVerdict =
   | { accept: true; kind: "pkce"; platform: PluginPlatform | null; verifier: string }
+  | {
+      accept: true
+      kind: "claim"
+      platform: PluginPlatform | null
+      claimCode: string
+      expiresAt?: string
+    }
   | { accept: true; kind: "code"; code: string; state: string }
   | { accept: true; kind: "denied"; code: string; state: string }
   | { accept: false; reason: AuthorizeMessageRejectReason }
@@ -218,6 +232,17 @@ export function evaluateAuthorizeMessage(input: {
       return { accept: false, reason: "platform_mismatch" }
     }
     return { accept: true, kind: "pkce", platform, verifier }
+  }
+
+  if (data.type === AUTHORIZE_MESSAGE_CLAIM) {
+    const claimCode = typeof data.claim_code === "string" ? data.claim_code.trim() : ""
+    if (!CLAIM_CODE_PATTERN.test(claimCode)) return { accept: false, reason: "invalid_payload" }
+    const platform = normalizePluginPlatformName(data.platform)
+    if (input.expectedPlatform && platform && platform !== input.expectedPlatform) {
+      return { accept: false, reason: "platform_mismatch" }
+    }
+    const expiresAt = typeof data.expires_at === "string" ? data.expires_at : undefined
+    return { accept: true, kind: "claim", platform, claimCode, expiresAt }
   }
 
   if (data.type === LEGACY_AUTHORIZED_MESSAGE) {
@@ -511,6 +536,19 @@ export function createAuthorizationFlow(deps: AuthorizationFlowDeps): Authorizat
         })
         return verdict
       }
+      if (verdict.kind === "claim") {
+        // 快路径：授权页已把领取码交给脚本。仍然走 claim 轮询（08 §2.9-6），
+        // 手工粘贴 submitClaimCode 只是兜底，两条路最终都用 pending 的 verifier 换 token。
+        pending.claimCode = verdict.claimCode
+        emit({
+          phase: "claiming",
+          platform: pending.platform,
+          message: "已收到授权页的领取码，正在领取授权码…",
+        })
+        void flow.submitClaimCode(verdict.claimCode, pending.platform)
+        return verdict
+      }
+
       if (verdict.kind === "code") {
         pending.code = verdict.code
         emit({

@@ -34,7 +34,7 @@
 
       <template v-else>
         <PluginAuthorizePanel :create-handler="createAuthorization" @created="onCreated" />
-        <PluginGrantPanel :grant="grant" @dismiss="dismissGrant" />
+        <PluginGrantPanel :grant="grant" :warning="grantWarning" @dismiss="dismissGrant" />
 
         <PluginAuthorizationList
           :rows="authorizationRows"
@@ -95,6 +95,7 @@ const {
   errorText: authError,
   forbidden,
   grant,
+  grantWarning,
   load: loadAuthorizations,
   create: createAuthorization,
   dismissGrant,
