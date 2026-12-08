@@ -36,6 +36,312 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  "/api/auth/claim-registrations": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * 学生认领注册
+     * @description 用 10 位学号 + 姓名匹配「该学生最近一条 committed 名单记录」后创建 STUDENT 账号（08 §2.2）。
+     *     成功 201 + 用户摘要，**不带 Location**（匿名创建、资源需登录，00 §5.1 例外）；不返回会话，前端随后登录。
+     */
+    post: operations["postAuthClaimRegistration"]
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  "/api/auth/teacher-registrations": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * 教师邀请码注册
+     * @description 用邀请码创建 TEACHER 账号（08 §2.3）。邀请码哈希存 ops.system_configs，校验失败统一 422。
+     *     成功 201 + 用户摘要，**不带 Location**（同认领例外）；不返回会话。
+     */
+    post: operations["postAuthTeacherRegistration"]
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  "/api/auth/password": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    /**
+     * 修改自己的密码
+     * @description 当前密码 + 新密码。成功后递增 session_version：**其它设备上的旧会话立即失效**，本次会话保留。
+     *     当前密码错误统一 422（不区分账号状态，避免探测）；新密码走 Argon2id（ADR-017）与 10..128 长度策略。
+     */
+    patch: operations["patchAuthPassword"]
+    trace?: never
+  }
+  "/api/users": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * 用户列表（staff）
+     * @description 分页列出用户，支持 role/status/class_id/keyword 过滤。仅 staff（教师/助教/管理员）可读；
+     *     学生走统计接口（08 §0.1 classes.read）。游标分页，不返回 total。
+     */
+    get: operations["getUsers"]
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  "/api/users/{id}": {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 用户 UUIDv7。 */
+        id: string
+      }
+      cookie?: never
+    }
+    /**
+     * 用户详情
+     * @description 本人或 staff 可读。字段可见性受 08 §0.1 约束：student_id 仅本人/staff、email 仅 ADMIN；密码与令牌永不返回。
+     */
+    get: operations["getUser"]
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    /**
+     * 更新用户（本人改资料 / 管理员改角色状态）
+     * @description 本人可改 name/email；ADMIN 另可改 role/status（08 §2.19）。
+     *     **student_id 禁止修改**：请求体出现非 null 的 student_id 一律 422 UNPROCESSABLE（学号纠正走删号重建 + 名单重导）。
+     *     ADMIN 不得改自己的 role/status，也不得修改其他 ADMIN（403）。
+     */
+    patch: operations["patchUser"]
+    trace?: never
+  }
+  "/api/users/{id}/password-resets": {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 目标用户 UUIDv7。 */
+        id: string
+      }
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * 重置用户密码（管理员）
+     * @description 生成一次性临时密码并在本次响应中返回（08 §2.19）。服务端只存 Argon2id 哈希；
+     *     临时密码不落库明文、不写日志，用户下次登录后必须修改。
+     */
+    post: operations["postUserPasswordReset"]
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  "/api/classes": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * 班级列表
+     * @description 分页列出班级，可按 type/status 过滤（缺省只返回 ACTIVE）；学生不读列表（走统计接口）。
+     */
+    get: operations["getClasses"]
+    put?: never
+    /**
+     * 创建班级（管理员）
+     * @description 同类型同名（大小写不敏感）仅 ACTIVE 唯一；同名已归档班级会被恢复为 ACTIVE（08 §2.5
+     */
+    post: operations["postClass"]
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  "/api/classes/{id}": {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 班级 UUIDv7。 */
+        id: string
+      }
+      cookie?: never
+    }
+    /** 班级详情 */
+    get: operations["getClass"]
+    put?: never
+    post?: never
+    /**
+     * 归档班级（管理员）
+     * @description 删除即归档（status=ARCHIVED）。仍有成员引用时 409 FAILED_PRECONDITION，需先转班或合并（08 §2.5
+     */
+    delete: operations["deleteClass"]
+    options?: never
+    head?: never
+    /**
+     * 更新班级（管理员）
+     * @description 可改名/学院/专业；**类型不可修改**（08 §2.5
+     */
+    patch: operations["patchClass"]
+    trace?: never
+  }
+  "/api/classes/{id}/members": {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 班级 UUIDv7。 */
+        id: string
+      }
+      cookie?: never
+    }
+    /**
+     * 班级成员
+     * @description 分页返回当前归属该班的学生（行政班或选修班命中），游标分页。
+     */
+    get: operations["getClassMembers"]
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  "/api/class-merges": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * 合并班级（管理员）
+     * @description 把源班成员归属迁到目标班并归档源班（08 §2.5
+     */
+    post: operations["postClassMerge"]
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  "/api/roster-imports": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * 名单批次列表（管理员）
+     * @description 按 kind/status 过滤的分页列表；同一 (kind, sha256) 的 PREVIEWED/COMMITTED 批次唯一（07 §3.3）。
+     */
+    get: operations["getRosterImports"]
+    put?: never
+    /**
+     * 上传名单（管理员，multipart）
+     * @description 上传 xlsx/csv（≤5MB、≤2000 行、BOM/GBK 兼容）→ 逐人对比「该学生最近一条 committed 记录」→
+     *     写 PREVIEWED 批次 + entries + diff，返回 201 + Location: /api/roster-imports/{id}。
+     *     整批校验失败（重复学号/异常行）不半写，返回 422 并给文件+行号。
+     */
+    post: operations["postRosterImport"]
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  "/api/roster-imports/{id}": {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 名单批次 UUIDv7。 */
+        id: string
+      }
+      cookie?: never
+    }
+    /**
+     * 名单批次详情
+     * @description 返回批次汇总与 preview diff；diff 为 null 表示该批次无 diff 快照（需重新上传）。
+     */
+    get: operations["getRosterImport"]
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    /**
+     * 提交名单批次（管理员）
+     * @description 仅允许 status=COMMITTED（CAS PREVIEWED→COMMITTED，08 §2.4 #2 / §3）。事务内重算 diff、建缺失班级（同名归档恢复）、
+     *     写 memberships + committed_at + 审计，返回 200 + 最新汇总。非 PREVIEWED 状态提交返回 409 FAILED_PRECONDITION。
+     */
+    patch: operations["patchRosterImport"]
+    trace?: never
+  }
+  "/api/roster-templates": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * 下载名单模板（管理员）
+     * @description 按 kind 返回 xlsx 模板（RFC 6266 filename/filename*，08 §2.4
+     */
+    get: operations["getRosterTemplate"]
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
 }
 export type webhooks = Record<string, never>
 export interface components {
@@ -64,11 +370,17 @@ export interface components {
       /** @description 头像地址；空串表示未设置。 */
       avatar_url?: string
     }
-    /** @description 会话响应：用户摘要 + 后续不安全方法使用的 CSRF token。 */
+    /** @description 会话响应：用户摘要 + 后续不安全方法使用的 CSRF token + 是否必须先改密。 */
     Session: {
       user: components["schemas"]["UserSummary"]
       /** @description CSRF 双提交令牌（32B crypto/rand，存服务端 session data）；Cookie 认证的不安全方法回传于 X-CSRF-Token。 */
       csrf_token: string
+      /**
+       * @description 是否必须先修改密码（true 表示当前密码是 seed / 管理员下发的临时密码）。
+       *     判定口径（零 DDL）：iam.users.password_changed_at IS NULL ⇔ 仍在使用初始/临时密码。
+       *     为 true 时，除「查会话 / 改密 / 登出」外的私有接口返回 403 FAILED_PRECONDITION。
+       */
+      must_change_password: boolean
     }
     /**
      * @description 稳定业务错误码（UPPER_SNAKE），与 HTTP 状态码解耦；前端按 code 分支，禁止解析 detail 文案。
@@ -149,6 +461,300 @@ export interface components {
       /** @description 密码明文（服务端 Argon2id 校验，不落日志）。 */
       password: string
     }
+    /** @description 学生认领注册请求（08 §2.2）。 */
+    ClaimRegistrationRequest: {
+      /** @description 10 位学号（7 位输入由服务端归一为 10 位）。 */
+      student_id: string
+      /** @description 姓名；必须与名单记录精确匹配（trim 后比对）。 */
+      name: string
+      /** @description 期望用户名（3..32，字母/数字/下划线）。 */
+      username: string
+      /** @description 密码明文（10..128，服务端 Argon2id）。 */
+      password: string
+    }
+    /** @description 教师邀请码注册请求（08 §2.3）。 */
+    TeacherRegistrationRequest: {
+      /** @description 教师邀请码（服务端只存哈希）。 */
+      invite_code: string
+      username: string
+      name: string
+      password: string
+    }
+    /** @description 本人改密请求。 */
+    PasswordChangeRequest: {
+      /** @description 当前密码（校验失败统一 422）。 */
+      current_password: string
+      /** @description 新密码（10..128；不得与当前密码相同）。 */
+      new_password: string
+    }
+    /**
+     * @description 用户状态（iam.users.status CHECK）。ACTIVE=在校可用；LEFT=离校；GRADUATED=毕业；DISABLED=禁用。
+     *     只有 ACTIVE 能登录与进入榜单/统计资格（08 §0.1 统一资格）。
+     * @example ACTIVE
+     * @enum {string}
+     */
+    UserStatus: "ACTIVE" | "LEFT" | "GRADUATED" | "DISABLED"
+    /**
+     * @description 游标分页页对象。next 为 null 表示末页；prev 为 null 表示第一页。
+     *     链接均为同源相对 URL（保留当前过滤/排序参数）；本对象不含 total（00 §5.1 #5）。
+     * @example {
+     *       "items": [
+     *         {
+     *           "id": "0192f0c4-7a3b-7c4d-8e9f-0123456789ab",
+     *           "created_at": "2026-12-08T04:00:00Z"
+     *         }
+     *       ],
+     *       "self": "/api/users?limit=20&cursor=eyJpZCI6IjAxOTJmMGM0In0",
+     *       "first": "/api/users?limit=20",
+     *       "prev": "/api/users?limit=20",
+     *       "next": "/api/users?limit=20&cursor=ZXhwaXJlZC1uZXh0",
+     *       "last": "/api/users?limit=20&cursor=ZXhwaXJlZC1sYXN0"
+     *     }
+     */
+    Page: {
+      /** @description 当前页数据项；各资源在 W1+ 用具体 schema 具体化（W0 通用骨架为 object）。 */
+      items: {
+        [key: string]: unknown
+      }[]
+      /**
+       * Format: uri-reference
+       * @description 当前页 URL。
+       * @example /api/users?limit=20&cursor=eyJpZCI6IjAxOTJmMGM0In0
+       */
+      self: string
+      /**
+       * Format: uri-reference
+       * @description 第一页 URL。
+       * @example /api/users?limit=20
+       */
+      first: string
+      /**
+       * Format: uri-reference
+       * @description 上一页 URL；第一页为 null。
+       * @example /api/users?limit=20
+       */
+      prev?: string | null
+      /**
+       * Format: uri-reference
+       * @description 下一页 URL；末页为 null。
+       * @example /api/users?limit=20&cursor=eyJpZCI6IjAxOTJmMGM0In0
+       */
+      next?: string | null
+      /**
+       * Format: uri-reference
+       * @description 末页 URL。
+       * @example /api/users?limit=20&cursor=ZXhwaXJlZC1sYXN0
+       */
+      last: string
+    }
+    /** @description 用户投影。字段可见性受 08 §0.1 约束（student_id 仅本人/staff，email 仅 ADMIN；密码/令牌永不返回）。 */
+    User: {
+      /**
+       * Format: uuid
+       * @description UUIDv7 用户 ID。
+       */
+      id: string
+      /** @description 用户名（3..32，字母/数字/下划线）。 */
+      username: string
+      /** @description 姓名/昵称（1..64）。 */
+      name: string
+      role: components["schemas"]["UserRole"]
+      status: components["schemas"]["UserStatus"]
+      /** @description 10 位学号；未绑定为 null。 */
+      student_id?: string | null
+      /** @description 邮箱；仅 ADMIN 可见，其余角色恒为 null。 */
+      email?: string | null
+      /** @description 头像地址；空串表示未设置。 */
+      avatar_url?: string
+      /**
+       * Format: uuid
+       * @description 当前行政班 ID（org.memberships 投影）。
+       */
+      admin_class_id?: string | null
+      /** @description 当前行政班名称。 */
+      admin_class_name?: string | null
+      /**
+       * Format: uuid
+       * @description 当前选修班 ID。
+       */
+      elective_class_id?: string | null
+      /** @description 当前选修班名称。 */
+      elective_class_name?: string | null
+      /**
+       * Format: date-time
+       * @description 创建时间（RFC 3339 UTC）。
+       */
+      created_at?: string
+    }
+    /** @description 游标分页页对象（items 已具体化，link 六字段复用 Page）。 */
+    UsersPage: components["schemas"]["Page"] & {
+      items?: components["schemas"]["User"][]
+    }
+    /**
+     * @description 用户更新请求。本人可改 name/email；ADMIN 另可改 role/status。
+     *     student_id 为**拒改字段**：出现非 null 值时服务端返回 422 UNPROCESSABLE。
+     */
+    UserPatchRequest: {
+      /** @description 姓名/昵称（1..64）。 */
+      name?: string
+      /** @description 邮箱；null 表示清空。 */
+      email?: string | null
+      role?: components["schemas"]["UserRole"]
+      status?: components["schemas"]["UserStatus"]
+      /** @description 禁止修改；出现非 null 值即 422（学号纠正走删号重建 + 名单重导）。 */
+      student_id?: string | null
+    }
+    /** @description 管理员重置密码的响应；临时密码明文只在此次响应出现一次。 */
+    PasswordResetResponse: {
+      /** @description 一次性临时密码（客户端必须提示用户尽快修改）。 */
+      temporary_password: string
+    }
+    /**
+     * @description 班级类型（org.classes.type CHECK）。ADMIN=行政班；ELECTIVE=选修班。创建后不可修改（08 §2.5）。
+     * @example ADMIN
+     * @enum {string}
+     */
+    ClassType: "ADMIN" | "ELECTIVE"
+    /**
+     * @description 班级状态（org.classes.status CHECK）。ARCHIVED=归档（删除即归档，有成员引用时拒绝归档）。
+     * @example ACTIVE
+     * @enum {string}
+     */
+    ClassStatus: "ACTIVE" | "ARCHIVED"
+    /** @description 班级（org.classes）。 */
+    Class: {
+      /**
+       * Format: uuid
+       * @description 班级 UUIDv7。
+       */
+      id: string
+      type: components["schemas"]["ClassType"]
+      /** @description 班级名称（1..128）。 */
+      name: string
+      /** @description 学院；空串表示未填写。 */
+      college?: string
+      /** @description 专业；空串表示未填写。 */
+      major?: string
+      status: components["schemas"]["ClassStatus"]
+      /** @description 当前引用该班的学生数（含离校/毕业，用于「有成员禁删」）。 */
+      member_count?: number
+      /** Format: date-time */
+      created_at: string
+      /** Format: date-time */
+      updated_at: string
+    }
+    /** @description 游标分页页对象（items 已具体化，link 六字段复用 Page）。 */
+    ClassesPage: components["schemas"]["Page"] & {
+      items?: components["schemas"]["Class"][]
+    }
+    /** @description 创建班级。type 创建后不可改（08 §2.5 */
+    ClassCreateRequest: {
+      type: components["schemas"]["ClassType"]
+      /** @description 班级名称。 */
+      name: string
+      /** @description 学院（可选）。 */
+      college?: string
+      /** @description 专业（可选）。 */
+      major?: string
+    }
+    /** @description 更新班级；**不含 type**（类型不可改）。 */
+    ClassPatchRequest: {
+      /** @description 新名称。 */
+      name?: string
+      /** @description 学院。 */
+      college?: string
+      /** @description 专业。 */
+      major?: string
+    }
+    /** @description 合并班级：源班成员迁到目标班后归档源班（同类型、目标 ACTIVE）。 */
+    ClassMergeRequest: {
+      /**
+       * Format: uuid
+       * @description 源班 ID（合并后归档）。
+       */
+      source_class_id: string
+      /**
+       * Format: uuid
+       * @description 目标班 ID（必须 ACTIVE）。
+       */
+      target_class_id: string
+    }
+    /** @description 合并结果摘要。 */
+    ClassMergeResponse: {
+      source_class: components["schemas"]["Class"]
+      target_class: components["schemas"]["Class"]
+      /** @description 迁移的成员数。 */
+      moved_members: number
+    }
+    /**
+     * @description 名单批次类型（org.roster_batches.kind CHECK），决定导入后写入哪一类班级归属。
+     * @example ADMIN
+     * @enum {string}
+     */
+    RosterBatchKind: "ADMIN" | "ELECTIVE"
+    /**
+     * @description 名单批次状态（org.roster_batches.status CHECK）。PREVIEWED=已解析待确认；COMMITTED=已提交（唯一终态）；
+     *     FAILED=解析/校验失败。状态机见 08 §3（CAS PREVIEWED→COMMITTED，无回退）。
+     * @example PREVIEWED
+     * @enum {string}
+     */
+    RosterBatchStatus: "PREVIEWED" | "COMMITTED" | "FAILED"
+    /** @description 名单批次（org.roster_batches）。实现注意：契约字段名 diff 对应数据库列 org.roster_batches.diff（避免与 SQL 关键字/JSON 命名冲突）。 */
+    RosterImport: {
+      /** Format: uuid */
+      id: string
+      kind: components["schemas"]["RosterBatchKind"]
+      /** @description 原始文件名。 */
+      file_name: string
+      /** @description 文件大小（字节，≤5MiB）。 */
+      file_size_bytes?: number
+      /** @description 文件 SHA-256（同 kind+sha256 的 PREVIEWED/COMMITTED 批次唯一）。 */
+      file_sha256: string
+      status: components["schemas"]["RosterBatchStatus"]
+      total_rows: number
+      added_rows: number
+      updated_rows: number
+      unchanged_rows: number
+      /** @description preview diff 快照；null 表示无快照（需重新上传）。 */
+      diff?: {
+        [key: string]: unknown
+      } | null
+      /**
+       * Format: uuid
+       * @description 上传者用户 ID。
+       */
+      uploaded_by: string
+      /** Format: date-time */
+      created_at: string
+      /**
+       * Format: date-time
+       * @description 提交时间；PREVIEWED 为 null。
+       */
+      committed_at?: string | null
+    }
+    /** @description 游标分页页对象（items 已具体化，link 六字段复用 Page）。 */
+    RosterImportsPage: components["schemas"]["Page"] & {
+      items?: components["schemas"]["RosterImport"][]
+    }
+    /** @description 名单上传的 multipart 请求体（xlsx/csv）。 */
+    RosterImportCreateRequest: {
+      kind: components["schemas"]["RosterBatchKind"]
+      /**
+       * Format: binary
+       * @description 名单文件（xlsx/csv，≤5MB、≤2000 行）。
+       */
+      file: string
+    }
+    /**
+     * @description PATCH /api/roster-imports/{id} 允许提交的目标状态；只允许 COMMITTED（08 §2.4
+     * @example COMMITTED
+     * @enum {string}
+     */
+    RosterImportCommitStatus: "COMMITTED"
+    /** @description 提交名单批次；只允许 status=COMMITTED（CAS PREVIEWED→COMMITTED）。 */
+    RosterImportPatchRequest: {
+      status: components["schemas"]["RosterImportCommitStatus"]
+    }
   }
   responses: {
     /**
@@ -195,8 +801,76 @@ export interface components {
         "application/problem+json": components["schemas"]["Problem"]
       }
     }
+    /** @description 资源不存在（404 NOT_FOUND）；对无权查看的资源也返回 404 以免泄露存在性。 */
+    NotFound: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        "application/problem+json": components["schemas"]["Problem"]
+      }
+    }
+    /** @description 重复资源（409 ALREADY_EXISTS）；如班级重名、名单文件重复、重复合并。 */
+    Conflict: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        "application/problem+json": components["schemas"]["Problem"]
+      }
+    }
+    /** @description 语义校验失败（422 UNPROCESSABLE）；如试图修改 student_id、名单姓名不匹配、导出行数超限。 */
+    Unprocessable: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        "application/problem+json": components["schemas"]["Problem"]
+      }
+    }
+    /** @description 已登录但无权限（403 PERMISSION_DENIED）。 */
+    Forbidden: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        "application/problem+json": components["schemas"]["Problem"]
+      }
+    }
+    /** @description 请求体超过服务端限制（413 PAYLOAD_TOO_LARGE）；如名单文件 >5MiB（ADR-011）。 */
+    PayloadTooLarge: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        "application/problem+json": components["schemas"]["Problem"]
+      }
+    }
+    /** @description 请求媒体类型不支持（415 UNSUPPORTED_MEDIA_TYPE）；如名单上传不是 xlsx/csv。 */
+    UnsupportedMediaType: {
+      headers: {
+        [name: string]: unknown
+      }
+      content: {
+        "application/problem+json": components["schemas"]["Problem"]
+      }
+    }
   }
-  parameters: never
+  parameters: {
+    /** @description CSRF 双提交令牌；值来自 GET /api/auth/session 返回的 csrf_token，Cookie 认证的不安全方法必填。 */
+    CsrfToken: string
+    /**
+     * @description 页大小，取值 1..100，默认 20。
+     * @example 20
+     */
+    Limit: number
+    /**
+     * @description 不透明游标（keyset 分页）。首次请求省略；下一页从上一页响应 next 链接原样取用，
+     *     客户端不得解析或自行构造。
+     * @example eyJpZCI6IjAxOTJmMGM0LTdhM2ItN2M0ZC04ZTlmLTAxMjM0NTY3ODlhYiJ9
+     */
+    Cursor: string
+  }
   requestBodies: never
   headers: {
     /**
@@ -293,6 +967,635 @@ export interface operations {
         content?: never
       }
       403: components["responses"]["CsrfFailed"]
+    }
+  }
+  postAuthClaimRegistration: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ClaimRegistrationRequest"]
+      }
+    }
+    responses: {
+      /** @description 已创建（不带 Location） */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["UserSummary"]
+        }
+      }
+      400: components["responses"]["BadRequest"]
+      404: components["responses"]["NotFound"]
+      409: components["responses"]["Conflict"]
+      422: components["responses"]["Unprocessable"]
+      429: components["responses"]["RateLimited"]
+    }
+  }
+  postAuthTeacherRegistration: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["TeacherRegistrationRequest"]
+      }
+    }
+    responses: {
+      /** @description 已创建（不带 Location） */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["UserSummary"]
+        }
+      }
+      400: components["responses"]["BadRequest"]
+      409: components["responses"]["Conflict"]
+      422: components["responses"]["Unprocessable"]
+      429: components["responses"]["RateLimited"]
+    }
+  }
+  patchAuthPassword: {
+    parameters: {
+      query?: never
+      header: {
+        /** @description CSRF 双提交令牌；值来自 GET /api/auth/session 返回的 csrf_token，Cookie 认证的不安全方法必填。 */
+        "X-CSRF-Token": components["parameters"]["CsrfToken"]
+      }
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PasswordChangeRequest"]
+      }
+    }
+    responses: {
+      /** @description 已修改（无响应体） */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      400: components["responses"]["BadRequest"]
+      401: components["responses"]["Unauthenticated"]
+      403: components["responses"]["CsrfFailed"]
+      422: components["responses"]["Unprocessable"]
+    }
+  }
+  getUsers: {
+    parameters: {
+      query?: {
+        /**
+         * @description 页大小，取值 1..100，默认 20。
+         * @example 20
+         */
+        limit?: components["parameters"]["Limit"]
+        /**
+         * @description 不透明游标（keyset 分页）。首次请求省略；下一页从上一页响应 next 链接原样取用，
+         *     客户端不得解析或自行构造。
+         * @example eyJpZCI6IjAxOTJmMGM0LTdhM2ItN2M0ZC04ZTlmLTAxMjM0NTY3ODlhYiJ9
+         */
+        cursor?: components["parameters"]["Cursor"]
+        /** @description 按角色过滤。 */
+        role?: components["schemas"]["UserRole"]
+        /** @description 按状态过滤（缺省不过滤）。 */
+        status?: components["schemas"]["UserStatus"]
+        /** @description 按当前班级过滤（行政班或选修班命中即可）。 */
+        class_id?: string
+        /** @description 模糊匹配 username / name / student_id（忽略前后空白）。 */
+        keyword?: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 用户页 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["UsersPage"]
+        }
+      }
+      400: components["responses"]["BadRequest"]
+      401: components["responses"]["Unauthenticated"]
+      403: components["responses"]["Forbidden"]
+    }
+  }
+  getUser: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 用户 UUIDv7。 */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 用户详情 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["User"]
+        }
+      }
+      400: components["responses"]["BadRequest"]
+      401: components["responses"]["Unauthenticated"]
+      403: components["responses"]["Forbidden"]
+      404: components["responses"]["NotFound"]
+    }
+  }
+  patchUser: {
+    parameters: {
+      query?: never
+      header: {
+        /** @description CSRF 双提交令牌；值来自 GET /api/auth/session 返回的 csrf_token，Cookie 认证的不安全方法必填。 */
+        "X-CSRF-Token": components["parameters"]["CsrfToken"]
+      }
+      path: {
+        /** @description 用户 UUIDv7。 */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["UserPatchRequest"]
+      }
+    }
+    responses: {
+      /** @description 更新后的用户 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["User"]
+        }
+      }
+      400: components["responses"]["BadRequest"]
+      401: components["responses"]["Unauthenticated"]
+      403: components["responses"]["Forbidden"]
+      404: components["responses"]["NotFound"]
+      422: components["responses"]["Unprocessable"]
+    }
+  }
+  postUserPasswordReset: {
+    parameters: {
+      query?: never
+      header: {
+        /** @description CSRF 双提交令牌；值来自 GET /api/auth/session 返回的 csrf_token，Cookie 认证的不安全方法必填。 */
+        "X-CSRF-Token": components["parameters"]["CsrfToken"]
+      }
+      path: {
+        /** @description 目标用户 UUIDv7。 */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 一次性临时密码（仅本次返回） */
+      200: {
+        headers: {
+          /**
+           * @description 含一次性凭据，禁止缓存。
+           * @example no-store
+           */
+          "Cache-Control"?: string
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["PasswordResetResponse"]
+        }
+      }
+      401: components["responses"]["Unauthenticated"]
+      403: components["responses"]["Forbidden"]
+      404: components["responses"]["NotFound"]
+      429: components["responses"]["RateLimited"]
+    }
+  }
+  getClasses: {
+    parameters: {
+      query?: {
+        /**
+         * @description 页大小，取值 1..100，默认 20。
+         * @example 20
+         */
+        limit?: components["parameters"]["Limit"]
+        /**
+         * @description 不透明游标（keyset 分页）。首次请求省略；下一页从上一页响应 next 链接原样取用，
+         *     客户端不得解析或自行构造。
+         * @example eyJpZCI6IjAxOTJmMGM0LTdhM2ItN2M0ZC04ZTlmLTAxMjM0NTY3ODlhYiJ9
+         */
+        cursor?: components["parameters"]["Cursor"]
+        /** @description 班级类型过滤。 */
+        type?: components["schemas"]["ClassType"]
+        /** @description 状态过滤；缺省 ACTIVE。 */
+        status?: components["schemas"]["ClassStatus"]
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 班级页 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ClassesPage"]
+        }
+      }
+      400: components["responses"]["BadRequest"]
+      401: components["responses"]["Unauthenticated"]
+      403: components["responses"]["Forbidden"]
+    }
+  }
+  postClass: {
+    parameters: {
+      query?: never
+      header: {
+        /** @description CSRF 双提交令牌；值来自 GET /api/auth/session 返回的 csrf_token，Cookie 认证的不安全方法必填。 */
+        "X-CSRF-Token": components["parameters"]["CsrfToken"]
+      }
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ClassCreateRequest"]
+      }
+    }
+    responses: {
+      /** @description 已创建 */
+      201: {
+        headers: {
+          /** @description 新班级地址（/api/classes/{id}）。 */
+          Location?: string
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["Class"]
+        }
+      }
+      400: components["responses"]["BadRequest"]
+      401: components["responses"]["Unauthenticated"]
+      403: components["responses"]["Forbidden"]
+      409: components["responses"]["Conflict"]
+    }
+  }
+  getClass: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 班级 UUIDv7。 */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 班级详情 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["Class"]
+        }
+      }
+      400: components["responses"]["BadRequest"]
+      401: components["responses"]["Unauthenticated"]
+      403: components["responses"]["Forbidden"]
+      404: components["responses"]["NotFound"]
+    }
+  }
+  deleteClass: {
+    parameters: {
+      query?: never
+      header: {
+        /** @description CSRF 双提交令牌；值来自 GET /api/auth/session 返回的 csrf_token，Cookie 认证的不安全方法必填。 */
+        "X-CSRF-Token": components["parameters"]["CsrfToken"]
+      }
+      path: {
+        /** @description 班级 UUIDv7。 */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 已归档（无响应体） */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      401: components["responses"]["Unauthenticated"]
+      403: components["responses"]["Forbidden"]
+      404: components["responses"]["NotFound"]
+      409: components["responses"]["Conflict"]
+    }
+  }
+  patchClass: {
+    parameters: {
+      query?: never
+      header: {
+        /** @description CSRF 双提交令牌；值来自 GET /api/auth/session 返回的 csrf_token，Cookie 认证的不安全方法必填。 */
+        "X-CSRF-Token": components["parameters"]["CsrfToken"]
+      }
+      path: {
+        /** @description 班级 UUIDv7。 */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ClassPatchRequest"]
+      }
+    }
+    responses: {
+      /** @description 更新后的班级 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["Class"]
+        }
+      }
+      400: components["responses"]["BadRequest"]
+      401: components["responses"]["Unauthenticated"]
+      403: components["responses"]["Forbidden"]
+      404: components["responses"]["NotFound"]
+      409: components["responses"]["Conflict"]
+    }
+  }
+  getClassMembers: {
+    parameters: {
+      query?: {
+        /**
+         * @description 页大小，取值 1..100，默认 20。
+         * @example 20
+         */
+        limit?: components["parameters"]["Limit"]
+        /**
+         * @description 不透明游标（keyset 分页）。首次请求省略；下一页从上一页响应 next 链接原样取用，
+         *     客户端不得解析或自行构造。
+         * @example eyJpZCI6IjAxOTJmMGM0LTdhM2ItN2M0ZC04ZTlmLTAxMjM0NTY3ODlhYiJ9
+         */
+        cursor?: components["parameters"]["Cursor"]
+      }
+      header?: never
+      path: {
+        /** @description 班级 UUIDv7。 */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 成员页 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["UsersPage"]
+        }
+      }
+      400: components["responses"]["BadRequest"]
+      401: components["responses"]["Unauthenticated"]
+      403: components["responses"]["Forbidden"]
+      404: components["responses"]["NotFound"]
+    }
+  }
+  postClassMerge: {
+    parameters: {
+      query?: never
+      header: {
+        /** @description CSRF 双提交令牌；值来自 GET /api/auth/session 返回的 csrf_token，Cookie 认证的不安全方法必填。 */
+        "X-CSRF-Token": components["parameters"]["CsrfToken"]
+      }
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ClassMergeRequest"]
+      }
+    }
+    responses: {
+      /** @description 合并结果 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ClassMergeResponse"]
+        }
+      }
+      400: components["responses"]["BadRequest"]
+      401: components["responses"]["Unauthenticated"]
+      403: components["responses"]["Forbidden"]
+      404: components["responses"]["NotFound"]
+      409: components["responses"]["Conflict"]
+      422: components["responses"]["Unprocessable"]
+    }
+  }
+  getRosterImports: {
+    parameters: {
+      query?: {
+        /**
+         * @description 页大小，取值 1..100，默认 20。
+         * @example 20
+         */
+        limit?: components["parameters"]["Limit"]
+        /**
+         * @description 不透明游标（keyset 分页）。首次请求省略；下一页从上一页响应 next 链接原样取用，
+         *     客户端不得解析或自行构造。
+         * @example eyJpZCI6IjAxOTJmMGM0LTdhM2ItN2M0ZC04ZTlmLTAxMjM0NTY3ODlhYiJ9
+         */
+        cursor?: components["parameters"]["Cursor"]
+        /** @description 批次类型过滤。 */
+        kind?: components["schemas"]["RosterBatchKind"]
+        /** @description 批次状态过滤。 */
+        status?: components["schemas"]["RosterBatchStatus"]
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 批次页 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["RosterImportsPage"]
+        }
+      }
+      400: components["responses"]["BadRequest"]
+      401: components["responses"]["Unauthenticated"]
+      403: components["responses"]["Forbidden"]
+    }
+  }
+  postRosterImport: {
+    parameters: {
+      query?: never
+      header: {
+        /** @description CSRF 双提交令牌；值来自 GET /api/auth/session 返回的 csrf_token，Cookie 认证的不安全方法必填。 */
+        "X-CSRF-Token": components["parameters"]["CsrfToken"]
+      }
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        "multipart/form-data": components["schemas"]["RosterImportCreateRequest"]
+      }
+    }
+    responses: {
+      /** @description 已创建 PREVIEWED 批次 */
+      201: {
+        headers: {
+          /** @description 批次地址（/api/roster-imports/{id}）。 */
+          Location?: string
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["RosterImport"]
+        }
+      }
+      400: components["responses"]["BadRequest"]
+      401: components["responses"]["Unauthenticated"]
+      403: components["responses"]["Forbidden"]
+      409: components["responses"]["Conflict"]
+      413: components["responses"]["PayloadTooLarge"]
+      415: components["responses"]["UnsupportedMediaType"]
+      422: components["responses"]["Unprocessable"]
+    }
+  }
+  getRosterImport: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 名单批次 UUIDv7。 */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 批次详情 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["RosterImport"]
+        }
+      }
+      400: components["responses"]["BadRequest"]
+      401: components["responses"]["Unauthenticated"]
+      403: components["responses"]["Forbidden"]
+      404: components["responses"]["NotFound"]
+    }
+  }
+  patchRosterImport: {
+    parameters: {
+      query?: never
+      header: {
+        /** @description CSRF 双提交令牌；值来自 GET /api/auth/session 返回的 csrf_token，Cookie 认证的不安全方法必填。 */
+        "X-CSRF-Token": components["parameters"]["CsrfToken"]
+      }
+      path: {
+        /** @description 名单批次 UUIDv7。 */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["RosterImportPatchRequest"]
+      }
+    }
+    responses: {
+      /** @description 提交后的批次 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["RosterImport"]
+        }
+      }
+      400: components["responses"]["BadRequest"]
+      401: components["responses"]["Unauthenticated"]
+      403: components["responses"]["Forbidden"]
+      404: components["responses"]["NotFound"]
+      409: components["responses"]["Conflict"]
+      422: components["responses"]["Unprocessable"]
+    }
+  }
+  getRosterTemplate: {
+    parameters: {
+      query: {
+        /** @description 模板类型。 */
+        kind: components["schemas"]["RosterBatchKind"]
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description xlsx 模板文件 */
+      200: {
+        headers: {
+          /**
+           * @description RFC 6266 附件名（含 filename* UTF-8 形式）。
+           * @example attachment; filename="roster-admin.xlsx"; filename*=UTF-8'%E5%90%8D%E5%8D%95.xlsx
+           */
+          "Content-Disposition"?: string
+          [name: string]: unknown
+        }
+        content: {
+          "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string
+        }
+      }
+      400: components["responses"]["BadRequest"]
+      401: components["responses"]["Unauthenticated"]
+      403: components["responses"]["Forbidden"]
     }
   }
 }
