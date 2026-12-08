@@ -7,20 +7,20 @@ import {
   cultureCategoryLabel,
   cultureStatusLabel,
   cultureStatusTone,
-} from "@/features/culture/constants"
+} from "../constants"
 import {
   cultureArticlePath,
   cultureAssetUrl,
   formatCultureDate,
   formatCultureDateTime,
   isCultureUuid,
-} from "@/features/culture/format"
+} from "../format"
 import {
   canEditCultureContent,
   canPinCulture,
   canReviewCulture,
   canWriteCultureHonor,
-} from "@/features/culture/permissions"
+} from "../permissions"
 import {
   cultureHonorErrorText,
   cultureUploadErrorText,
@@ -28,7 +28,7 @@ import {
   normalizeCultureTags,
   validateCultureArticleForm,
   validateCultureHonorForm,
-} from "@/features/culture/validation"
+} from "../validation"
 import type { Problem } from "@/shared/api/problem"
 
 const problem = (status: number, code: string, detail?: string): Problem => ({

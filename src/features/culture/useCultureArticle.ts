@@ -28,7 +28,8 @@ export const useCultureArticle = (articleId: Ref<string> | string) => {
   const auth = useAuthStore()
 
   const article = ref<CultureArticleDetail | null>(null)
-  const loading = ref(false)
+  // 详情页挂载即 load()：初始加载态，避免空态/内容闪烁
+  const loading = ref(true)
   const errorText = ref("")
   const notFound = ref(false)
   const forbidden = ref(false)

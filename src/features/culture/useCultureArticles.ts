@@ -31,7 +31,8 @@ export const useCultureArticles = (options: UseCultureArticlesOptions = {}) => {
 
   const items = ref<CultureArticle[]>([])
   const page = ref<CultureArticlesPage | null>(null)
-  const loading = ref(false)
+  // 首次挂载即会 load()：初始就是加载态，避免先闪空态再切加载态
+  const loading = ref(true)
   const loadingMore = ref(false)
   const errorText = ref("")
   const moreError = ref("")

@@ -11,8 +11,8 @@ import { mount } from "@vue/test-utils"
 import { http, HttpResponse } from "msw"
 import { server } from "@/test/msw/server"
 import { problemResponse } from "@/test/msw/handlers"
-import CoverUploader from "@/features/culture/components/CoverUploader.vue"
-import { CULTURE_UPLOAD_MAX_BYTES } from "@/features/culture/constants"
+import CoverUploader from "../components/CoverUploader.vue"
+import { CULTURE_UPLOAD_MAX_BYTES } from "../constants"
 
 const ASSET = {
   id: "01930000-0000-7000-8000-000000000901",

@@ -18,7 +18,8 @@ export const useHonors = (limit = PAGE_SIZE) => {
   const pageSize = Math.min(100, Math.max(1, limit))
   const items = ref<CultureHonor[]>([])
   const page = ref<CultureHonorsPage | null>(null)
-  const loading = ref(false)
+  // 首次挂载即会 load()：初始就是加载态
+  const loading = ref(true)
   const loadingMore = ref(false)
   const errorText = ref("")
   const moreError = ref("")
