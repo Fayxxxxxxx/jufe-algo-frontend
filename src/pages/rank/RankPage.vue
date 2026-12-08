@@ -5,9 +5,14 @@
         <h1 class="h1">排行榜</h1>
         <p class="sub">按 scope/周期查看；翻页用服务端游标（不是页码偏移）。</p>
       </div>
-      <AppButton size="sm" :disabled="loading" data-testid="rank-refresh" @click="refresh"
-        >刷新</AppButton
-      >
+      <div class="acts">
+        <AppButton v-if="canExport" size="sm" data-testid="rank-export" @click="exportOpen = true">
+          导出
+        </AppButton>
+        <AppButton size="sm" :disabled="loading" data-testid="rank-refresh" @click="refresh"
+          >刷新</AppButton
+        >
+      </div>
     </header>
 
     <div class="card">
@@ -77,6 +82,13 @@
         />
       </div>
     </div>
+
+    <ExportDialog
+      :open="exportOpen"
+      default-target-type="CLASS"
+      :default-target-id="scope === 'CLASS' ? scopeId : ''"
+      @close="exportOpen = false"
+    />
   </section>
 </template>
 
@@ -88,11 +100,18 @@
  * - 非法游标 400 → 「游标已失效」人话 + 「回到第一页重试」（不静默、不自动狂重试）；
  * - scope=CLASS/TEAM 需要 scope_id，缺了就只发不带 scope_id 的请求（后端 400 → 提示补 ID）。
  */
-import { onMounted } from "vue"
+import { computed, onMounted, ref } from "vue"
+import { ExportDialog } from "@/features/exports"
 import { RankingTable, useRankings } from "@/features/rank"
 import AppButton from "@/shared/ui/AppButton.vue"
 import CursorPager from "@/shared/ui/CursorPager.vue"
+import { useAuthStore } from "@/shared/stores/auth"
 import type { RankingPeriod, RankingScope } from "@/features/rank"
+
+const auth = useAuthStore()
+/** 班级导出入口：助教 / 管理员 / 教师可见（教师可导出班级，无 OJ 自身数据） */
+const canExport = computed(() => auth.isStaff)
+const exportOpen = ref(false)
 
 const {
   scope,
@@ -143,6 +162,10 @@ onMounted(() => {
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
+}
+.acts {
+  display: flex;
+  gap: 8px;
 }
 .h1 {
   margin: 0 0 4px;

@@ -12,9 +12,19 @@
             {{ nullableCountText(stats?.week_ac) }}
           </p>
         </div>
-        <AppButton size="sm" :disabled="loading" data-testid="class-refresh" @click="load">
-          刷新
-        </AppButton>
+        <div class="acts">
+          <AppButton
+            v-if="canExport"
+            size="sm"
+            data-testid="class-export"
+            @click="exportOpen = true"
+          >
+            导出
+          </AppButton>
+          <AppButton size="sm" :disabled="loading" data-testid="class-refresh" @click="load">
+            刷新
+          </AppButton>
+        </div>
       </header>
 
       <ErrorState v-if="errorText" title="班级统计加载失败" :message="errorText" @retry="load" />
@@ -108,6 +118,14 @@
         </div>
       </template>
     </template>
+
+    <ExportDialog
+      :open="exportOpen"
+      default-target-type="CLASS"
+      :default-target-id="classId"
+      :default-target-name="title"
+      @close="exportOpen = false"
+    />
   </section>
 </template>
 
@@ -121,6 +139,7 @@
  */
 import { computed, onMounted, ref } from "vue"
 import { useRoute } from "vue-router"
+import { ExportDialog } from "@/features/exports"
 import AppButton from "@/shared/ui/AppButton.vue"
 import AppTable, { type TableColumn } from "@/shared/ui/AppTable.vue"
 import LongText from "@/shared/ui/states/LongText.vue"
@@ -141,9 +160,14 @@ import { nullableCountText } from "@/shared/utils/nullable"
 import { platformLabelOf } from "@/shared/utils/platform"
 import { userRoleLabel } from "@/shared/utils/role"
 import { problemMessage } from "@/shared/api/problem"
+import { useAuthStore } from "@/shared/stores/auth"
 
 const route = useRoute()
 const classId = computed(() => String(route.params.id ?? ""))
+const auth = useAuthStore()
+/** 班级导出：助教 / 管理员 / 教师可见（学生无 export.create_class_team_task） */
+const canExport = computed(() => auth.isStaff)
+const exportOpen = ref(false)
 
 const stats = ref<ClassStatistics | null>(null)
 const brief = ref<{ name?: string; type?: string } | null>(null)
@@ -225,6 +249,10 @@ onMounted(load)
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
+}
+.acts {
+  display: flex;
+  gap: 8px;
 }
 .h1 {
   margin: 0 0 4px;
