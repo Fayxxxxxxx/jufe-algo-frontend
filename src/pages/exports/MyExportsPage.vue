@@ -167,7 +167,13 @@
                     不可下载
                   </AppButton>
                   <span v-else-if="isActiveExportJob(jobOf(row))" class="muted">生成中…</span>
-                  <span v-else-if="jobOf(row).status === 'FAILED'" class="muted">生成失败</span>
+                  <span
+                    v-else-if="jobOf(row).status === 'FAILED'"
+                    class="muted"
+                    :title="jobOf(row).error_code ?? ''"
+                  >
+                    生成失败
+                  </span>
                   <span v-else class="muted">不可下载</span>
                 </div>
               </template>

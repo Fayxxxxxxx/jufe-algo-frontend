@@ -71,7 +71,10 @@ export const useExportJobs = (options: UseExportJobsOptions = {}) => {
   const hasMore = computed(() => Boolean(nextCursorOf(page.value)))
   const activeCount = computed(
     () =>
-      rows.value.filter((job) => isActiveExportJob(job) || Boolean(forcedIds.value[job.id])).length,
+      rows.value.filter(
+        (job) =>
+          !blockedIds.value[job.id] && (isActiveExportJob(job) || Boolean(forcedIds.value[job.id])),
+      ).length,
   )
 
   const setNotice = (id: string, notice: ExportNotice | null): void => {
@@ -137,7 +140,10 @@ export const useExportJobs = (options: UseExportJobsOptions = {}) => {
   }
 
   const hasWork = (): boolean =>
-    rows.value.some((job) => isActiveExportJob(job) || Boolean(forcedIds.value[job.id]))
+    rows.value.some(
+      (job) =>
+        !blockedIds.value[job.id] && (isActiveExportJob(job) || Boolean(forcedIds.value[job.id])),
+    )
 
   const schedule = (): void => {
     clearTimer()
