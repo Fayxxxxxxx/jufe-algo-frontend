@@ -70,6 +70,11 @@ const mountPage = () =>
     },
   })
 
+/** 等 MSW/连接清理完成再 unmount，避免环境 teardown 时把在途请求记成 unhandled abort */
+const settle = async (): Promise<void> => {
+  await new Promise((resolve) => setTimeout(resolve, 30))
+}
+
 const fillMinimum = async (wrapper: ReturnType<typeof mountPage>): Promise<void> => {
   await wrapper.find('[data-testid="editor-title"]').setValue("线段树入门")
   await wrapper.find("textarea.md-textarea").setValue("## 区间合并\n\n从递归写起。")
@@ -145,6 +150,7 @@ describe("文化投稿/编辑页（W5-09）", () => {
     })
     expect(body).not.toHaveProperty("status")
     expect(routerPush).toHaveBeenCalledWith("/culture/" + ARTICLE_ID)
+    await settle()
     wrapper.unmount()
   })
 
@@ -172,6 +178,7 @@ describe("文化投稿/编辑页（W5-09）", () => {
     expect(patchBody).not.toHaveProperty("category")
     expect(patchBody).not.toHaveProperty("status")
     expect(patchBody).not.toHaveProperty("pinned")
+    await settle()
     wrapper.unmount()
   })
 
@@ -185,6 +192,7 @@ describe("文化投稿/编辑页（W5-09）", () => {
     const wrapper = mountPage()
     await vi.waitFor(() => expect(wrapper.text()).toContain("只能编辑自己投稿的文章"))
     expect(wrapper.find('[data-testid="editor-form"]').exists()).toBe(false)
+    await settle()
     wrapper.unmount()
   })
 })
