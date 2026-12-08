@@ -1,4 +1,11 @@
-import { test as base, expect, type APIRequestContext } from "@playwright/test"
+import {
+  test as base,
+  expect,
+  type APIRequestContext,
+  type Browser,
+  type BrowserContext,
+  type Page,
+} from "@playwright/test"
 
 /**
  * e2e fixtures（W2-20）。
@@ -61,23 +68,7 @@ export const test = base.extend<{
   // （glob 会把 /src/shared/api/client.ts 这类源码模块也当成 API 拦截，导致页面白屏——实测踩到）。
   // 保持同源语义（浏览器认为仍在前端 origin），cookie 正常存取。
   page: async ({ page }, use) => {
-    await page.route(
-      (url) => url.pathname.startsWith("/api/"),
-      async (route) => {
-        const request = route.request()
-        const url = new URL(request.url())
-        const upstream = BACKEND + url.pathname + url.search
-        // 后端启用了 net/http.CrossOriginProtection：它比对 Origin 与 Host。代理后 Host 变了
-        // （指向随机端口后端），必须把 Origin 改写成后端 origin、并去掉浏览器带来的 Host，
-        // 否则所有非安全方法（登录/改密/上传）都会被判为「跨站请求」403（实测踩到）。
-        const headers = { ...request.headers() }
-        delete headers.host
-        headers.origin = BACKEND
-        // route.fetch 保留 method/body，并把后端的真实状态码/响应头原样带回来（不吞 4xx/5xx）。
-        const response = await route.fetch({ url: upstream, headers })
-        await route.fulfill({ response })
-      },
-    )
+    await installApiProxy(page)
     await use(page)
   },
 })
@@ -106,3 +97,57 @@ export function csrfHeaders(csrf: string): Record<string, string> {
 }
 
 export { BACKEND, FRONTEND, ADMIN_USER, ADMIN_PASS }
+
+/**
+ * 把浏览器里的 /api/** 转发到 e2e 后端（随机端口）。
+ *
+ * 抽成导出函数：UI 驱动的用例需要「另开一个浏览器上下文」（管理员与学生在同一 context 会
+ * 互相顶掉会话），新 context 的 page 也要装上同一套代理与 Origin 改写。
+ */
+export async function installApiProxy(page: Page): Promise<void> {
+  await page.route(
+    (url) => url.pathname.startsWith("/api/"),
+    async (route) => {
+      const request = route.request()
+      const url = new URL(request.url())
+      const upstream = BACKEND + url.pathname + url.search
+      // 后端启用了 net/http.CrossOriginProtection：它比对 Origin 与 Host。代理后 Host 变了
+      // （指向随机端口后端），必须把 Origin 改写成后端 origin、并去掉浏览器带来的 Host，
+      // 否则所有非安全方法（登录/改密/上传）都会被判为「跨站请求」403（实测踩到）。
+      const headers = { ...request.headers() }
+      delete headers.host
+      headers.origin = BACKEND
+      // route.fetch 保留 method/body，并把后端的真实状态码/响应头原样带回来（不吞 4xx/5xx）。
+      const response = await route.fetch({ url: upstream, headers })
+      await route.fulfill({ response })
+    },
+  )
+}
+
+/** 给任意 page 挂 5xx 监听（隔离上下文的 page 也要挂，否则 ⑤ 只覆盖一半流量） */
+export function attachServerErrors(page: Page): ServerErrorLog {
+  const log = new ServerErrorLog()
+  page.on("response", async (response) => {
+    if (!response.url().includes("/api/")) return
+    if (response.status() < 500) return
+    let body: string
+    try {
+      body = await response.text()
+    } catch {
+      body = "<unreadable>"
+    }
+    log.add("browser", response.url(), response.status(), body)
+  })
+  return log
+}
+
+/** 开一个独立浏览器上下文（管理员/学生互不覆盖会话），并装好 API 代理 */
+export async function newIsolatedPage(
+  browser: Browser,
+): Promise<{ context: BrowserContext; page: Page; serverErrors: ServerErrorLog }> {
+  const context = await browser.newContext({ baseURL: FRONTEND })
+  const page = await context.newPage()
+  await installApiProxy(page)
+  const serverErrors = attachServerErrors(page)
+  return { context, page, serverErrors }
+}

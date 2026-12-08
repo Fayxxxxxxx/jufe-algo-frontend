@@ -1,0 +1,241 @@
+<template>
+  <section class="page">
+    <NoPermission
+      v-if="forbidden && !loading"
+      :description="errorText || '当前账号不是管理员，无法查看同步作业。'"
+    />
+
+    <template v-else>
+      <header class="page-h">
+        <div>
+          <h2>同步作业</h2>
+          <p class="sub">
+            后台抓取任务：手动触发 → 202 入队 → 按 Retry-After 轮询到终态；失败可重试。
+          </p>
+        </div>
+        <div class="acts">
+          <AppButton size="sm" :disabled="loading" data-testid="jobs-refresh" @click="refresh"
+            >刷新</AppButton
+          >
+          <AppButton
+            size="sm"
+            variant="primary"
+            :disabled="triggering"
+            data-testid="jobs-trigger"
+            @click="triggerJob"
+          >
+            {{ triggering ? "触发中…" : "手动触发一次" }}
+          </AppButton>
+        </div>
+      </header>
+
+      <p v-if="triggerError" class="bad" data-testid="trigger-error">{{ triggerError }}</p>
+
+      <div class="card">
+        <div class="card-b filters">
+          <label class="fld">
+            <span>状态</span>
+            <select :value="query.status ?? ''" data-testid="jobs-status" @change="onStatus">
+              <option value="">全部状态</option>
+              <option value="QUEUED">排队中</option>
+              <option value="RUNNING">执行中</option>
+              <option value="SUCCEEDED">成功</option>
+              <option value="FAILED">失败</option>
+              <option value="EXPIRED">已过期</option>
+            </select>
+          </label>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-b">
+          <SyncJobsTable
+            :rows="rows as unknown as Record<string, unknown>[]"
+            :loading="loading"
+            :error-text="errorText"
+            @refresh="refresh"
+            @detail="openDetail"
+            @retry="retryJob"
+          />
+          <CursorPager
+            :has-prev="hasPrev"
+            :has-next="hasNext"
+            :depth="depth"
+            :disabled="loading"
+            @prev="goPrev"
+            @next="goNext"
+          />
+        </div>
+      </div>
+    </template>
+
+    <SyncJobDetailPanel
+      :open="detailOpen"
+      :job="current"
+      :polling="polling"
+      :paused-by-hidden="pausedByHidden"
+      :poll-error="pollError"
+      @close="closeDetail"
+      @refresh="refreshCurrent"
+      @stop="stopPolling"
+    />
+  </section>
+</template>
+
+<script setup lang="ts">
+/**
+ * 后台爬虫/同步作业页（W3e-06）。
+ *
+ * 权限：仅管理员；403 走「无权限」五态（入口隐藏不等于权限）。
+ * 触发是 POST → 202 + Retry-After；轮询按 Retry-After 走，终态自动停、页面隐藏暂停、可手动停。
+ */
+import { onMounted, ref } from "vue"
+import { SyncJobDetailPanel, SyncJobsTable, useSyncJobs, type SyncJob } from "@/features/oj"
+import AppButton from "@/shared/ui/AppButton.vue"
+import NoPermission from "@/shared/ui/states/NoPermission.vue"
+import CursorPager from "@/shared/ui/CursorPager.vue"
+import { toast } from "@/shared/utils/toast"
+
+const {
+  query,
+  rows,
+  loading,
+  errorText,
+  forbidden,
+  current,
+  polling,
+  pausedByHidden,
+  pollError,
+  hasNext,
+  hasPrev,
+  depth,
+  load,
+  refresh,
+  applyQuery,
+  goNext,
+  goPrev,
+  trigger,
+  watchJob,
+  stopPolling,
+} = useSyncJobs()
+
+const triggering = ref(false)
+const triggerError = ref("")
+const detailOpen = ref(false)
+
+const onStatus = (event: Event): void => {
+  const value = (event.target as HTMLSelectElement).value
+  void applyQuery({ status: (value || undefined) as never })
+}
+
+const triggerJob = async (): Promise<void> => {
+  if (triggering.value) return
+  triggering.value = true
+  triggerError.value = ""
+  const message = await trigger("MANUAL")
+  triggering.value = false
+  if (message) {
+    triggerError.value = message
+    toast.error(message)
+    return
+  }
+  toast.success("已入队，正在轮询状态")
+}
+
+const openDetail = async (job: SyncJob): Promise<void> => {
+  detailOpen.value = true
+  await watchJob(job)
+}
+
+const retryJob = async (job: SyncJob): Promise<void> => {
+  triggering.value = true
+  const message = await trigger("REBUILD", job.platform ?? null)
+  triggering.value = false
+  if (message) {
+    toast.error(message)
+    return
+  }
+  toast.success("已重新入队")
+}
+
+const refreshCurrent = async (): Promise<void> => {
+  if (current.value) await watchJob(current.value)
+  else await refresh()
+}
+
+const closeDetail = (): void => {
+  stopPolling()
+  detailOpen.value = false
+}
+
+onMounted(() => {
+  void load()
+})
+</script>
+
+<style scoped>
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.page-h {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.page-h h2 {
+  margin: 0 0 4px;
+  font-size: 18px;
+  font-weight: var(--fw-bold);
+  color: var(--ink);
+}
+.sub {
+  margin: 0;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+.acts {
+  display: flex;
+  gap: 8px;
+}
+.card {
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  background: var(--card);
+}
+.card-b {
+  padding: 16px;
+}
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+}
+.fld {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--ink-2);
+  min-width: 150px;
+}
+select {
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-ctl);
+  background: var(--card);
+  color: var(--ink);
+  font-family: var(--font);
+  font-size: 13px;
+}
+.bad {
+  margin: 0;
+  color: var(--bad);
+  font-size: 12px;
+}
+</style>

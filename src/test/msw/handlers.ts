@@ -363,6 +363,250 @@ export const PLUGIN_GRANT = {
   claim_code_expires_at: "2026-12-08T03:02:00Z",
 }
 
+/* ---------------- W3e 第二批：排行榜 / 班级统计 / 比赛 / 赛历 / 同步作业 ---------------- */
+
+/** 排行榜页（第一页 next 有值；official 之类字段没有，rank 一定是数字） */
+export const rankingsPage = (withNext = true) => ({
+  items: [
+    {
+      rank: 1,
+      user_id: "01930000-0000-7000-8000-000000000701",
+      username: "s20230001",
+      name: "张三",
+      role: "STUDENT",
+      class_name: "2202 班",
+      team_name: "队 A",
+      score: 420,
+      week_score: 12,
+      last_submit_at: "2026-12-08T02:00:00Z",
+    },
+    {
+      rank: 2,
+      user_id: "01930000-0000-7000-8000-000000000702",
+      username: "s20230002",
+      name: "李四",
+      role: "STUDENT",
+      class_name: "2202 班",
+      team_name: null,
+      score: 300,
+      // 本周增量缺失：UI 必须显示「—」，不能是 0
+      week_score: null,
+      last_submit_at: null,
+    },
+  ],
+  scope: "GLOBAL",
+  period: "CAREER",
+  generated_at: "2026-12-08T03:00:00Z",
+  expires_at: "2026-12-08T03:01:00Z",
+  self: "/api/rankings?limit=20",
+  first: "/api/rankings?limit=20",
+  prev: null,
+  next: withNext ? "/api/rankings?limit=20&cursor=rank-page2" : null,
+  last: "/api/rankings?limit=20&cursor=rank-page2",
+})
+
+/** 班级统计（含 members / daily_series 365 / teams / availability 四段） */
+export const CLASS_STATS = {
+  class_id: "01930000-0000-7000-8000-000000000301",
+  class_name: "2202 班",
+  member_count: 2,
+  total_ac: 720,
+  avg_ac: 360,
+  week_ac: 22,
+  active_members: 2,
+  members: [
+    {
+      user_id: "01930000-0000-7000-8000-000000000701",
+      username: "s20230001",
+      name: "张三",
+      role: "STUDENT",
+      total_ac: 420,
+      week_ac: 12,
+      rank: 1,
+      last_submit_at: "2026-12-08T02:00:00Z",
+    },
+    {
+      user_id: "01930000-0000-7000-8000-000000000702",
+      username: "s20230002",
+      name: "李四",
+      role: "STUDENT",
+      total_ac: 300,
+      week_ac: 10,
+      rank: 2,
+      last_submit_at: null,
+    },
+  ],
+  daily_series: [
+    { date: "2026-12-07", ac: 5, active_users: 2 },
+    { date: "2026-12-08", ac: 3, active_users: 1 },
+  ],
+  teams: [
+    {
+      team_id: "01930000-0000-7000-8000-000000000801",
+      team_name: "队 A",
+      members: 3,
+      total_ac: 900,
+      week_ac: 30,
+      avg_ac: 300,
+    },
+  ],
+  availability: {
+    submit_history_available: true,
+    ac_detail_available: false,
+    excluded_platforms: ["LEETCODE"],
+  },
+}
+
+/** 比赛列表页 */
+export const contestsPage = () => ({
+  items: [
+    {
+      id: "01930000-0000-7000-8000-000000000901",
+      platform: "CODEFORCES",
+      external_contest_id: "1900",
+      name: "Codeforces Round 1900",
+      url: "https://codeforces.com/contest/1900",
+      start_at: "2026-12-07T12:00:00Z",
+      end_at: "2026-12-07T14:15:00Z",
+      phase: "FINISHED",
+      total_count: 6,
+      rank: 12,
+      ac_count: 3,
+      official_rank_available: true,
+    },
+    {
+      id: "01930000-0000-7000-8000-000000000902",
+      platform: "LEETCODE",
+      external_contest_id: "weekly-399",
+      name: "LeetCode 周赛 399",
+      url: "https://leetcode.cn/contest/weekly-contest-399/",
+      start_at: "2026-12-06T02:30:00Z",
+      end_at: "2026-12-06T04:00:00Z",
+      phase: "FINISHED",
+      total_count: 4,
+      // 力扣不提供官方名次：null 而不是 0
+      rank: null,
+      ac_count: null,
+      official_rank_available: false,
+    },
+  ],
+  self: "/api/contests?limit=20",
+  first: "/api/contests?limit=20",
+  prev: null,
+  next: null,
+  last: "/api/contests?limit=20",
+})
+
+/**
+ * 比赛站内榜：**official_rank_available=false 且 official_rank=null**
+ * —— UI 必须显示「—」，绝不能渲染成 0。
+ */
+export const CONTEST_MATRIX = {
+  contest_id: "01930000-0000-7000-8000-000000000902",
+  platform: "LEETCODE",
+  problems: [
+    { problem_key: "100001", problem_name: "两数之和", ac_count: 2 },
+    { problem_key: "100002", problem_name: "最长回文", ac_count: 1 },
+  ],
+  rows: [
+    {
+      user_id: "01930000-0000-7000-8000-000000000701",
+      username: "s20230001",
+      name: "张三",
+      class_name: "2202 班",
+      ac_count: 2,
+      rank: 1,
+      official_rank: null,
+    },
+    {
+      user_id: "01930000-0000-7000-8000-000000000702",
+      username: "s20230002",
+      name: "李四",
+      class_name: "2202 班",
+      ac_count: 1,
+      rank: 2,
+      official_rank: null,
+    },
+  ],
+  official_rank_available: false,
+  generated_at: "2026-12-08T03:00:00Z",
+}
+
+/** 有官方名次的矩阵（对照组：确实有名次时显示数字） */
+export const CONTEST_MATRIX_WITH_OFFICIAL = {
+  ...CONTEST_MATRIX,
+  platform: "CODEFORCES",
+  official_rank_available: true,
+  rows: [
+    { ...CONTEST_MATRIX.rows[0], official_rank: 12 },
+    { ...CONTEST_MATRIX.rows[1], official_rank: 88 },
+  ],
+}
+
+/** 平台赛历页 */
+export const contestCalendarPage = () => ({
+  items: [
+    {
+      id: "01930000-0000-7000-8000-000000000911",
+      platform: "CODEFORCES",
+      external_contest_id: "1901",
+      title: "Codeforces Round 1901",
+      url: "https://codeforces.com/contest/1901",
+      start_at: "2026-12-10T12:00:00Z",
+      end_at: "2026-12-10T14:15:00Z",
+      duration_seconds: 8100,
+      phase: "UPCOMING",
+      rule_type: "RATED",
+      kind: "CF",
+      last_seen_at: "2026-12-08T03:00:00Z",
+    },
+  ],
+  self: "/api/contest-calendar?limit=20",
+  first: "/api/contest-calendar?limit=20",
+  prev: null,
+  next: null,
+  last: "/api/contest-calendar?limit=20",
+})
+
+/** 同步作业（列表） */
+export const SYNC_JOB = {
+  id: "01930000-0000-7000-8000-000000001001",
+  user_id: "01930000-0000-7000-8000-000000000001",
+  platform: "CODEFORCES",
+  kind: "MANUAL",
+  status: "QUEUED",
+  error_code: null,
+  error_message: null,
+  created_at: "2026-12-08T03:00:00Z",
+  started_at: null,
+  finished_at: null,
+}
+
+export const SYNC_JOB_SUCCEEDED = {
+  ...SYNC_JOB,
+  status: "SUCCEEDED",
+  started_at: "2026-12-08T03:00:05Z",
+  finished_at: "2026-12-08T03:00:45Z",
+}
+
+export const SYNC_JOB_FAILED = {
+  ...SYNC_JOB,
+  status: "FAILED",
+  error_code: "PLATFORM_ERROR",
+  error_message: "平台返回人机验证，已停止自动重试。",
+  started_at: "2026-12-08T03:00:05Z",
+  finished_at: "2026-12-08T03:00:20Z",
+}
+
+export const syncJobsPage = () => ({
+  items: [SYNC_JOB_SUCCEEDED, SYNC_JOB_FAILED],
+  self: "/api/sync-jobs?limit=20",
+  first: "/api/sync-jobs?limit=20",
+  prev: null,
+  next: null,
+  last: "/api/sync-jobs?limit=20",
+})
+
 export const handlers = [
   http.get("/api/auth/session", () =>
     HttpResponse.json(PROBLEM_401, {
@@ -476,4 +720,22 @@ export const handlers = [
   http.get("/api/users/:id/statistics", () => HttpResponse.json(USER_STATISTICS)),
   http.get("/api/users/:id/statistics/heatmap", () => HttpResponse.json(HEATMAP)),
   http.get("/api/users/:id/statistics/platforms", () => HttpResponse.json(PLATFORM_STATS)),
+
+  // ---- W3e 第二批：排行榜 / 班级统计 / 比赛 / 赛历 / 同步作业 ----
+  http.get("/api/rankings", ({ request }) => {
+    const cursor = new URL(request.url).searchParams.get("cursor")
+    if (cursor === "broken") {
+      return problemResponse(400, "INVALID_ARGUMENT", "游标无效或已过期。")
+    }
+    return HttpResponse.json(rankingsPage(cursor === null))
+  }),
+  http.get("/api/classes/:id/statistics", () => HttpResponse.json(CLASS_STATS)),
+  http.get("/api/contests", () => HttpResponse.json(contestsPage())),
+  http.get("/api/contests/:id/matrix", () => HttpResponse.json(CONTEST_MATRIX)),
+  http.get("/api/contest-calendar", () => HttpResponse.json(contestCalendarPage())),
+  http.get("/api/sync-jobs", () => HttpResponse.json(syncJobsPage())),
+  http.get("/api/sync-jobs/:id", () => HttpResponse.json(SYNC_JOB_SUCCEEDED)),
+  http.post("/api/sync-jobs", () =>
+    HttpResponse.json(SYNC_JOB, { status: 202, headers: { "Retry-After": "1" } }),
+  ),
 ]

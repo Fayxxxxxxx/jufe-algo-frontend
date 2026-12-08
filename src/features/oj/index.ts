@@ -5,12 +5,28 @@
 export { default as OjAccountTable } from "./components/OjAccountTable.vue"
 export { default as OjBindDialog } from "./components/OjBindDialog.vue"
 export { default as SyncStatePanel } from "./components/SyncStatePanel.vue"
+export { default as SyncJobsTable } from "./components/SyncJobsTable.vue"
+export { default as SyncJobDetailPanel } from "./components/SyncJobDetailPanel.vue"
 export { default as PluginAuthorizationList } from "./components/PluginAuthorizationList.vue"
 export { default as PluginGrantPanel } from "./components/PluginGrantPanel.vue"
 export { default as PluginAuthorizePanel } from "./components/PluginAuthorizePanel.vue"
 export { useOjAccounts } from "./useOjAccounts"
 export { useSyncState } from "./useSyncState"
+export {
+  useSyncJobs,
+  isTerminalStatus,
+  syncJobStatusText,
+  syncJobStatusTone,
+  syncJobKindText,
+  syncJobDurationText,
+} from "./useSyncJobs"
 export { usePluginAuthorizations } from "./usePluginAuthorizations"
+export {
+  createPkcePair,
+  createCodeChallenge,
+  createCodeVerifier,
+  PKCE_CHALLENGE_PATTERN,
+} from "./pkce"
 export {
   PLATFORM_META,
   PLUGIN_PLATFORMS,
@@ -34,6 +50,9 @@ export {
   listPluginAuthorizations,
   createPluginAuthorization,
   revokePluginAuthorization,
+  listSyncJobs,
+  getSyncJob,
+  createSyncJob,
   type OJAccount,
   type OJAccountList,
   type SyncState,
@@ -43,5 +62,11 @@ export {
   type PluginAuthorization,
   type PluginAuthorizationGrant,
   type PluginPlatform,
+  type SyncJob,
+  type SyncJobsPage,
+  type SyncJobStatus,
+  type SyncJobKind,
+  type SyncJobCreateRequest,
+  type SyncJobsQuery,
   type ApiResult,
 } from "./api"

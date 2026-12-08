@@ -64,6 +64,42 @@ const routes: RouteRecordRaw[] = [
     meta: { title: "插件授权", subtitle: "洛谷 / QOJ 同步授权" },
   },
   {
+    path: "/rank",
+    name: "Rank",
+    component: () => import("@/pages/rank/RankPage.vue"),
+    meta: { title: "排行榜", subtitle: "全站 / 班级 / 团队 · 生涯 / 本周" },
+  },
+  {
+    path: "/classes/:id",
+    name: "ClassDetail",
+    component: () => import("@/pages/class-detail/ClassDetailPage.vue"),
+    meta: { title: "班级详情", subtitle: "成员榜 · 365 天日 AC · 本班团队" },
+  },
+  {
+    path: "/contests",
+    name: "Contests",
+    component: () => import("@/pages/contests/ContestsPage.vue"),
+    meta: { title: "比赛", subtitle: "我的比赛与站内榜" },
+  },
+  {
+    path: "/contests/:id",
+    name: "ContestDetail",
+    component: () => import("@/pages/contests/ContestDetailPage.vue"),
+    meta: { title: "比赛站内榜", subtitle: "每题 AC 人数 · 个人 AC · 排名" },
+  },
+  {
+    path: "/contest-calendar",
+    name: "ContestCalendar",
+    component: () => import("@/pages/contest-calendar/ContestCalendarPage.vue"),
+    meta: { title: "比赛赛历", subtitle: "近 7 天 ~ 未来 30 天" },
+  },
+  {
+    path: "/admin/sync-jobs",
+    name: "AdminSyncJobs",
+    component: () => import("@/pages/admin/sync-jobs/AdminSyncJobsPage.vue"),
+    meta: { adminGuard: true, title: "同步作业", subtitle: "触发 · 轮询 · 失败重试" },
+  },
+  {
     path: "/admin/users",
     name: "AdminUsers",
     component: () => import("@/pages/admin/users/AdminUsersPage.vue"),

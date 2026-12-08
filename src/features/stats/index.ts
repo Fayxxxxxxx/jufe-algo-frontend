@@ -12,6 +12,8 @@ export {
   fetchUserStatistics,
   fetchUserHeatmap,
   fetchUserPlatformStats,
+  fetchClassStatistics,
+  fetchClassBrief,
   type UserStatistics,
   type StatsPeriod,
   type StatisticsAvailability,
@@ -19,6 +21,10 @@ export {
   type HeatmapMode,
   type PlatformStatistics,
   type PlatformStatisticsList,
+  type ClassStatistics,
+  type ClassMemberRow,
+  type DailyActivityPoint,
+  type ClassTeamSummary,
   type ApiResult,
 } from "./api"
 export {

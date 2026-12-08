@@ -18,6 +18,10 @@ export type HeatmapDay = components["schemas"]["HeatmapDay"]
 export type HeatmapMode = components["schemas"]["HeatmapMode"]
 export type PlatformStatistics = components["schemas"]["PlatformStatistics"]
 export type PlatformStatisticsList = components["schemas"]["PlatformStatisticsList"]
+export type ClassStatistics = components["schemas"]["ClassStatistics"]
+export type ClassMemberRow = components["schemas"]["ClassMemberRow"]
+export type DailyActivityPoint = components["schemas"]["DailyActivityPoint"]
+export type ClassTeamSummary = components["schemas"]["ClassTeamSummary"]
 export type Platform = components["schemas"]["Platform"]
 
 export interface ApiResult<T> {
@@ -60,6 +64,30 @@ export const fetchUserPlatformStats = async (
 ): Promise<ApiResult<PlatformStatisticsList>> => {
   const { data, response } = await client.GET("/api/users/{id}/statistics/platforms", {
     params: { path: { id: userId } },
+  })
+  const problem = problemOf(response, data)
+  if (problem || !data) return fail(problem ?? toProblem(data, response.status))
+  return ok(data)
+}
+
+/** 班级统计（P14 班级详情）：汇总 + 成员榜 + 365 天日序列 + 本班团队 */
+export const fetchClassStatistics = async (
+  classId: string,
+): Promise<ApiResult<ClassStatistics>> => {
+  const { data, response } = await client.GET("/api/classes/{id}/statistics", {
+    params: { path: { id: classId } },
+  })
+  const problem = problemOf(response, data)
+  if (problem || !data) return fail(problem ?? toProblem(data, response.status))
+  return ok(data)
+}
+
+/** 班级基础信息（用于标题/类型；失败不阻塞统计展示） */
+export const fetchClassBrief = async (
+  classId: string,
+): Promise<ApiResult<components["schemas"]["Class"]>> => {
+  const { data, response } = await client.GET("/api/classes/{id}", {
+    params: { path: { id: classId } },
   })
   const problem = problemOf(response, data)
   if (problem || !data) return fail(problem ?? toProblem(data, response.status))

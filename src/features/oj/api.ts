@@ -10,7 +10,7 @@
  */
 import { client, currentCsrfToken, problemOf } from "@/shared/api/client"
 import { toProblem, type Problem } from "@/shared/api/problem"
-import type { components } from "@/api/gen/types"
+import type { components, operations } from "@/api/gen/types"
 
 export type OJAccount = components["schemas"]["OJAccount"]
 export type OJAccountList = components["schemas"]["OJAccountList"]
@@ -24,6 +24,12 @@ export type PluginAuthorization = components["schemas"]["PluginAuthorization"]
 export type PluginAuthorizationGrant = components["schemas"]["PluginAuthorizationGrant"]
 export type PluginAuthorizationsResponse = components["schemas"]["PluginAuthorizationsResponse"]
 export type PluginPlatform = components["schemas"]["PluginPlatform"]
+export type SyncJob = components["schemas"]["SyncJob"]
+export type SyncJobsPage = components["schemas"]["SyncJobsPage"]
+export type SyncJobStatus = components["schemas"]["SyncJobStatus"]
+export type SyncJobKind = components["schemas"]["SyncJobKind"]
+export type SyncJobCreateRequest = components["schemas"]["SyncJobCreateRequest"]
+export type SyncJobsQuery = NonNullable<operations["getSyncJobs"]["parameters"]["query"]>
 
 export interface ApiResult<T> {
   data: T | null
@@ -107,10 +113,11 @@ export const listPluginAuthorizations = async (): Promise<
  */
 export const createPluginAuthorization = async (
   platform: PluginPlatform,
+  codeChallenge: string,
 ): Promise<ApiResult<PluginAuthorizationGrant>> => {
   const { data, response } = await client.POST("/api/plugin-authorizations", {
     params: csrf(),
-    body: { platform },
+    body: { platform, code_challenge: codeChallenge },
   })
   const problem = problemOf(response, data)
   if (problem || !data) return fail(problem ?? toProblem(data, response.status))
@@ -126,4 +133,36 @@ export const revokePluginAuthorization = async (id: string): Promise<ApiResult<t
   if (problem) return fail(problem)
   if (response.status !== 204) return fail(toProblem(data, response.status))
   return ok(true)
+}
+
+/** 同步作业列表（管理员可看任意用户；keyset 游标） */
+export const listSyncJobs = async (query: SyncJobsQuery): Promise<ApiResult<SyncJobsPage>> => {
+  const { data, response } = await client.GET("/api/sync-jobs", { params: { query } })
+  const problem = problemOf(response, data)
+  if (problem || !data) return fail(problem ?? toProblem(data, response.status))
+  return ok(data)
+}
+
+/** 作业详情（轮询）：终态含 error_code/error_message */
+export const getSyncJob = async (id: string): Promise<ApiResult<SyncJob>> => {
+  const { data, response } = await client.GET("/api/sync-jobs/{id}", { params: { path: { id } } })
+  const problem = problemOf(response, data)
+  if (problem || !data) return fail(problem ?? toProblem(data, response.status))
+  return ok(data)
+}
+
+/**
+ * 触发同步作业：202 + Location + Retry-After。
+ * 返回 retryAfter（秒，取自响应头，缺省 5），用于轮询间隔；409 = 已有同 (user,platform,kind) 活跃作业。
+ */
+export const createSyncJob = async (
+  body: SyncJobCreateRequest,
+): Promise<ApiResult<SyncJob> & { retryAfter: number }> => {
+  const { data, response } = await client.POST("/api/sync-jobs", { params: csrf(), body })
+  const retryAfterHeader = Number(response.headers.get("retry-after"))
+  const retryAfter =
+    Number.isFinite(retryAfterHeader) && retryAfterHeader > 0 ? retryAfterHeader : 5
+  const problem = problemOf(response, data)
+  if (problem || !data) return { ...fail(problem ?? toProblem(data, response.status)), retryAfter }
+  return { ...ok(data), retryAfter }
 }

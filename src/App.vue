@@ -9,6 +9,11 @@
           <RouterLink class="nav-item" to="/">主页</RouterLink>
           <RouterLink v-if="auth.isLogin" class="nav-item" to="/me/profile">我的资料</RouterLink>
           <RouterLink v-if="showOjNav" class="nav-item" to="/me/oj">OJ 绑定</RouterLink>
+          <RouterLink v-if="auth.isLogin" class="nav-item" to="/rank">排行榜</RouterLink>
+          <RouterLink v-if="auth.isLogin" class="nav-item" to="/contests">比赛</RouterLink>
+          <RouterLink v-if="auth.isLogin" class="nav-item" to="/contest-calendar"
+            >比赛赛历</RouterLink
+          >
 
           <!-- 后台入口：只对管理员显示（隐藏 ≠ 权限，守卫与后端仍会拦） -->
           <template v-if="auth.isAdmin">
@@ -17,6 +22,7 @@
             <RouterLink class="nav-item" to="/admin/teachers">教师账号</RouterLink>
             <RouterLink class="nav-item" to="/admin/roster">名单导入</RouterLink>
             <RouterLink class="nav-item" to="/admin/classes">班级管理</RouterLink>
+            <RouterLink class="nav-item" to="/admin/sync-jobs">同步作业</RouterLink>
           </template>
 
           <RouterLink v-if="!auth.isLogin" class="nav-item" to="/login">登录</RouterLink>

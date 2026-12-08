@@ -10,18 +10,11 @@
  * 本文件是这条语义的唯一真相源；页面/组件只调用这里，不自己写 Number(x ?? 0)。
  */
 import type { PlatformStatistics, StatisticsAvailability } from "./api"
+import { AGGREGATE_ONLY_TEXT, nullableCountText, UNAVAILABLE_TEXT } from "@/shared/utils/nullable"
 
-/** 展示占位：不可用/未知一律用「—」，不是 0 */
-export const UNAVAILABLE_TEXT = "—"
-/** 无提交流水时的显式文案 */
-export const AGGREGATE_ONLY_TEXT = "仅汇总"
-
-/** 可空计数 → 展示文本；null/undefined 一律「—」（绝不 0） */
-export const nullableCountText = (value: number | null | undefined): string => {
-  if (value === null || value === undefined) return UNAVAILABLE_TEXT
-  const num = Number(value)
-  return Number.isFinite(num) ? String(num) : UNAVAILABLE_TEXT
-}
+// 通用 null 语义在 shared/utils/nullable.ts（全站唯一真相源）；这里保留同名再导出，
+// 让统计相关页面继续从 availability 取值，而比赛/排行等其它域可以直接用 shared 版本。
+export { AGGREGATE_ONLY_TEXT, nullableCountText, UNAVAILABLE_TEXT }
 
 /**
  * 平台行的「提交数」文案：
