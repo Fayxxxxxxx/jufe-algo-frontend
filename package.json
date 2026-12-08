@@ -14,6 +14,8 @@
     "dev": "vite",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
+    "e2e": "playwright test",
+    "e2e:stack": "bash ../juxfe-algo-backend/scripts/e2e-stack.sh",
     "gen:api": "node scripts/gen-api.mjs",
     "lint": "eslint .",
     "preview": "vite preview",
