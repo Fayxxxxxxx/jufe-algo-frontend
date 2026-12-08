@@ -1334,9 +1334,10 @@ export interface paths {
     put?: never
     /**
      * 申请入队
-     * @description 申请制（08 §2.12-2），201 + Location: /api/team-applications/{id}。
-     *     一人一队：已在 ACTIVE 团队 409 ALREADY_EXISTS；同队已有 PENDING 申请 409 ALREADY_EXISTS；
-     *     团队满员/已解散 409 FAILED_PRECONDITION；申请中不占名额；教师 403。
+     * @description 申请制（08 §2.12-2），201 + Location: /api/team-applications/{id}。一人一队与错误码（08 §0.1）：
+     *     目标队已有该用户的 PENDING 申请 → 409 ALREADY_EXISTS；
+     *     已是该队成员或已在其他 ACTIVE 团队 → 409 FAILED_PRECONDITION；
+     *     团队满员/已解散 → 409 FAILED_PRECONDITION；申请中不占名额；教师 403。
      */
     post: operations["postTeamApplication"]
     delete?: never
@@ -1371,6 +1372,7 @@ export interface paths {
      * @description 组长（本队）或管理员审批；仅 PENDING 可审（否则 409 FAILED_PRECONDITION）。
      *     APPROVE 时事务内对 teams 行加锁后重新数人数（满员 409 FAILED_PRECONDITION），
      *     通过后取消该用户其它 PENDING 申请并写成员行；REJECT 时 reason 可选。
+     *     该 reason 本期只作输入校验，不落库、不覆盖 TeamApplication.reason（申请人理由）。
      *     返回 200 + 更新后的申请。
      */
     patch: operations["patchTeamApplication"]
@@ -2994,7 +2996,7 @@ export interface components {
       team_name: string
       user: components["schemas"]["TeamApplicationUser"]
       status: components["schemas"]["TeamApplicationStatus"]
-      /** @description 申请理由（申请人填写，可选）。 */
+      /** @description 始终是申请人填写的理由（审批不会覆盖）；可选。 */
       reason?: string | null
       /**
        * Format: uuid
@@ -3016,8 +3018,10 @@ export interface components {
       items?: components["schemas"]["TeamApplication"][]
     }
     /**
-     * @description 申请入队（POST /api/team-applications）。一人一队：已在 ACTIVE 团队 409 ALREADY_EXISTS；
-     *     同队已有 PENDING 申请 409 ALREADY_EXISTS；团队满员/已解散 409 FAILED_PRECONDITION。
+     * @description 申请入队（POST /api/team-applications）。一人一队与错误码（08 §0.1）：
+     *     目标队已有该用户的 PENDING 申请 → 409 ALREADY_EXISTS；
+     *     已是该队成员或已在其他 ACTIVE 团队 → 409 FAILED_PRECONDITION；
+     *     团队满员/已解散 → 409 FAILED_PRECONDITION。
      *     申请中不占名额（08 §2.12-2）。教师只读，403。
      */
     TeamApplicationCreateRequest: {
@@ -3035,11 +3039,11 @@ export interface components {
     /**
      * @description 审批申请（PATCH /api/team-applications/{id}）。仅 PENDING 可审；APPROVE 时事务内锁 teams 行后
      *     重新数人数（满员 409 FAILED_PRECONDITION），通过后取消该用户其它 PENDING 申请并写入成员行。
-     *     REJECT 时 reason 可选（被拒后可再次申请）。
+     *     REJECT 时 reason 可选（被拒后可再次申请）；该 reason 本期只作输入校验，不落库、不覆盖 TeamApplication.reason。
      */
     TeamApplicationDecisionRequest: {
       decision: components["schemas"]["TeamApplicationDecision"]
-      /** @description 审批备注（可选）。 */
+      /** @description 可选；本期只作输入校验，不落库、不覆盖 TeamApplication.reason（申请人理由）。 */
       reason?: string | null
     }
     /**
