@@ -1,63 +1,414 @@
 // =============================================================================
-// packages/userscript/src/index.ts — 油猴脚本入口（W3d-08 协议层先行）
+// packages/userscript/src/index.ts — 油猴脚本入口（W3d-08）
 //
-// 本块范围：把协议层装配成 IIFE 入口，保证 esbuild 产物里已经带上
-//   X-Plugin-Protocol-Version 与 /api/plugin/* 端点。
+// 串联：GM 适配（gm.ts）→ 授权（auth.ts）→ OJ 抓取（ojpages.ts）→ 同步状态机（sync.ts）
+//       → 进度面板（ui.ts）。构建由 build.mjs 注入 __JUFE_API_ORIGIN__ / 版本号。
 //
-// 还没做的（同属 W3d-08 后半段，不在本块）：
-//   · GM_getValue/GM_setValue 持久化 device token（**禁止 localStorage**）
-//   · 授权页交互：打开 /plugin/authorize、claim-code 轮询（约 1.5s）、PKCE verifier 生成
-//   · 洛谷/QOJ 页面适配与面板 UI、分页抓取、断点续传、5 分钟冷却与 6 小时自动同步
-//
-// 当前入口（bootstrap()）的副作用：无（不连网、不写 Cookie/localStorage、不碰 DOM）。
+// 安全红线（08 §2.8-5 / §2.9-5）：
+//   · /api/plugin/* 公开接口不读 Cookie：统一 GM_xmlhttpRequest(anonymous:true)；
+//   · device token 只存 GM 存储（按 apiOrigin+平台分键），会话 token 只在内存；
+//   · claim_code / plugin_code / verifier 不落存储、不打日志、不进 URL；
+//   · OJ 页面抓取只走白名单 origin，检测到人机验证就停（不自动重试）。
 // =============================================================================
 
 import { DEFAULT_API_ORIGIN, USERSCRIPT_VERSION } from "./config"
-import { createPluginClient, type PluginClient, type PluginClientOptions } from "./protocol"
+import { createAuthorizationFlow, type AuthorizationFlow } from "./auth"
+import {
+  createKeyValueStore,
+  createTokenStore,
+  isTokenExpired,
+  resolveFetchImpl,
+  resolveGmGlobals,
+  type GmGlobals,
+  type KeyValueStore,
+  type TokenStore,
+} from "./gm"
+import {
+  createOjPageSource,
+  discoverOjAccount,
+  type OjPageFetcher,
+  type OjPageResponse,
+} from "./ojpages"
+import { createPluginClient, type PluginClient, type PluginPlatform } from "./protocol"
+import {
+  createInitialProgress,
+  normalizeAutoSyncHours,
+  runSync,
+  shouldAutoSync,
+  type SyncContinuation,
+  type SyncProgress,
+} from "./sync"
+import { mountSyncPanel, type SyncPanelHandle } from "./ui"
 
 export * from "./protocol"
 export { DEFAULT_API_ORIGIN, USERSCRIPT_VERSION }
 
-/** 入口装配结果：下一块的 UI/GM_* 逻辑从这里取客户端与版本信息。 */
-export interface UserscriptBootstrap {
-  /** 实际使用的 API 基址（去掉末尾斜杠）。 */
-  readonly apiOrigin: string
-  /** 脚本版本（= package.json version，写进 banner 的 @version）。 */
-  readonly version: string
-  /** 协议版本（整数，请求头 X-Plugin-Protocol-Version）。 */
-  readonly protocolVersion: number
-  readonly client: PluginClient
+/** GM 存储键（都带 jufe-algo. 前缀；不含任何凭据）。 */
+export const STORAGE_KEYS = {
+  /** API 基址覆盖（部署迁移用；默认用构建注入值）。 */
+  apiOrigin: "jufe-algo.api-origin",
+  /** 自动同步间隔（小时，0=关闭）。 */
+  autoSyncHours: "jufe-algo.auto-sync-hours",
+  /** 上次成功同步时间（毫秒）。 */
+  lastSuccessAt: "jufe-algo.last-success-at",
+  /** 同步断点 request_id（同 id 重放会恢复服务端会话）。 */
+  requestId: "jufe-algo.sync-request-id",
+  /** 面板位置（可选，旧脚本对齐；当前固定右侧）。 */
+  panelOpen: "jufe-algo.panel-open",
+} as const
+
+const PLATFORM_LABEL: Record<PluginPlatform, string> = { LUOGU: "洛谷", QOJ: "QOJ" }
+const PLATFORM_ORIGIN: Record<PluginPlatform, string> = {
+  LUOGU: "https://www.luogu.com.cn",
+  QOJ: "https://qoj.ac",
 }
 
-let bootstrapped: UserscriptBootstrap | null = null
+/** 按 hostname 识别当前平台；非洛谷/QOJ 返回 null（脚本不在别处生效）。 */
+export function detectPlatform(
+  location: { hostname?: string } | null | undefined,
+): PluginPlatform | null {
+  const host = (location?.hostname ?? "").toLowerCase()
+  if (host === "www.luogu.com.cn" || host === "luogu.com.cn") return "LUOGU"
+  if (host === "qoj.ac") return "QOJ"
+  return null
+}
+
+/** 读取 API 基址：GM 覆盖 > 构建注入；非法覆盖直接忽略（不猜）。 */
+export function resolveApiOrigin(
+  store: KeyValueStore,
+  fallback: string = DEFAULT_API_ORIGIN,
+): string {
+  const raw = store.get(STORAGE_KEYS.apiOrigin)
+  if (typeof raw !== "string" || raw.trim() === "") return fallback
+  try {
+    const parsed = new URL(raw.trim())
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return fallback
+    return parsed.origin
+  } catch {
+    return fallback
+  }
+}
+
+/** 浏览器内抓取 OJ 页面：优先同源 fetch（带 Cookie），失败再用 GM_xmlhttpRequest。 */
+export function createBrowserOjFetcher(
+  gm: GmGlobals,
+  fetchImpl: typeof globalThis.fetch | undefined = globalThis.fetch,
+): OjPageFetcher {
+  const viaFetch = async (url: string): Promise<OjPageResponse> => {
+    if (typeof fetchImpl !== "function") throw new Error("fetch 不可用")
+    const response = await fetchImpl(url, {
+      credentials: "include",
+      cache: "no-store",
+      headers: { Accept: "text/html,application/xhtml+xml" },
+    })
+    return {
+      url: response.url || url,
+      status: response.status,
+      text: await response.text(),
+    }
+  }
+  const viaGm = (url: string): Promise<OjPageResponse> => {
+    const request = gm.xmlHttpRequest
+    if (!request) return Promise.reject(new Error("GM_xmlhttpRequest 不可用"))
+    return new Promise<OjPageResponse>((resolve, reject) => {
+      try {
+        request({
+          method: "GET",
+          url,
+          headers: { Accept: "text/html,application/xhtml+xml" },
+          timeout: 20_000,
+          // OJ 页面需要登录态 Cookie；/api/plugin/* 才要求 anonymous:true。
+          anonymous: false,
+          onload: (response) =>
+            resolve({
+              url,
+              status: response.status,
+              text: typeof response.responseText === "string" ? response.responseText : "",
+            }),
+          onerror: () => reject(new Error("OJ 页面网络错误")),
+          ontimeout: () => reject(new Error("OJ 页面请求超时")),
+        })
+      } catch (error) {
+        reject(error instanceof Error ? error : new Error("OJ 页面请求失败"))
+      }
+    })
+  }
+  return async (url) => {
+    try {
+      return await viaFetch(url)
+    } catch (error) {
+      try {
+        return await viaGm(url)
+      } catch {
+        throw error instanceof Error ? error : new Error("OJ 页面请求失败")
+      }
+    }
+  }
+}
+
+export interface UserscriptRuntimeOptions {
+  document?: Document
+  location?: Location
+  gm?: GmGlobals
+  /** 注入面板（测试/模拟）；默认 mountSyncPanel。 */
+  mountPanel?: (options: Parameters<typeof mountSyncPanel>[0]) => SyncPanelHandle
+}
+
+export interface UserscriptRuntime {
+  readonly platform: PluginPlatform
+  readonly apiOrigin: string
+  readonly flow: AuthorizationFlow
+  readonly panel: SyncPanelHandle | null
+  startSync(): Promise<void>
+  pause(): void
+  cancel(): void
+  forget(): void
+  dispose(): void
+  /** 当前进度快照（测试/排障）。 */
+  progress(): SyncProgress
+}
 
 /**
- * 装配协议客户端（不发任何请求）。
- *
- * @param overrides 覆盖默认配置；下一块的 GM_* 设置面板用它注入自定义 API 基址与
- *                  GM_xmlhttpRequest 适配的 fetchImpl。
+ * 装配并启动脚本。任何一步失败都只影响面板文案，不抛到页面控制台（避免污染 OJ 页面）。
  */
-export function bootstrap(overrides: Partial<PluginClientOptions> = {}): UserscriptBootstrap {
-  const apiOrigin = overrides.baseUrl ?? DEFAULT_API_ORIGIN
-  const client = createPluginClient({
-    clientVersion: USERSCRIPT_VERSION,
-    ...overrides,
+export async function startUserscript(
+  input: UserscriptRuntimeOptions = {},
+): Promise<UserscriptRuntime | null> {
+  const document = input.document ?? globalThis.document
+  const location = input.location ?? globalThis.location
+  if (!document || !location) return null
+  const detected = detectPlatform(location as { hostname?: string })
+  if (!detected) return null
+  const platform: PluginPlatform = detected
+
+  const gm = input.gm ?? resolveGmGlobals(globalThis)
+  const store = createKeyValueStore(gm)
+  const apiOrigin = resolveApiOrigin(store)
+  const fetchImpl = resolveFetchImpl(gm)
+  const tokens: TokenStore = createTokenStore(store, apiOrigin)
+  const client: PluginClient = createPluginClient({
     baseUrl: apiOrigin,
+    clientVersion: USERSCRIPT_VERSION,
+    fetchImpl,
   })
-  bootstrapped = {
-    apiOrigin: client.baseUrl,
-    version: USERSCRIPT_VERSION,
-    protocolVersion: client.protocolVersion,
-    client,
+
+  let progress = createInitialProgress(platform)
+  let continuation: SyncContinuation | null = null
+  let running = false
+  let pauseRequested = false
+  let cancelled = false
+  let panel: SyncPanelHandle | null = null
+  let disposed = false
+
+  const lastSuccessKey = STORAGE_KEYS.lastSuccessAt + "." + apiOrigin + "." + platform
+  const requestIdKey = STORAGE_KEYS.requestId + "." + apiOrigin + "." + platform
+  const autoSyncHours = normalizeAutoSyncHours(store.get(STORAGE_KEYS.autoSyncHours))
+
+  const currentToken = (): string | null => {
+    const stored = tokens.load(platform)
+    return stored && !isTokenExpired(stored) ? stored.token : null
   }
-  return bootstrapped
+
+  const render = (): void => {
+    const stored = tokens.load(platform)
+    const valid = stored !== null && !isTokenExpired(stored)
+    panel?.update({
+      progress,
+      authorized: valid,
+      expiresAt: valid && stored ? stored.expiresAt : undefined,
+      platformLabel: PLATFORM_LABEL[platform],
+    })
+  }
+
+  const ensureRequestId = (): string => {
+    const existing = store.get(requestIdKey)
+    if (typeof existing === "string" && existing.length >= 8 && existing.length <= 64)
+      return existing
+    const bytes = new Uint8Array(16)
+    globalThis.crypto.getRandomValues(bytes)
+    let id = ""
+    for (const byte of bytes) id += byte.toString(16).padStart(2, "0")
+    store.set(requestIdKey, id)
+    return id
+  }
+
+  const clearRequestId = (): void => {
+    store.remove(requestIdKey)
+    continuation = null
+  }
+
+  const readLastSuccess = (): number | undefined => {
+    const raw = store.get(lastSuccessKey)
+    return typeof raw === "number" && Number.isFinite(raw) ? raw : undefined
+  }
+
+  async function startSync(reason?: string): Promise<void> {
+    if (running || disposed) return
+    const token = currentToken()
+    if (!token) {
+      progress = {
+        ...progress,
+        phase: "idle",
+        message: "未连接：点「连接 JUFE Algo」打开授权页，完成授权后再同步。",
+      }
+      render()
+      return
+    }
+    running = true
+    pauseRequested = false
+    cancelled = false
+    try {
+      if (reason) progress = { ...progress, message: reason }
+      const origin = PLATFORM_ORIGIN[platform]
+      const fetchPage = createBrowserOjFetcher(gm)
+      const account = await discoverOjAccount({ platform, origin, fetchPage })
+      const source = createOjPageSource({ platform, account, origin, fetchPage })
+      const result = await runSync({
+        client,
+        token,
+        source,
+        requestId: ensureRequestId(),
+        session: continuation,
+        onProgress: (next) => {
+          progress = next
+          render()
+        },
+        shouldPause: () => pauseRequested,
+        isCancelled: () => cancelled,
+      })
+      if (result.status === "completed") {
+        store.set(lastSuccessKey, Date.now())
+        clearRequestId()
+      } else {
+        continuation = result.continuation
+        progress = result.progress
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "同步失败，请稍后重试。"
+      progress = { ...progress, phase: "error", message }
+      continuation = null
+    } finally {
+      running = false
+      render()
+    }
+  }
+
+  const flow: AuthorizationFlow = createAuthorizationFlow({
+    apiOrigin,
+    client,
+    tokens,
+    clientVersion: USERSCRIPT_VERSION,
+    locationOrigin: () => location.origin,
+    openPopup: (url, target, features) => {
+      globalThis.open?.(url, target, features)
+    },
+    onChange: (snapshot) => {
+      progress = { ...progress, message: snapshot.message }
+      render()
+      if (snapshot.phase === "connected") {
+        // 授权页已回传 verifier/领取码并完成换 token：自动开始一次同步。
+        void startSync("授权成功，正在自动同步…")
+      }
+    },
+  })
+
+  const onMessage = (event: MessageEvent): void => {
+    const verdict = flow.acceptMessage(event)
+    if (verdict.accept && (verdict.kind === "pkce" || verdict.kind === "claim")) {
+      // 授权页已把 verifier / 领取码交给脚本：claim 轮询在 flow 内部自动跑。
+      if (verdict.kind === "claim") {
+        progress = { ...progress, message: "已收到授权页的领取码，正在换取设备令牌…" }
+        render()
+      }
+    }
+  }
+  globalThis.addEventListener?.("message", onMessage)
+
+  const onAction = (action: string): void => {
+    switch (action) {
+      case "connect":
+        void flow.begin(platform)
+        break
+      case "sync":
+      case "resume":
+      case "retry":
+        void startSync()
+        break
+      case "pause":
+        pauseRequested = true
+        break
+      case "cancel":
+        cancelled = true
+        break
+      case "forget":
+        tokens.clear(platform)
+        clearRequestId()
+        progress = createInitialProgress(platform)
+        render()
+        break
+      case "close":
+        panel?.toggle(false)
+        break
+      default:
+        break
+    }
+  }
+
+  const mount = input.mountPanel ?? mountSyncPanel
+  panel = mount({
+    document,
+    onAction: (action) => onAction(action),
+    onAutoSyncChange: (hours) =>
+      store.set(STORAGE_KEYS.autoSyncHours, normalizeAutoSyncHours(hours)),
+    autoSyncHours,
+    version: USERSCRIPT_VERSION,
+  })
+  render()
+
+  // 已连接且到自动同步间隔：只在平台页面打开时触发一次（08 §2.9-6）。
+  if (
+    currentToken() &&
+    shouldAutoSync({
+      hours: autoSyncHours,
+      lastSuccessfulSyncAt: readLastSuccess(),
+      now: Date.now(),
+    })
+  ) {
+    void startSync("开始自动同步…")
+  }
+
+  return {
+    platform,
+    apiOrigin,
+    flow,
+    panel,
+    startSync,
+    pause() {
+      pauseRequested = true
+    },
+    cancel() {
+      cancelled = true
+    },
+    forget() {
+      onAction("forget")
+    },
+    dispose() {
+      disposed = true
+      globalThis.removeEventListener?.("message", onMessage)
+      panel?.destroy()
+      panel = null
+    },
+    progress: () => progress,
+  }
 }
 
-/** 读取当前装配结果；尚未装配时为 null（下一块的 UI 用它判断是否已完成初始化）。 */
-export function getBootstrap(): UserscriptBootstrap | null {
-  return bootstrapped
+/** 与旧入口保持兼容：只装配协议客户端，不发请求（供排障/二次开发）。 */
+export function createUserscriptClient(
+  overrides: Parameters<typeof createPluginClient>[0] = { baseUrl: DEFAULT_API_ORIGIN },
+) {
+  const gm = resolveGmGlobals(globalThis)
+  return createPluginClient({ ...overrides, fetchImpl: resolveFetchImpl(gm) })
 }
 
-// IIFE 入口占位：先只装配协议层。UI 与 GM_* 逻辑下一块接在这里。
-// 失败（例如构建期没注入 API 基址）会直接抛出，便于加载时立刻发现配置错误。
-bootstrap()
+// 自动启动：只在洛谷/QOJ 页面生效；失败静默（面板会显示可读状态，不污染控制台）。
+void startUserscript()

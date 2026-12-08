@@ -403,6 +403,59 @@ export const buildPluginDeniedMessage = (state: string, code: string): PluginDen
   code,
 })
 
+/**
+ * 授权页 → 插件（opener）的现网消息类型（W3d-07 / I-172）。
+ *
+ * 注意方向：JUFE 授权页把消息发给**打开它的洛谷/QOJ 窗口**，targetOrigin 必须是
+ * 白名单里的 opener origin；用本站 origin 会被浏览器静默丢弃（I-172 的根因）。
+ * 插件侧 packages/userscript/src/auth.ts 的 AUTHORIZE_MESSAGE_PKCE / CLAIM 必须逐字一致。
+ */
+export const PLUGIN_PKCE_MESSAGE = "jufe-algo:plugin-pkce"
+export const PLUGIN_CLAIM_MESSAGE = "jufe-algo:plugin-claim"
+
+/** 消息里的平台写法（与后端/插件一致，大写）。 */
+export type PluginMessagePlatform = "LUOGU" | "QOJ"
+
+/** PKCE verifier 交接消息：插件据此完成 POST /api/plugin/tokens 的 PKCE 校验。 */
+export interface PluginPkceMessage {
+  type: typeof PLUGIN_PKCE_MESSAGE
+  platform: PluginMessagePlatform
+  code_verifier: string
+}
+
+/** 领取码快路径消息：插件收到后仍走 claim 轮询（08 §2.9-6），手工粘贴只是兜底。 */
+export interface PluginClaimMessage {
+  type: typeof PLUGIN_CLAIM_MESSAGE
+  platform: PluginMessagePlatform
+  claim_code: string
+  /** 领取码过期时间（ISO date-time，可选，仅用于插件展示倒计时）。 */
+  expires_at?: string
+}
+
+export type PluginOpenerMessage = PluginPkceMessage | PluginClaimMessage
+
+/** 构造 verifier 交接消息（平台统一大写，字段名与插件解析一致）。 */
+export const buildPluginPkceMessage = (
+  platform: PluginMessagePlatform,
+  codeVerifier: string,
+): PluginPkceMessage => ({
+  type: PLUGIN_PKCE_MESSAGE,
+  platform,
+  code_verifier: codeVerifier,
+})
+
+/** 构造领取码消息；expires_at 缺省时不带该字段。 */
+export const buildPluginClaimMessage = (
+  platform: PluginMessagePlatform,
+  claimCode: string,
+  expiresAt?: string,
+): PluginClaimMessage => ({
+  type: PLUGIN_CLAIM_MESSAGE,
+  platform,
+  claim_code: claimCode,
+  ...(expiresAt ? { expires_at: expiresAt } : {}),
+})
+
 /** 脚本运行站点（JUFE）origin：脚本侧校验授权页消息 `event.origin` 必须等于它（与脚本 JUFE_AUTH_ORIGIN 一致）。 */
 export const PLUGIN_AUTH_ORIGIN = "https://47.98.117.254"
 
@@ -502,7 +555,7 @@ export interface PluginMessageTarget {
  */
 export const postPluginMessage = (
   target: PluginMessageTarget | null | undefined,
-  message: PluginBridgeMessage,
+  message: PluginBridgeMessage | PluginOpenerMessage,
   targetOrigin: string,
 ): boolean => {
   if (!target || typeof target.postMessage !== "function") return false
@@ -513,6 +566,80 @@ export const postPluginMessage = (
   } catch {
     return false
   }
+}
+
+/**
+ * 把同一批消息投递到多个候选 origin（I-172 的候选回退）。
+ *
+ * 只接受白名单内的精确 origin（去重、拒绝通配），逐个 postMessage；
+ * 浏览器的跨域 postMessage 对不匹配的 origin 是**静默丢弃**（不抛错），
+ * 所以 postedOrigins 表示「已按该 origin 发出」，不保证对方真的接收。
+ * 绝对不要把本站 origin 传进来（白名单会拦下）。
+ */
+export interface PluginOpenerPostResult {
+  /** 实际调用过 postMessage 的 origin（白名单内、去重、保持入参顺序）。 */
+  attemptedOrigins: string[]
+  /** 未抛错的 origin（跨域不匹配时仍可能被浏览器丢弃）。 */
+  postedOrigins: string[]
+}
+
+export const postPluginMessagesToOpener = (
+  target: PluginMessageTarget | null | undefined,
+  messages: readonly PluginOpenerMessage[],
+  origins: readonly string[],
+): PluginOpenerPostResult => {
+  if (!target || typeof target.postMessage !== "function") {
+    // 没有 opener（直接访问本页/被浏览器拦截）：什么都没发，绝不改投别的 origin。
+    return { attemptedOrigins: [], postedOrigins: [] }
+  }
+  const attemptedOrigins: string[] = []
+  const postedOrigins: string[] = []
+  const seen = new Set<string>()
+  for (const candidate of origins) {
+    const origin = normalizePluginOrigin(candidate)
+    if (!origin || seen.has(origin) || !isAllowedPluginOpenerOrigin(origin)) continue
+    seen.add(origin)
+    attemptedOrigins.push(origin)
+    let posted = true
+    for (const message of messages) {
+      if (!postPluginMessage(target, message, origin)) {
+        posted = false
+        break
+      }
+    }
+    if (posted) postedOrigins.push(origin)
+  }
+  return { attemptedOrigins, postedOrigins }
+}
+
+/**
+ * 从授权页的「当前上下文」算出 opener origin 候选（F6/I-172 的唯一入口）。
+ *
+ * 优先级：脚本 window.open 时带的 query.origin → document.referrer 的 origin → 平台候选表；
+ * 三者都过白名单，白名单外一律忽略。页面/组合式函数只允许用本函数的结果当 targetOrigin。
+ */
+export const resolvePluginOpenerOriginsFromContext = (input: {
+  /** location.search（含前导 ?），空串表示没有 query。 */
+  search?: string
+  /** document.referrer（授权页由脚本从洛谷/QOJ 打开，通常带来源页）。 */
+  referrer?: string
+  /** 平台（接受 LUOGU/QOJ/LuoGu 大小写）。 */
+  platform: string
+}): PluginOpenerOriginResolution => {
+  let openerOrigin = ""
+  const search = typeof input.search === "string" ? input.search.trim() : ""
+  if (search) {
+    try {
+      openerOrigin = new URLSearchParams(search).get("origin") ?? ""
+    } catch {
+      openerOrigin = ""
+    }
+  }
+  return resolvePluginOpenerOrigins({
+    openerOrigin,
+    referrer: input.referrer,
+    platform: normalizePluginPlatform(input.platform),
+  })
 }
 
 /** 秒级时间戳归一：兼容 number、protojson 字符串与 RFC3339 字符串；非法 / 非正数返回 0 */
