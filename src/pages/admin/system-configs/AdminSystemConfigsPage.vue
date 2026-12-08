@@ -1,0 +1,178 @@
+<template>
+  <section class="page">
+    <NoPermission v-if="forbidden" description="只有管理员可以查看系统配置。" />
+
+    <template v-else>
+      <header class="page-h">
+        <div>
+          <h2>系统配置</h2>
+          <p class="sub">按 key 维护后台运行参数；列表不回显 value，点 key 查看并编辑。</p>
+        </div>
+        <div class="acts">
+          <AppButton size="sm" :disabled="loading" data-testid="config-refresh" @click="load">
+            刷新
+          </AppButton>
+        </div>
+      </header>
+
+      <p class="sensitive" data-testid="sensitive-note">
+        值含敏感信息，仅管理员可见。保存为整值替换并立即生效，同时写入审计（只记 key，不记 value）。
+      </p>
+
+      <div class="card">
+        <div class="card-b">
+          <SystemConfigTable
+            :rows="rows"
+            :loading="loading"
+            :error-text="errorText"
+            @edit="openEditor"
+            @refresh="load"
+          />
+        </div>
+      </div>
+    </template>
+
+    <SystemConfigEditorDrawer
+      :open="editorOpen"
+      :config-key="editingKey"
+      :detail="detail"
+      :model-value="draft"
+      :loading="detailLoading"
+      :error="detailError"
+      :field-error="fieldError"
+      :save-error="saveError"
+      :saving="saving"
+      @update:model-value="setDraft"
+      @close="closeEditor"
+      @retry="retryDetail"
+      @save="requestSave"
+    />
+
+    <ConfirmDialog
+      :open="confirmOpen"
+      title="确认写入系统配置"
+      :message="confirmMessage"
+      confirm-text="确认写入"
+      :busy="saving"
+      @confirm="commitSave"
+      @cancel="confirmOpen = false"
+    />
+  </section>
+</template>
+
+<script setup lang="ts">
+/**
+ * 后台「系统配置」页（W5 ADM/OPS 系统部分）。
+ *
+ * 权限：仅管理员（路由 adminGuard）；列表 403 → 「无权限」五态。
+ * 敏感值：列表接口契约上不回显 value，只有点开某个 key 才 GET 单键；
+ * 编辑用 textarea JSON 编辑器，提交顺序是「语法校验 → 已知键形状校验 → 二次确认 → PATCH」，
+ * 422/400 归到字段错误。保存成功 toast 提示并刷新列表（更新 updated_at/updated_by）。
+ */
+import { computed, onMounted, ref } from "vue"
+import { SystemConfigEditorDrawer, SystemConfigTable, useSystemConfigs } from "@/features/admin-ops"
+import AppButton from "@/shared/ui/AppButton.vue"
+import ConfirmDialog from "@/shared/ui/ConfirmDialog.vue"
+import NoPermission from "@/shared/ui/states/NoPermission.vue"
+import { toast } from "@/shared/utils/toast"
+
+const {
+  keys,
+  loading,
+  errorText,
+  forbidden,
+  editorOpen,
+  editingKey,
+  detail,
+  detailLoading,
+  detailError,
+  draft,
+  fieldError,
+  saveError,
+  saving,
+  load,
+  openEditor,
+  retryDetail,
+  closeEditor,
+  setDraft,
+  prepareSave,
+  save,
+} = useSystemConfigs()
+
+/** AppTable 的行类型是 Record<string, unknown>，这里做一次只读投影 */
+const rows = computed(() => keys.value as unknown as Record<string, unknown>[])
+
+const confirmOpen = ref(false)
+const confirmMessage = computed(
+  () =>
+    `将整值替换系统配置「${editingKey.value}」的 value，保存后立即生效。` +
+    "确认写入？（审计只记录 key，不记录 value）",
+)
+
+/** 保存前先跑纯前端校验；通过才弹二次确认 */
+const requestSave = (): void => {
+  if (saving.value) return
+  if (prepareSave()) confirmOpen.value = true
+}
+
+const commitSave = async (): Promise<void> => {
+  confirmOpen.value = false
+  const saved = await save()
+  if (!saved) return
+  toast.success("系统配置已保存")
+  closeEditor()
+  await load()
+}
+
+onMounted(() => {
+  void load()
+})
+</script>
+
+<style scoped>
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.page-h {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.page-h h2 {
+  margin: 0 0 4px;
+  font-size: 18px;
+  font-weight: var(--fw-bold);
+  color: var(--ink);
+}
+.sub {
+  margin: 0;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+.acts {
+  display: flex;
+  gap: 8px;
+}
+.sensitive {
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-ctl);
+  background: color-mix(in srgb, var(--warn) 12%, transparent);
+  color: var(--warn);
+  font-size: 12px;
+  line-height: 18px;
+}
+.card {
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  background: var(--card);
+}
+.card-b {
+  padding: 16px;
+}
+</style>
