@@ -342,6 +342,299 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  "/api/submissions": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * 提交记录列表
+     * @description 分页返回提交记录；本人或 staff 可查（08 §0.1）。游标为 opaque base64url，客户端不得解析。
+     *     **力扣没有提交明细**（只聚合汇总）：platform=LEETCODE 时 items 为空且 availability.history_available=false；
+     *     混合筛选时该平台同样被排除并列入 availability.excluded_platforms —— 不用 0 或空数组冒充「有数据」。
+     */
+    get: operations["getSubmissions"]
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  "/api/submissions/{id}": {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 提交记录 UUIDv7。 */
+        id: string
+      }
+      cookie?: never
+    }
+    /**
+     * 提交详情
+     * @description 本人或 staff 可读；无权查看与不存在**一律 404**，不泄露存在性（08 §0.1）。
+     */
+    get: operations["getSubmission"]
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  "/api/users/{id}/statistics": {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 用户 UUIDv7。 */
+        id: string
+      }
+      cookie?: never
+    }
+    /**
+     * 个人统计
+     * @description 08 §2.1-1 的唯一统计入口，数字全部由 OJD 计算，前端不二次计算。
+     *     生涯 AC：非力扣 = solved_problems 行数；力扣 = GREATEST(platform_stats.total_ac, 力扣 solved 行数)（08 §1.2）。
+     */
+    get: operations["getUserStatistics"]
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  "/api/users/{id}/statistics/heatmap": {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 用户 UUIDv7。 */
+        id: string
+      }
+      cookie?: never
+    }
+    /**
+     * 个人热力图
+     * @description 08 §1.2 heatmap_daily：按 Asia/Shanghai 日期聚合；AC 模式按 distinct(platform,problem_key)，**排除力扣 AC 明细**。
+     *     被排除的平台在 excluded_platforms 显式列出，缺数据不表达成 0。缺省区间为最近 365 天。
+     */
+    get: operations["getUserStatisticsHeatmap"]
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  "/api/users/{id}/statistics/platforms": {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 用户 UUIDv7。 */
+        id: string
+      }
+      cookie?: never
+    }
+    /**
+     * 个人分平台统计
+     * @description 每平台一行。**能力差异显式表达**：力扣没有提交流水与当日 AC 明细，其行 submit_history_available=false、
+     *     daily_ac_available=false，total_ac 来自聚合表；未绑定平台 bound=false 且数值字段为 null（不是 0）。
+     */
+    get: operations["getUserStatisticsPlatforms"]
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  "/api/classes/{id}/statistics": {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 班级 UUIDv7。 */
+        id: string
+      }
+      cookie?: never
+    }
+    /**
+     * 班级统计
+     * @description 班级聚合（合计/人均/本周/成员数）；成员按当前 memberships 实时解析（08 §1.2）。登录用户可读公开字段（08 §0.1）。
+     */
+    get: operations["getClassStatistics"]
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  "/api/teams/{id}/statistics": {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 团队 UUIDv7。 */
+        id: string
+      }
+      cookie?: never
+    }
+    /**
+     * 团队统计
+     * @description 团队聚合（totalAc/weekAc/avgAc/activeMembers/members）；已解散团队仍可查历史数据。
+     */
+    get: operations["getTeamStatistics"]
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  "/api/rankings": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * 排行榜
+     * @description 读 ojdata 排行榜快照（60s TTL，08 §1.2）。scope=CLASS/TEAM 必须给 scope_id；scope=GLOBAL 不得给 scope_id
+     *     （与 DB CHECK 同义，违反返回 400）。统一资格：ACTIVE、未删除、非 TEACHER、非测试号。
+     */
+    get: operations["getRankings"]
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  "/api/achievements": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * 成就定义与进度
+     * @description 返回 48 条成就规则定义 + 当前用户进度/解锁时间（附录 G）。后端是唯一计算者。
+     *     **隐藏成就未解锁时不返回触发条件与描述**，仅 key/hidden=true/进度。rule_version 标识规则口径版本；
+     *     解锁行带 source（ALGO/ADMIN/BACKFILL）。
+     */
+    get: operations["getAchievements"]
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  "/api/contests": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * 参赛记录列表
+     * @description 本人或 staff 可查（08 §0.1）；按 start_at 倒序 keyset 分页；phase 为计算值（不落库）。
+     */
+    get: operations["getContests"]
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  "/api/contests/{id}/matrix": {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 站内比赛 UUIDv7（ojdata.contests.id）。 */
+        id: string
+      }
+      cookie?: never
+    }
+    /**
+     * 比赛站内榜
+     * @description 站内聚合：每题 AC 人数、个人 AC、站内排名（08 §2.20-3）。外部题表/官方名次由 OJI 拉取并缓存、**不落库**；
+     *     无官方名次的平台 official_rank_available=false，official_rank 为 null 而非 0。
+     */
+    get: operations["getContestMatrix"]
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  "/api/contest-calendar": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * 比赛赛历
+     * @description 平台赛历（ojdata.contest_calendar；只 upsert 不删，过期行保留）。
+     *     **分页统一用 keyset 游标**（不沿用 v1 的 limit/offset：契约统一 opaque cursor，避免深分页与总数扫描）；
+     *     排序 start_at ASC，并列 (platform, external_contest_id)。缺省区间 now-7d..now+30d。
+     */
+    get: operations["getContestCalendar"]
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  "/api/problems/resolve": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * 题目链接/文本解析（无写库）
+     * @description 把粘贴的题目链接或文本解析成 平台 + 题目 key + 题名 + 规范化 URL（08 §2.23；W3a-06 任务项粘贴解析）。
+     *     内部用 ojkit 纯函数：**不查库、不写库**；无法识别的输入在 items 中 recognized=false 且不回填字段。
+     */
+    post: operations["postProblemsResolve"]
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
 }
 export type webhooks = Record<string, never>
 export interface components {
@@ -754,6 +1047,329 @@ export interface components {
     /** @description 提交名单批次；只允许 status=COMMITTED（CAS PREVIEWED→COMMITTED）。 */
     RosterImportPatchRequest: {
       status: components["schemas"]["RosterImportCommitStatus"]
+    }
+    /**
+     * @description OJ 平台（07 §3.6 / ADR-018 的 6 平台；力扣只支持中国站 leetcode.cn）。数据库侧为 ojdata.*.platform CHECK 枚举。
+     * @example CODEFORCES
+     * @enum {string}
+     */
+    Platform: "CODEFORCES" | "ATCODER" | "NOWCODER" | "LUOGU" | "QOJ" | "LEETCODE"
+    /**
+     * @description 判题结果（ojdata.submissions.verdict CHECK）。AC=通过；其余为失败详情；UNKNOWN=平台未给出可识别状态。
+     * @example AC
+     * @enum {string}
+     */
+    Verdict:
+      | "AC"
+      | "WRONG_ANSWER"
+      | "TIME_LIMIT_EXCEEDED"
+      | "MEMORY_LIMIT_EXCEEDED"
+      | "RUNTIME_ERROR"
+      | "COMPILE_ERROR"
+      | "OUTPUT_LIMIT_EXCEEDED"
+      | "PRESENTATION_ERROR"
+      | "UNKNOWN"
+    /** @description 提交记录（ojdata.submissions；不写合成行）。 */
+    Submission: {
+      /** Format: uuid */
+      id: string
+      /** Format: uuid */
+      user_id: string
+      platform: components["schemas"]["Platform"]
+      problem_key: string
+      problem_name?: string
+      external_submit_id?: string
+      verdict: components["schemas"]["Verdict"]
+      language?: string
+      /** Format: date-time */
+      submitted_at: string
+      contest_id?: string
+      /** Format: date-time */
+      created_at?: string
+    }
+    /** @description 提交明细能力声明：力扣没有提交流水，读取时必须显式说明而不是返回看起来正常的空结果。 */
+    SubmissionAvailability: {
+      history_available: boolean
+      excluded_platforms: components["schemas"]["Platform"][]
+      reason?: string | null
+    }
+    /** @description 提交记录页；availability 说明数据能力，不用 0/空数组冒充缺失数据。 */
+    SubmissionsPage: {
+      items: components["schemas"]["Submission"][]
+      availability: components["schemas"]["SubmissionAvailability"]
+      self: string
+      first: string
+      prev?: string | null
+      next?: string | null
+      last: string
+    }
+    /**
+     * @description 统计周期（08 §2.1 第 1 条：today|week|month|year|career，对外用大写）。
+     *     与 07 无关（不落库）；CAREER 为全期，其余按 Asia/Shanghai 自然日边界计算。
+     * @example CAREER
+     * @enum {string}
+     */
+    StatsPeriod: "TODAY" | "WEEK" | "MONTH" | "YEAR" | "CAREER"
+    /** @description 统计能力声明：力扣无提交流水、无当日 AC 明细，相关维度必须在响应里说明。 */
+    StatisticsAvailability: {
+      submit_history_available: boolean
+      ac_detail_available: boolean
+      excluded_platforms: components["schemas"]["Platform"][]
+    }
+    /** @description 个人统计（OJD 唯一口径；前端不二次计算）。 */
+    UserStatistics: {
+      /** Format: uuid */
+      user_id: string
+      period: components["schemas"]["StatsPeriod"]
+      career_ac: number
+      period_ac: number
+      period_submits: number
+      solved_problems?: number
+      active_days?: number
+      /** Format: date-time */
+      last_submit_at?: string | null
+      availability?: components["schemas"]["StatisticsAvailability"]
+    }
+    /**
+     * @description 热力图模式（08 §1.2 heatmap_daily）。AC 模式按 distinct(platform,problem_key) 计数，**不含力扣 AC 明细**。
+     * @example SUBMIT
+     * @enum {string}
+     */
+    HeatmapMode: "SUBMIT" | "AC"
+    /** @description 单日计数；AC 不可得时为 null。 */
+    HeatmapDay: {
+      /** Format: date */
+      date: string
+      submits: number
+      ac?: number | null
+    }
+    /** @description 区间合计。 */
+    HeatmapTotals: {
+      submits: number
+      ac?: number | null
+    }
+    /** @description 热力图（Asia/Shanghai 自然日）。 */
+    Heatmap: {
+      /** Format: date */
+      from: string
+      /** Format: date */
+      to: string
+      mode: components["schemas"]["HeatmapMode"]
+      days: components["schemas"]["HeatmapDay"][]
+      totals?: components["schemas"]["HeatmapTotals"]
+      availability: components["schemas"]["StatisticsAvailability"]
+    }
+    /** @description 单平台统计；未绑定平台数值为 null（不是 0），力扣能力差异显式声明。 */
+    PlatformStatistics: {
+      platform: components["schemas"]["Platform"]
+      bound: boolean
+      total_ac?: number | null
+      total_submits?: number | null
+      ac_submits?: number | null
+      submit_history_available?: boolean
+      daily_ac_available?: boolean
+      /** Format: date-time */
+      updated_at?: string | null
+    }
+    /** @description 分平台统计。 */
+    PlatformStatisticsList: {
+      items: components["schemas"]["PlatformStatistics"][]
+    }
+    /** @description 班级统计（成员按当前 memberships 实时解析）。 */
+    ClassStatistics: {
+      /** Format: uuid */
+      class_id: string
+      class_name: string
+      members: number
+      total_ac: number
+      avg_ac: number
+      week_ac: number
+      active_members?: number
+    }
+    /** @description 团队统计。 */
+    TeamStatistics: {
+      /** Format: uuid */
+      team_id: string
+      team_name: string
+      members: number
+      total_ac: number
+      week_ac: number
+      avg_ac: number
+      active_members?: number
+    }
+    /**
+     * @description 排行榜范围（ojdata.ranking_snapshots.scope_type CHECK）。GLOBAL=全站；CLASS/TEAM 需 scope_id，且 GLOBAL 必须不带 scope_id（DB CHECK 同义）。
+     * @example GLOBAL
+     * @enum {string}
+     */
+    RankingScope: "GLOBAL" | "CLASS" | "TEAM"
+    /**
+     * @description 排行榜周期（ojdata.ranking_snapshots.period CHECK）：CAREER=生涯；WEEK=本周（Asia/Shanghai 周一起算）。
+     * @example CAREER
+     * @enum {string}
+     */
+    RankingPeriod: "CAREER" | "WEEK"
+    /** @description 排行榜行（GLOBAL/CLASS/TEAM 共用；组织字段为空表示不适用）。 */
+    RankingRow: {
+      rank: number
+      /** Format: uuid */
+      user_id: string
+      username: string
+      name: string
+      role: components["schemas"]["UserRole"]
+      /** Format: uuid */
+      class_id?: string | null
+      class_name?: string | null
+      /** Format: uuid */
+      team_id?: string | null
+      team_name?: string | null
+      score: number
+      week_score?: number
+      /** Format: date-time */
+      last_submit_at?: string | null
+    }
+    /** @description 排行榜页（读快照；含生成/过期时间）。 */
+    RankingsPage: {
+      items: components["schemas"]["RankingRow"][]
+      scope: components["schemas"]["RankingScope"]
+      period: components["schemas"]["RankingPeriod"]
+      /** Format: date-time */
+      generated_at: string
+      /** Format: date-time */
+      expires_at: string
+      self: string
+      first: string
+      prev?: string | null
+      next?: string | null
+      last: string
+    }
+    /** @description 单条成就。隐藏且未解锁时 description/target 为 null（08 §1.3-4 不泄露条件）。 */
+    AchievementItem: {
+      key: string
+      title: string
+      description?: string | null
+      hidden: boolean
+      unlocked: boolean
+      /** Format: date-time */
+      unlocked_at?: string | null
+      /** @enum {string|null} */
+      source?: "ALGO" | "ADMIN" | "BACKFILL" | null
+      progress: number
+      target?: number | null
+    }
+    /** @description 成就定义 + 当前用户进度。 */
+    AchievementsResponse: {
+      rule_version: string
+      items: components["schemas"]["AchievementItem"][]
+    }
+    /**
+     * @description 比赛阶段（**计算值，不落库**）：UPCOMING=未开始；RUNNING=进行中；FINISHED=已结束。
+     *     由 start_at/end_at 与当前时间比较得出；end_at 为 null 时按「进行中/已开始」处理。
+     * @example FINISHED
+     * @enum {string}
+     */
+    ContestPhase: "UPCOMING" | "RUNNING" | "FINISHED"
+    /** @description 站内比赛 + 个人参赛成绩。 */
+    Contest: {
+      /** Format: uuid */
+      id: string
+      platform: components["schemas"]["Platform"]
+      external_contest_id?: string
+      name: string
+      url?: string
+      /** Format: date-time */
+      start_at: string
+      /** Format: date-time */
+      end_at?: string | null
+      phase: components["schemas"]["ContestPhase"]
+      total_count?: number
+      rank?: number | null
+      ac_count?: number | null
+      official_rank_available: boolean
+    }
+    /** @description 参赛记录页。 */
+    ContestsPage: {
+      items: components["schemas"]["Contest"][]
+      self: string
+      first: string
+      prev?: string | null
+      next?: string | null
+      last: string
+    }
+    /** @description 题列表项（来自外部题表缓存）。 */
+    ContestMatrixProblem: {
+      problem_key: string
+      problem_name?: string
+      ac_count: number
+    }
+    /** @description 站内榜一行。 */
+    ContestMatrixRow: {
+      /** Format: uuid */
+      user_id: string
+      username: string
+      name: string
+      class_name?: string | null
+      ac_count: number
+      rank?: number | null
+      official_rank?: number | null
+    }
+    /** @description 比赛站内榜（外部数据由 OJI 拉取、不落库）。 */
+    ContestMatrix: {
+      /** Format: uuid */
+      contest_id: string
+      platform: components["schemas"]["Platform"]
+      problems: components["schemas"]["ContestMatrixProblem"][]
+      rows: components["schemas"]["ContestMatrixRow"][]
+      official_rank_available: boolean
+      /** Format: date-time */
+      generated_at: string
+    }
+    /** @description 赛历条目（ojdata.contest_calendar；只 upsert 不删）。 */
+    CalendarEntry: {
+      /** Format: uuid */
+      id: string
+      platform: components["schemas"]["Platform"]
+      external_contest_id: string
+      title: string
+      url?: string
+      /** Format: date-time */
+      start_at: string
+      /** Format: date-time */
+      end_at: string
+      duration_seconds?: number
+      phase: components["schemas"]["ContestPhase"]
+      rule_type?: string
+      kind?: string
+      /** Format: date-time */
+      last_seen_at?: string
+    }
+    /** @description 赛历页（keyset 游标）。 */
+    ContestCalendarPage: {
+      items: components["schemas"]["CalendarEntry"][]
+      self: string
+      first: string
+      prev?: string | null
+      next?: string | null
+      last: string
+    }
+    /** @description 题目解析请求：urls 或 text 至少给一个（都为空返回 400）。 */
+    ProblemResolveRequest: {
+      urls: string[]
+      text?: string | null
+    }
+    /** @description 单条解析结果；未识别时 recognized=false 且其余字段为 null。 */
+    ProblemResolveItem: {
+      input: string
+      recognized: boolean
+      /** @enum {string|null} */
+      platform?: "CODEFORCES" | "ATCODER" | "NOWCODER" | "LUOGU" | "QOJ" | "LEETCODE" | null
+      problem_key?: string | null
+      problem_name?: string | null
+      url?: string | null
+    }
+    /** @description 解析结果（顺序与输入一致）。 */
+    ProblemResolveResponse: {
+      items: components["schemas"]["ProblemResolveItem"][]
     }
   }
   responses: {
@@ -1596,6 +2212,396 @@ export interface operations {
       400: components["responses"]["BadRequest"]
       401: components["responses"]["Unauthenticated"]
       403: components["responses"]["Forbidden"]
+    }
+  }
+  getSubmissions: {
+    parameters: {
+      query?: {
+        /** @description 页大小（1..100，默认 20）。 */
+        limit?: number
+        /** @description 不透明游标（base64url）；首次省略，下一页取响应 next 链接。 */
+        cursor?: string
+        /** @description 按用户过滤；缺省当前登录用户。查看他人需 staff 权限。 */
+        user_id?: string
+        /** @description 按平台过滤。 */
+        platform?: components["schemas"]["Platform"]
+        /** @description 按判题结果过滤。 */
+        verdict?: components["schemas"]["Verdict"]
+        /** @description 按平台比赛号过滤（平台内标识，非站内 UUID）。 */
+        contest_id?: string
+        /** @description 提交时间下界（含），RFC 3339。 */
+        from?: string
+        /** @description 提交时间上界（含），RFC 3339。 */
+        to?: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 提交记录页（含能力声明） */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["SubmissionsPage"]
+        }
+      }
+      400: components["responses"]["BadRequest"]
+      401: components["responses"]["Unauthenticated"]
+      403: components["responses"]["Forbidden"]
+    }
+  }
+  getSubmission: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 提交记录 UUIDv7。 */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 提交详情 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["Submission"]
+        }
+      }
+      400: components["responses"]["BadRequest"]
+      401: components["responses"]["Unauthenticated"]
+      404: components["responses"]["NotFound"]
+    }
+  }
+  getUserStatistics: {
+    parameters: {
+      query?: {
+        /** @description 统计周期。 */
+        period?: components["schemas"]["StatsPeriod"]
+      }
+      header?: never
+      path: {
+        /** @description 用户 UUIDv7。 */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 个人统计 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["UserStatistics"]
+        }
+      }
+      400: components["responses"]["BadRequest"]
+      401: components["responses"]["Unauthenticated"]
+      403: components["responses"]["Forbidden"]
+      404: components["responses"]["NotFound"]
+    }
+  }
+  getUserStatisticsHeatmap: {
+    parameters: {
+      query: {
+        /** @description 区间起（含），date（Asia/Shanghai）。 */
+        from: string
+        /** @description 区间止（含），date；跨度上限 366 天。 */
+        to: string
+        /** @description 计数模式；缺省 SUBMIT。 */
+        mode?: components["schemas"]["HeatmapMode"]
+      }
+      header?: never
+      path: {
+        /** @description 用户 UUIDv7。 */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 热力图数据 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["Heatmap"]
+        }
+      }
+      400: components["responses"]["BadRequest"]
+      401: components["responses"]["Unauthenticated"]
+      403: components["responses"]["Forbidden"]
+      404: components["responses"]["NotFound"]
+    }
+  }
+  getUserStatisticsPlatforms: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 用户 UUIDv7。 */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 分平台统计 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["PlatformStatisticsList"]
+        }
+      }
+      400: components["responses"]["BadRequest"]
+      401: components["responses"]["Unauthenticated"]
+      403: components["responses"]["Forbidden"]
+      404: components["responses"]["NotFound"]
+    }
+  }
+  getClassStatistics: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 班级 UUIDv7。 */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 班级统计 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ClassStatistics"]
+        }
+      }
+      400: components["responses"]["BadRequest"]
+      401: components["responses"]["Unauthenticated"]
+      403: components["responses"]["Forbidden"]
+      404: components["responses"]["NotFound"]
+    }
+  }
+  getTeamStatistics: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 团队 UUIDv7。 */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 团队统计 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["TeamStatistics"]
+        }
+      }
+      400: components["responses"]["BadRequest"]
+      401: components["responses"]["Unauthenticated"]
+      403: components["responses"]["Forbidden"]
+      404: components["responses"]["NotFound"]
+    }
+  }
+  getRankings: {
+    parameters: {
+      query?: {
+        /** @description 排行榜范围；缺省 GLOBAL。 */
+        scope?: components["schemas"]["RankingScope"]
+        /** @description 范围实体 id（scope=CLASS/TEAM 必填；GLOBAL 禁止）。 */
+        scope_id?: string
+        /** @description 周期；缺省 CAREER。 */
+        period?: components["schemas"]["RankingPeriod"]
+        /** @description 页大小（1..100，默认 20）。 */
+        limit?: number
+        /** @description 不透明游标（base64url）；非法/过期返回 400。 */
+        cursor?: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 排行榜页 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["RankingsPage"]
+        }
+      }
+      400: components["responses"]["BadRequest"]
+      401: components["responses"]["Unauthenticated"]
+    }
+  }
+  getAchievements: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 成就列表（含用户进度） */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["AchievementsResponse"]
+        }
+      }
+      401: components["responses"]["Unauthenticated"]
+    }
+  }
+  getContests: {
+    parameters: {
+      query?: {
+        /** @description 页大小（1..100，默认 20）。 */
+        limit?: number
+        /** @description 不透明游标（base64url）。 */
+        cursor?: string
+        /** @description 按用户过滤；缺省当前用户。 */
+        user_id?: string
+        /** @description 按平台过滤。 */
+        platform?: components["schemas"]["Platform"]
+        /** @description 按阶段过滤（计算值）。 */
+        phase?: components["schemas"]["ContestPhase"]
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 参赛记录页 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ContestsPage"]
+        }
+      }
+      400: components["responses"]["BadRequest"]
+      401: components["responses"]["Unauthenticated"]
+      403: components["responses"]["Forbidden"]
+    }
+  }
+  getContestMatrix: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 站内比赛 UUIDv7（ojdata.contests.id）。 */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 比赛站内榜 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ContestMatrix"]
+        }
+      }
+      400: components["responses"]["BadRequest"]
+      401: components["responses"]["Unauthenticated"]
+      403: components["responses"]["Forbidden"]
+      404: components["responses"]["NotFound"]
+    }
+  }
+  getContestCalendar: {
+    parameters: {
+      query?: {
+        /** @description 区间起（含），RFC 3339；缺省 now-7d。 */
+        from?: string
+        /** @description 区间止（含），RFC 3339；缺省 now+30d。 */
+        to?: string
+        /** @description 按平台过滤。 */
+        platform?: components["schemas"]["Platform"]
+        /** @description 按阶段过滤（计算值）。 */
+        phase?: components["schemas"]["ContestPhase"]
+        /** @description 页大小（1..200，默认 50）。 */
+        limit?: number
+        /** @description 不透明游标（base64url）。 */
+        cursor?: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 赛历页 */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ContestCalendarPage"]
+        }
+      }
+      400: components["responses"]["BadRequest"]
+      401: components["responses"]["Unauthenticated"]
+    }
+  }
+  postProblemsResolve: {
+    parameters: {
+      query?: never
+      header: {
+        /** @description CSRF 双提交令牌；值来自 GET /api/auth/session 返回的 csrf_token，Cookie 认证的不安全方法必填。 */
+        "X-CSRF-Token": components["parameters"]["CsrfToken"]
+      }
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ProblemResolveRequest"]
+      }
+    }
+    responses: {
+      /** @description 解析结果（200 而非 201：无资源创建） */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ProblemResolveResponse"]
+        }
+      }
+      400: components["responses"]["BadRequest"]
+      401: components["responses"]["Unauthenticated"]
     }
   }
 }
