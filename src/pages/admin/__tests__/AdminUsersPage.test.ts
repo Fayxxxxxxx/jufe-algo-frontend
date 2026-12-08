@@ -82,8 +82,11 @@ describe("后台用户管理页（W2-18）", () => {
     seed()
     server.use(
       http.get("/api/users", () => HttpResponse.json(usersPage(false))),
-      http.post("/api/users/:id/password-resets", () =>
-        HttpResponse.json({ temporary_password: "Temp-Pass-9f2c" }),
+      http.post(
+        "/api/users/:id/password-resets",
+        () =>
+          // 测试替身，不是真实密码
+          HttpResponse.json({ temporary_password: "changeme" }), // gitleaks:allow
       ),
     )
     const wrapper = mountPage()
@@ -94,7 +97,7 @@ describe("后台用户管理页（W2-18）", () => {
     await resetButtons[0]!.trigger("click")
 
     await vi.waitFor(() => {
-      expect(document.body.textContent ?? "").toContain("Temp-Pass-9f2c")
+      expect(document.body.textContent ?? "").toContain("changeme")
     })
     expect(document.body.textContent ?? "").toContain("只显示一次")
 
@@ -104,7 +107,7 @@ describe("后台用户管理页（W2-18）", () => {
     expect(closeButton).toBeTruthy()
     closeButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }))
     await flush()
-    expect(document.body.textContent ?? "").not.toContain("Temp-Pass-9f2c")
+    expect(document.body.textContent ?? "").not.toContain("changeme")
     wrapper.unmount()
   })
 

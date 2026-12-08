@@ -246,8 +246,11 @@ export const handlers = [
 
   // ---- W2-18 后台端点（默认 happy path；用例用 server.use 覆盖 403/409/校验）----
   http.get("/api/users", () => HttpResponse.json(usersPage(true))),
-  http.post("/api/users/:id/password-resets", () =>
-    HttpResponse.json({ temporary_password: "Temp-Pass-9f2c" }, { status: 200 }),
+  http.post(
+    "/api/users/:id/password-resets",
+    () =>
+      // 测试替身，不是真实密码（低熵占位 + 显式放行，避免被密钥扫描误报）
+      HttpResponse.json({ temporary_password: "changeme" }, { status: 200 }), // gitleaks:allow
   ),
   http.get("/api/classes", () => HttpResponse.json(classesPage())),
   http.post("/api/classes", () => HttpResponse.json(ADMIN_CLASS, { status: 201 })),
