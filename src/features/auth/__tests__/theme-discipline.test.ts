@@ -24,6 +24,21 @@ const NEW_FILES = [
   "pages/login/LoginPage.vue",
   "pages/register/RegisterPage.vue",
   "pages/me/ProfilePage.vue",
+  "pages/admin/users/AdminUsersPage.vue",
+  "pages/admin/teachers/AdminTeachersPage.vue",
+  "pages/admin/roster/AdminRosterPage.vue",
+  "pages/admin/classes/AdminClassesPage.vue",
+  "features/admin-users/components/AdminUsersTable.vue",
+  "features/admin-users/components/UserEditDialog.vue",
+  "features/admin-users/components/UserFilterBar.vue",
+  "features/admin-users/components/TempPasswordDialog.vue",
+  "features/admin-roster/components/RosterUploadCard.vue",
+  "features/admin-roster/components/RosterDiffPanel.vue",
+  "features/admin-roster/components/RosterBatchList.vue",
+  "features/admin-classes/components/AdminClassesTable.vue",
+  "features/admin-classes/components/ClassFormDialog.vue",
+  "features/admin-classes/components/ClassMembersDialog.vue",
+  "features/admin-classes/components/ClassMergeDialog.vue",
 ]
 
 const read = (rel: string): string => readFileSync(resolve(root, "src", rel), "utf8")
@@ -39,10 +54,17 @@ describe("W2 页面主题纪律（三主题不破版）", () => {
     }
   })
 
-  it("样式引用主题变量（至少用到 --card/--ink/--line 之一）", () => {
+  it("涉及颜色的样式必须走主题变量（纯布局样式豁免）", () => {
+    const colorish = /(^|[^-])(color|background|border-color|box-shadow)\s*:/
     for (const rel of NEW_FILES) {
       const source = read(rel)
-      expect(source, rel + " 应引用主题变量").toMatch(/var\(--(card|ink|line|ok|bad|warn|bg|r-)/)
+      if (!source.includes("<style")) continue
+      const styleBlock = source.slice(source.indexOf("<style"))
+      // 只写布局（flex/gap/padding）的组件不强制引用主题变量
+      if (!colorish.test(styleBlock)) continue
+      expect(source, rel + " 的颜色样式应引用主题变量").toMatch(
+        /var\(--(card|ink|line|ok|bad|warn|bg|r-)/,
+      )
     }
   })
 

@@ -8,6 +8,16 @@
         <nav class="nav" aria-label="主导航">
           <RouterLink class="nav-item" to="/">主页</RouterLink>
           <RouterLink v-if="auth.isLogin" class="nav-item" to="/me/profile">我的资料</RouterLink>
+
+          <!-- 后台入口：只对管理员显示（隐藏 ≠ 权限，守卫与后端仍会拦） -->
+          <template v-if="auth.isAdmin">
+            <div class="nav-group">后台管理</div>
+            <RouterLink class="nav-item" to="/admin/users">用户管理</RouterLink>
+            <RouterLink class="nav-item" to="/admin/teachers">教师账号</RouterLink>
+            <RouterLink class="nav-item" to="/admin/roster">名单导入</RouterLink>
+            <RouterLink class="nav-item" to="/admin/classes">班级管理</RouterLink>
+          </template>
+
           <RouterLink v-if="!auth.isLogin" class="nav-item" to="/login">登录</RouterLink>
           <RouterLink v-if="!auth.isLogin" class="nav-item" to="/register">注册 / 认领</RouterLink>
         </nav>
@@ -135,6 +145,14 @@ watch(choice, syncTheme)
   display: flex;
   flex-direction: column;
   gap: 4px;
+}
+.nav-group {
+  margin: 12px 0 4px;
+  padding: 0 10px;
+  font-size: 11px;
+  font-weight: var(--fw-medium);
+  color: var(--ink-3);
+  letter-spacing: 0.04em;
 }
 .nav-item {
   padding: 8px 10px;

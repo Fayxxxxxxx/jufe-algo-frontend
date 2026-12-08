@@ -24,6 +24,12 @@ const buildRouter = (): Router => {
       { path: "/403", name: "Forbidden", component: { template: "<div>403</div>" } },
       { path: "/me/profile", name: "Profile", component: { template: "<div>profile</div>" } },
       {
+        path: "/admin/users",
+        name: "AdminUsers",
+        component: { template: "<div>admin</div>" },
+        meta: { adminGuard: true },
+      },
+      {
         path: "/dashboard",
         name: "Dashboard",
         component: { template: "<div>dash</div>" },
@@ -51,6 +57,9 @@ const buildRouter = (): Router => {
     ) {
       return { path: "/me/profile", query: { mustChange: "1" } }
     }
+    if (to.meta.adminGuard === true && !auth.isAdmin) {
+      return { name: "Forbidden", query: { from: to.fullPath, reason: "admin" } }
+    }
     if (to.meta.requiresRole === "admin" && !auth.isAdmin) return { name: "Forbidden" }
     if (to.meta.requiresRole === "staff" && !auth.isStaff) return { name: "Forbidden" }
     return true
@@ -69,6 +78,41 @@ const SESSION = (role: string, mustChangePassword = false) => ({
   },
   csrf_token: "d".repeat(64),
   must_change_password: mustChangePassword,
+})
+
+describe("后台 adminGuard（W2-18）", () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+  })
+
+  it("非管理员访问 /admin/* → /403（显式页，不静默回首页）", async () => {
+    server.use(http.get("/api/auth/session", () => HttpResponse.json(SESSION("STUDENT"))))
+    const router = buildRouter()
+    await router.push("/admin/users")
+    expect(router.currentRoute.value.name).toBe("Forbidden")
+    expect(router.currentRoute.value.query.reason).toBe("admin")
+  })
+
+  it("教师/助教访问 /admin/* 同样 403（后台只放管理员）", async () => {
+    server.use(http.get("/api/auth/session", () => HttpResponse.json(SESSION("TEACHER"))))
+    const router = buildRouter()
+    await router.push("/admin/users")
+    expect(router.currentRoute.value.name).toBe("Forbidden")
+  })
+
+  it("管理员访问 /admin/* 放行", async () => {
+    server.use(http.get("/api/auth/session", () => HttpResponse.json(SESSION("ADMIN"))))
+    const router = buildRouter()
+    await router.push("/admin/users")
+    expect(router.currentRoute.value.name).toBe("AdminUsers")
+  })
+
+  it("未登录访问 /admin/* → 先跳登录并带 redirect（不给 403）", async () => {
+    const router = buildRouter()
+    await router.push("/admin/users")
+    expect(router.currentRoute.value.name).toBe("Login")
+    expect(router.currentRoute.value.query.redirect).toBe("/admin/users")
+  })
 })
 
 describe("初始密码强制改密守卫（W2-17）", () => {

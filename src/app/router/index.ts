@@ -16,6 +16,8 @@ declare module "vue-router" {
     public?: boolean
     /** 角色要求：staff（助教/管理员/教师）或 admin（仅管理员） */
     requiresRole?: "staff" | "admin"
+    /** 后台页专用守卫：非管理员直接 403 页（不静默回首页，08 §2.19） */
+    adminGuard?: boolean
     /** 顶栏标题（壳的文案唯一来源） */
     title?: string
     /** 顶栏副标题 */
@@ -48,6 +50,30 @@ const routes: RouteRecordRaw[] = [
     name: "Profile",
     component: () => import("@/pages/me/ProfilePage.vue"),
     meta: { title: "我的资料", subtitle: "账号 · 学籍 · 密码" },
+  },
+  {
+    path: "/admin/users",
+    name: "AdminUsers",
+    component: () => import("@/pages/admin/users/AdminUsersPage.vue"),
+    meta: { adminGuard: true, title: "用户管理", subtitle: "筛选 · 改角色状态 · 重置密码" },
+  },
+  {
+    path: "/admin/teachers",
+    name: "AdminTeachers",
+    component: () => import("@/pages/admin/teachers/AdminTeachersPage.vue"),
+    meta: { adminGuard: true, title: "教师账号", subtitle: "禁用/启用 · 重置密码" },
+  },
+  {
+    path: "/admin/roster",
+    name: "AdminRoster",
+    component: () => import("@/pages/admin/roster/AdminRosterPage.vue"),
+    meta: { adminGuard: true, title: "名单导入", subtitle: "上传 · 预览 diff · 提交" },
+  },
+  {
+    path: "/admin/classes",
+    name: "AdminClasses",
+    component: () => import("@/pages/admin/classes/AdminClassesPage.vue"),
+    meta: { adminGuard: true, title: "班级管理", subtitle: "新建 · 改名 · 归档 · 合并" },
   },
   {
     path: "/403",
@@ -100,6 +126,11 @@ router.beforeEach(async (to) => {
     to.name !== "NotFound"
   ) {
     return { path: PROFILE_PATH, query: { mustChange: "1" } }
+  }
+
+  // 后台守卫：非管理员 → /403 显式页（不静默回首页；后端仍会 403 二次校验）
+  if (to.meta.adminGuard === true && !auth.isAdmin) {
+    return { name: "Forbidden", query: { from: to.fullPath, reason: "admin" } }
   }
 
   // 角色守卫（后端仍会二次校验；前端只做显示/路由守卫 —— 08 §0.1 末句）
