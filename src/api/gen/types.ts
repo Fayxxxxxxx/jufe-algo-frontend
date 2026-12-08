@@ -2098,6 +2098,11 @@ export interface components {
       kind: components["schemas"]["SyncJobKind"]
       /** @enum {string|null} */
       platform?: "CODEFORCES" | "ATCODER" | "NOWCODER" | "LUOGU" | "QOJ" | "LEETCODE" | null
+      /**
+       * Format: uuid
+       * @description 目标用户 id；ADMIN 可为他人建单；其他角色只能省略或填本人，否则 403。
+       */
+      user_id?: string | null
     }
     /**
      * @description 插件授权状态（oj.plugin_authorizations.status CHECK）。PENDING=已发授权码待领取；ACTIVE=已换取 device token；REVOKED=已撤销。
