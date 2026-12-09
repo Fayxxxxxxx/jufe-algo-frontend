@@ -67,7 +67,7 @@ docs/screenshots/        # README 预览截图（不参与打包）
 - **features 之间禁止横向 import**（ESLint 边界）；需要跨域组合时在 `pages/` 编排。
 - **生成物禁改**：`src/api/gen/types.ts` 只能由 `npm run gen:api` 重生成；契约变了却忘记生成，CI 会红。
 - 错误统一 problem+json：401 由 client 清 store 并跳 `/login?redirect=`；403 显示 `/403`；4xx/5xx 用页面错误态或 Toast，不要弹裸「操作失败」。
-- 登录态是 HttpOnly Cookie（`jufe_sid`）；**不要把 token 存 localStorage / sessionStorage**；写请求带 CSRF（由 client 从会话接口拿到的 token 注入）。
+- 登录态是 HttpOnly Cookie（`jufe_sid`）；**不要把 token 持久化到浏览器存储**；写请求带 CSRF（由 client 从会话接口拿到的 token 注入）。
 
 ### 2. 路由与权限
 
