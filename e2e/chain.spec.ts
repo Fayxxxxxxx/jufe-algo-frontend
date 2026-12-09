@@ -8,9 +8,9 @@ import type { ServerErrorLog } from "./fixtures"
  *
  * 覆盖方式（②④ 已按 W3e-07 要求改成 **UI 驱动**）：
  *   ① 管理员首次登录 + 强制改密                  → UI
- *   ② 名单上传 / 预览 / 提交                     → **UI（/admin/roster 点按）** + API 断言后端状态真的 COMMITTED
+ *   ② 名单上传 / 预览 / 提交                     → **UI（/dashboard/roster 点按）** + API 断言后端状态真的 COMMITTED
  *   ③ 学生认领 + 登录                            → UI（独立浏览器上下文）
- *   ④ 管理员禁用学生 → 学生下一次请求 401        → **UI（/admin/users 点设置→改状态→保存）** + API 断言 status=DISABLED
+ *   ④ 管理员禁用学生 → 学生下一次请求 401        → **UI（/dashboard/users 点设置→改状态→保存）** + API 断言 status=DISABLED
  *   ⑤ 全程无 5xx                                 → 两侧汇总
  */
 
@@ -78,7 +78,7 @@ test("② UI：管理员在后台名单页上传→预览 diff→提交，后端
   serverErrors,
 }) => {
   await uiLogin(page, STACK.adminUser, ADMIN_NEW_PASS)
-  await page.goto("/admin/roster")
+  await page.goto("/dashboard/roster")
   await expect(page.getByRole("heading", { name: "名单导入" })).toBeVisible()
 
   // 上传（multipart 走 UI，不再是 API 调用）
@@ -143,7 +143,7 @@ test("④ UI：管理员在后台用户页点按禁用 → 后端 status=DISABLE
   await uiLogin(page, STACK.adminUser, ADMIN_NEW_PASS)
 
   // UI：用户管理 → 搜索学生 → 设置 → 状态改「已禁用」→ 保存
-  await page.goto("/admin/users")
+  await page.goto("/dashboard/users")
   await expect(page.getByRole("heading", { name: "用户管理" })).toBeVisible()
   const keyword = page.locator('input[type="search"]')
   await keyword.fill(STUDENT.username)
