@@ -222,6 +222,8 @@ import {
   cultureStatusTone,
   formatCultureDateTime,
   useCultureArticle,
+  forgetFavorite,
+  rememberFavorite,
   type CultureReviewStatus,
 } from "@/features/culture"
 
@@ -273,9 +275,22 @@ const onLike = async (): Promise<void> => {
   if (!ok && actionError.value) toast.error(actionError.value)
 }
 
+/** 收藏成功/取消后同步本机快照（服务端暂无收藏列表接口，见 favoriteCache.ts） */
+const syncFavoriteCache = (): void => {
+  const current = article.value
+  const userId = auth.user?.id ?? ""
+  if (!current || !userId) return
+  if (current.favorited) rememberFavorite(userId, current)
+  else forgetFavorite(userId, current.id)
+}
+
 const onFavorite = async (): Promise<void> => {
   const ok = await toggleFavorite()
-  if (!ok && actionError.value) toast.error(actionError.value)
+  if (!ok) {
+    if (actionError.value) toast.error(actionError.value)
+    return
+  }
+  syncFavoriteCache()
 }
 
 const onPin = async (): Promise<void> => {
@@ -331,8 +346,10 @@ const confirmArchive = async (): Promise<void> => {
   toast.success("文章已归档")
 }
 
-onMounted(() => {
-  void load()
+onMounted(async () => {
+  await load()
+  // 详情返回 favorited=true 时顺手补一次本机快照（跨设备仍以服务端收藏动作为准）
+  if (article.value?.favorited) syncFavoriteCache()
 })
 </script>
 

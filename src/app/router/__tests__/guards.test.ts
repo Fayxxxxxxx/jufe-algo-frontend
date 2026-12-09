@@ -3,7 +3,7 @@
  *
  * 覆盖：未登录跳登录并带 redirect、public 页放行、admin/staff 角色拦截到 /403、
  * 初始密码强制改密，以及本轮新增的 /culture/review（staff）、/me/exports（登录）、
- * /admin/*（adminGuard）、/bulletins/new（staff）可见性。
+ * /dashboard/*（requiresRole=admin，旧 /admin/* 走 redirect）、/bulletins/new（staff）可见性。
  */
 import { beforeEach, describe, expect, it } from "vitest"
 import { createPinia, setActivePinia } from "pinia"
@@ -34,7 +34,7 @@ const mockSession = (role: string, mustChangePassword = false): void => {
   )
 }
 
-describe("后台 adminGuard（W2-18 / W5）", () => {
+describe("后台 requiresRole=admin（W6：统一 /dashboard/*）", () => {
   beforeEach(() => {
     setActivePinia(createPinia())
   })
@@ -47,37 +47,37 @@ describe("后台 adminGuard（W2-18 / W5）", () => {
     expect(router.currentRoute.value.query.reason).toBe("admin")
   })
 
-  it("教师/助教访问 /admin/* 同样 403（后台只放管理员）", async () => {
+  it("教师/助教访问后台同样 403（后台只放管理员）", async () => {
     mockSession("TEACHER")
     const router = buildRouter()
-    await router.push("/admin/system-configs")
+    await router.push("/dashboard/system")
     expect(router.currentRoute.value.name).toBe("Forbidden")
   })
 
-  it("管理员访问 /admin/* 放行", async () => {
+  it("管理员访问 /dashboard/system 放行", async () => {
     mockSession("ADMIN")
     const router = buildRouter()
-    await router.push("/admin/system-configs")
-    expect(router.currentRoute.value.name).toBe("AdminSystemConfigs")
+    await router.push("/dashboard/system")
+    expect(router.currentRoute.value.name).toBe("AdminSystem")
   })
 
-  it("未登录访问 /admin/* → 先跳登录并带 redirect（不给 403）", async () => {
+  it("未登录访问旧 /admin/* → redirect 到 /dashboard/* 后再跳登录（不给 403）", async () => {
     const router = buildRouter()
     await router.push("/admin/operation-logs")
     expect(router.currentRoute.value.name).toBe("Login")
-    expect(router.currentRoute.value.query.redirect).toBe("/admin/operation-logs")
+    // redirect 先于守卫：原始路径换成 A11 的 /dashboard/system?tab=logs
+    expect(router.currentRoute.value.query.redirect).toBe("/dashboard/system?tab=logs")
   })
 
-  it("管理员访问 /dashboard → 重定向到存在的后台页（不是 404）", async () => {
+  it("管理员访问 /dashboard → A01 后台首页（不是重定向/404）", async () => {
     mockSession("ADMIN")
     const router = buildRouter()
     await router.push("/dashboard")
-    expect(router.currentRoute.value.name).not.toBe("NotFound")
-    expect(router.currentRoute.value.name).toBe("AdminUsers")
-    expect(router.currentRoute.value.path).toBe("/admin/users")
+    expect(router.currentRoute.value.name).toBe("AdminHome")
+    expect(router.currentRoute.value.path).toBe("/dashboard")
   })
 
-  it("非管理员访问 /dashboard → /403（重定向目标的 adminGuard 生效）", async () => {
+  it("非管理员访问 /dashboard → /403（requiresRole=admin 生效）", async () => {
     mockSession("STUDENT")
     const router = buildRouter()
     await router.push("/dashboard")
@@ -334,16 +334,18 @@ describe("内容编排 staff 守卫与后台审计（W5）", () => {
     expect(adminRouter.currentRoute.value.name).toBe("BroadcastCompose")
   })
 
-  it("管理员可进 /admin/operation-logs 与 /admin/system-configs", async () => {
+  it("旧 /admin/operation-logs 与 /admin/system-configs redirect 到 A11（带 tab）", async () => {
     mockSession("ADMIN")
     const logsRouter = buildRouter()
     await logsRouter.push("/admin/operation-logs")
-    expect(logsRouter.currentRoute.value.name).toBe("AdminOperationLogs")
+    expect(logsRouter.currentRoute.value.name).toBe("AdminSystem")
+    expect(logsRouter.currentRoute.value.query.tab).toBe("logs")
 
     setActivePinia(createPinia())
     mockSession("ADMIN")
     const configRouter = buildRouter()
     await configRouter.push("/admin/system-configs")
-    expect(configRouter.currentRoute.value.name).toBe("AdminSystemConfigs")
+    expect(configRouter.currentRoute.value.name).toBe("AdminSystem")
+    expect(configRouter.currentRoute.value.query.tab).toBe("config")
   })
 })

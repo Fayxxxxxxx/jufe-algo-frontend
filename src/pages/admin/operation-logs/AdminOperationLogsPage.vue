@@ -1,9 +1,9 @@
 <template>
-  <section class="page">
+  <section class="page" :class="{ embedded }">
     <NoPermission v-if="forbidden" description="只有管理员可以查看操作日志。" />
 
     <template v-else>
-      <header class="page-h">
+      <header v-if="!embedded" class="page-h">
         <div>
           <h2>操作日志</h2>
           <p class="sub">
@@ -126,6 +126,9 @@ import {
 import AppButton from "@/shared/ui/AppButton.vue"
 import CursorPager from "@/shared/ui/CursorPager.vue"
 import NoPermission from "@/shared/ui/states/NoPermission.vue"
+
+/** embedded=true 时由父页面（A11 运维页）提供标题，本组件只渲染筛选 + 表格 + 抽屉 */
+withDefaults(defineProps<{ embedded?: boolean }>(), { embedded: false })
 
 /** 契约给的 target_type 取值（还有其他后缀由后端演进，留「全部类型」即可） */
 const TARGET_TYPES = [

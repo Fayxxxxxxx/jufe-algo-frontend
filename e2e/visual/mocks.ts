@@ -38,6 +38,9 @@ export const MOCK_IDS = {
   contestId: "0192f0c4-0000-7000-8000-000000000201",
 } as const
 
+/** 名单批次 fixture 的第一条 id（A05 深链用） */
+export const ROSTER_BATCH_ID = "0192f0c4-0000-7800-8000-000000000010"
+
 export interface VisualRoute {
   /** 用例名 + 截图文件名（短、唯一） */
   name: string
@@ -112,38 +115,136 @@ export const VISUAL_ROUTES: VisualRoute[] = [
   },
   {
     name: "admin-users",
-    path: "/admin/users",
+    path: "/dashboard/users",
     session: "admin",
-    note: "后台用户表（12 行、角色/状态/行政班）",
+    note: "后台用户表（12 行、角色/状态/行政班）· /dashboard 迁移后路径",
     landmark: byHeading("用户管理"),
   },
   {
     name: "admin-teachers",
-    path: "/admin/teachers",
+    path: "/dashboard/teachers",
     session: "admin",
     note: "教师账号表（role=TEACHER 过滤）",
     landmark: byHeading("教师账号"),
   },
   {
     name: "admin-roster",
-    path: "/admin/roster",
+    path: "/dashboard/roster",
     session: "admin",
     note: "名单上传卡 + 批次表",
     landmark: byHeading("名单导入"),
   },
   {
     name: "admin-classes",
-    path: "/admin/classes",
+    path: "/dashboard/classes",
     session: "admin",
     note: "班级管理表 + 新建/合并按钮",
     landmark: byTestId("create-class"),
   },
   {
+    name: "dashboard-teams",
+    path: "/dashboard/teams",
+    session: "admin",
+    note: "后台团队管理 A07：全部团队 + 强制解散/移出成员",
+    landmark: byHeading("团队管理"),
+  },
+  {
     name: "admin-sync-jobs",
-    path: "/admin/sync-jobs",
+    path: "/dashboard/sync-jobs",
     session: "admin",
     note: "同步作业表（12 行、失败原因长文本）",
     landmark: byTestId("jobs-refresh"),
+  },
+  {
+    name: "training",
+    path: "/training",
+    session: "student",
+    note: "训练：战报 + 365 天热力图 + 按月趋势（长标题/空态）",
+    landmark: byHeading("训练"),
+  },
+  {
+    name: "user-profile",
+    path: "/users/" + MOCK_IDS.student,
+    session: "student",
+    note: "他人主页：资料卡 + 统计 + 班级卡（只读）",
+    landmark: byTestId("user-profile-card"),
+  },
+  {
+    name: "me-submissions",
+    path: "/me/submissions",
+    session: "student",
+    note: "我的提交：游标列表 + 力扣无流水说明 + 长题名",
+    landmark: byTestId("submissions-refresh"),
+  },
+  {
+    name: "me-favorites",
+    path: "/me/favorites",
+    session: "student",
+    note: "我的收藏：本机快照空态 + 契约缺口说明",
+    landmark: byHeading("我的收藏"),
+  },
+  {
+    name: "userscript",
+    path: "/userscript",
+    session: "student",
+    note: "插件安装说明：版本/协议 + 步骤 + 隐私边界",
+    landmark: byHeading("插件安装说明"),
+  },
+  {
+    name: "coach-overview",
+    path: "/coach/overview",
+    session: "teacher",
+    note: "全组状态：班级列表 + 班级统计 + 班内榜（staff）",
+    landmark: byHeading("全组状态"),
+  },
+  {
+    name: "message-thread",
+    path: "/messages/0192f0c4-0000-7000-8000-000000000901",
+    session: "student",
+    note: "私信深链 /messages/:conversationId（找不到时给提示，不 404）",
+    landmark: byHeading("私信"),
+  },
+  {
+    name: "dashboard-home",
+    path: "/dashboard",
+    session: "admin",
+    note: "后台首页 A01：文化待审 + 失败导入 + 快捷入口",
+    landmark: byHeading("后台首页"),
+  },
+  {
+    name: "dashboard-culture",
+    path: "/dashboard/culture",
+    session: "admin",
+    note: "后台文化审核 A08：复用 P26 审核台",
+    landmark: byHeading("文化审核台"),
+  },
+  {
+    name: "dashboard-system",
+    path: "/dashboard/system",
+    session: "admin",
+    note: "运维与系统 A11：/healthz 状态 + 日志/配置分区",
+    landmark: byHeading("运维与系统"),
+  },
+  {
+    name: "dashboard-bulletins",
+    path: "/dashboard/bulletins",
+    session: "admin",
+    note: "公告管理 A10：复用公告列表（置顶/编辑/删除）",
+    landmark: byHeading("公告"),
+  },
+  {
+    name: "dashboard-tasks",
+    path: "/dashboard/tasks",
+    session: "admin",
+    note: "任务管理 A09：全部任务 + 归档确认",
+    landmark: byTestId("admin-task-refresh"),
+  },
+  {
+    name: "dashboard-roster-preview",
+    path: "/dashboard/roster/" + ROSTER_BATCH_ID,
+    session: "admin",
+    note: "名单预览 A05：批次差异 + 确认提交（CAS）",
+    landmark: byHeading("名单预览"),
   },
   {
     name: "forbidden",
@@ -1111,6 +1212,168 @@ const rosterImports = Array.from({ length: 12 }, (_, index) => {
 })
 
 /* ------------------------------------------------------------------ *
+ * W6 新增页面：文化 / 提交 / 公告 / 任务 fixture
+ * ------------------------------------------------------------------ */
+
+const CULTURE_ARTICLES = [
+  {
+    id: "0192f0c4-0000-7900-8000-000000000001",
+    category: "NOTE",
+    status: "PUBLISHED",
+    title: "2026 冬季集训题解合集：从双指针到可持久化线段树（含长标题测试）",
+    summary: "覆盖入门到进阶的 12 道题，附洛谷/CF 链接与复杂度分析。",
+    cover_asset_id: null,
+    author_id: MOCK_IDS.student,
+    author_name: "林晓",
+    pinned: true,
+    published_at: TS.lastSubmit,
+    reject_reason: null,
+    view_count: 1284,
+    like_count: 96,
+    favorite_count: 32,
+    tags: ["题解", "集训", "动态规划"],
+    created_at: "2026-12-01T08:00:00Z",
+    updated_at: TS.lastSubmit,
+  },
+  {
+    id: "0192f0c4-0000-7900-8000-000000000002",
+    category: "NEWS",
+    status: "PUBLISHED",
+    title: "校队 2026 冬季招新与训练安排",
+    summary: "每周三/周六训练，地点信息管理学院机房。",
+    cover_asset_id: null,
+    author_id: MOCK_IDS.admin,
+    author_name: "系统管理员",
+    pinned: false,
+    published_at: "2026-12-02T08:00:00Z",
+    reject_reason: null,
+    view_count: 230,
+    like_count: 18,
+    favorite_count: 6,
+    tags: ["招新"],
+    created_at: "2026-12-01T09:00:00Z",
+    updated_at: "2026-12-02T08:00:00Z",
+  },
+  {
+    id: "0192f0c4-0000-7900-8000-000000000003",
+    category: "GALLERY",
+    status: "PUBLISHED",
+    title: "省赛现场照片集",
+    summary: "比赛现场、颁奖与合影。",
+    cover_asset_id: null,
+    author_id: MOCK_IDS.student,
+    author_name: "林晓",
+    pinned: false,
+    published_at: "2026-11-28T08:00:00Z",
+    reject_reason: null,
+    view_count: 88,
+    like_count: 12,
+    favorite_count: 4,
+    tags: ["图集", "省赛"],
+    created_at: "2026-11-28T07:00:00Z",
+    updated_at: "2026-11-28T08:00:00Z",
+  },
+]
+
+const CULTURE_PENDING = CULTURE_ARTICLES.slice(0, 2).map((item, index) => ({
+  ...item,
+  status: "PENDING",
+  pinned: false,
+  published_at: null,
+  title: "待审投稿 " + String(index + 1) + "：" + item.title,
+}))
+
+const cultureArticleDetail = (id: string) => ({
+  ...(CULTURE_ARTICLES.find((item) => item.id === id) ?? CULTURE_ARTICLES[0]),
+  content_md: "# 正文\n\n这是一篇用于视觉回归的 Markdown 文章。\n\n- 列表项\n- 第二项",
+  liked: false,
+  favorited: false,
+})
+
+const SUBMISSIONS = Array.from({ length: 20 }, (_, index) => ({
+  id: "0192f0c4-0000-7a00-8000-0000000000" + String(10 + index),
+  user_id: MOCK_IDS.student,
+  platform: contestPlatforms[index % 5],
+  problem_key: "CF" + String(2000 + index) + String.fromCharCode(65 + (index % 5)),
+  problem_name:
+    index % 4 === 0
+      ? "一道名字非常非常长的题目：树上的动态规划与虚树优化（加强版）"
+      : "训练题 " + String(index + 1),
+  external_submit_id: "sub-" + String(index),
+  verdict: index % 3 === 0 ? "AC" : index % 3 === 1 ? "WRONG_ANSWER" : "TIME_LIMIT_EXCEEDED",
+  language: "C++20",
+  submitted_at: at(addDays(FIXED_TODAY, -index), "12:30:00"),
+  created_at: TS.lastSync,
+}))
+
+const submissionsPage = (path: string) => ({
+  items: SUBMISSIONS,
+  availability: {
+    history_available: true,
+    excluded_platforms: ["LEETCODE"],
+    reason: "力扣没有提交流水，只提供生涯汇总",
+  },
+  self: path,
+  first: path,
+  prev: null,
+  next: null,
+  last: path,
+})
+
+const BULLETINS = Array.from({ length: 8 }, (_, index) => ({
+  id: "0192f0c4-0000-7b00-8000-0000000000" + String(10 + index),
+  title:
+    index === 0
+      ? "关于 2026 年冬季训练安排与机房开放时间的公告（置顶）"
+      : "公告 " + String(index + 1) + "：训练/比赛/评奖通知",
+  is_pinned: index === 0,
+  author_id: MOCK_IDS.admin,
+  author_name: "系统管理员",
+  created_at: at(addDays(FIXED_TODAY, -index - 1), "08:00:00"),
+  updated_at: at(addDays(FIXED_TODAY, -index - 1), "09:00:00"),
+}))
+
+const TASKS = Array.from({ length: 6 }, (_, index) => ({
+  id: "0192f0c4-0000-7c00-8000-0000000000" + String(10 + index),
+  title: "冬季集训第 " + String(index + 1) + " 周任务（含长标题：动态规划 + 图论 + 字符串）",
+  description: "",
+  creator_id: MOCK_IDS.teacher,
+  creator_role: "TEACHER",
+  start_at: at(addDays(FIXED_TODAY, -index - 1), "00:00:00"),
+  due_at: at(addDays(FIXED_TODAY, 7 - index), "23:59:59"),
+  status: index === 5 ? "ARCHIVED" : "ACTIVE",
+  created_at: at(addDays(FIXED_TODAY, -index - 2), "08:00:00"),
+  updated_at: TS.lastSync,
+  archived_at: index === 5 ? TS.lastSync : null,
+  targets: [
+    {
+      type: "CLASS",
+      target_id: MOCK_IDS.classId,
+      name: "计算机科学与技术 2401 班（算法方向·示范班）",
+      member_count: 12,
+    },
+  ],
+  items: [],
+  item_count: 3 + index,
+  my_completed: index % 2 === 0 ? true : null,
+}))
+
+const tasksPage = (path: string) => ({
+  ...pageOf(TASKS, path),
+  data_synced_at: TS.lastSync,
+})
+
+const TEAMS_FIXTURE = Array.from({ length: 8 }, (_, index) => ({
+  id: "0192f0c4-0000-7d00-8000-0000000000" + String(10 + index),
+  name: index === 0 ? "AC 自动机（2026 冬季集训一队·长队名测试）" : "训练队 " + String(index + 1),
+  status: "ACTIVE",
+  leader_id: "0192f0c4-0000-7300-8000-0000000000" + String(10 + index),
+  member_count: 3 + (index % 5),
+  created_at: at(addDays(FIXED_TODAY, -index - 1), "08:00:00"),
+  updated_at: TS.lastSync,
+}))
+
+/* ------------------------------------------------------------------ *
  * 响应分发
  * ------------------------------------------------------------------ */
 
@@ -1368,7 +1631,61 @@ export async function installApiMocks(page: Page, session: SessionKind): Promise
         return sendJson(200, found)
       }
 
+      /* ---- W6 新增页面用到的资源 ---- */
+      if (path === "/api/teams") {
+        return sendJson(200, pageOf(TEAMS_FIXTURE, path))
+      }
+
+      if (path === "/api/operation-logs") {
+        return sendJson(200, pageOf([], path))
+      }
+
+      if (path === "/api/system-configs") {
+        return sendJson(200, [])
+      }
+
+      if (path === "/api/culture/articles") {
+        const status = url.searchParams.get("status")
+        const items = status === "PENDING" ? CULTURE_PENDING : CULTURE_ARTICLES
+        return sendJson(200, pageOf(items, path))
+      }
+
+      const cultureDetail = matches(path, /^\/api\/culture\/articles\/([^/]+)$/)
+      if (cultureDetail) {
+        return sendJson(200, cultureArticleDetail(cultureDetail[1]))
+      }
+
+      if (path === "/api/submissions") {
+        return sendJson(200, submissionsPage(path))
+      }
+
+      if (path === "/api/bulletins") {
+        return sendJson(200, pageOf(BULLETINS, path))
+      }
+
+      const bulletinDetail = matches(path, /^\/api\/bulletins\/([^/]+)$/)
+      if (bulletinDetail) {
+        const found = BULLETINS.find((item) => item.id === bulletinDetail[1]) ?? BULLETINS[0]
+        return sendJson(200, { ...found, content_md: "## 公告正文\n\n" + found.title })
+      }
+
+      if (path === "/api/tasks") {
+        return sendJson(200, tasksPage(path))
+      }
+
       return sendJson(200, unknownFallback(method, path))
+    },
+  )
+
+  // /healthz 不在 /api/** 下（也不在 OpenAPI 契约内）；单独给 A11 一个确定性探活响应。
+  await page.route(
+    (url) => url.pathname === "/healthz",
+    async (route) => {
+      await route.fulfill({
+        status: 200,
+        headers: { "content-type": "application/json; charset=utf-8" },
+        body: JSON.stringify({ status: "ok", checks: { db: "ok", migration: "ok", river: 0 } }),
+      })
     },
   )
 }

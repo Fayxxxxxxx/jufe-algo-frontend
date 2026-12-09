@@ -25,7 +25,7 @@
             <ErrorState :title="errorTitle" :message="error" @retry="$emit('retry')" />
           </td>
         </tr>
-        <tr v-else-if="!rows.length">
+        <tr v-else-if="!rows.length" data-testid="table-empty">
           <td :colspan="columns.length" class="state">
             <EmptyState :title="emptyTitle" :description="emptyDescription" compact />
           </td>

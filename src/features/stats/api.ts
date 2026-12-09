@@ -8,7 +8,7 @@
  */
 import { client, problemOf } from "@/shared/api/client"
 import { toProblem, type Problem } from "@/shared/api/problem"
-import type { components } from "@/api/gen/types"
+import type { components, operations } from "@/api/gen/types"
 
 export type UserStatistics = components["schemas"]["UserStatistics"]
 export type StatsPeriod = components["schemas"]["StatsPeriod"]
@@ -23,6 +23,11 @@ export type ClassMemberRow = components["schemas"]["ClassMemberRow"]
 export type DailyActivityPoint = components["schemas"]["DailyActivityPoint"]
 export type ClassTeamSummary = components["schemas"]["ClassTeamSummary"]
 export type Platform = components["schemas"]["Platform"]
+export type Verdict = components["schemas"]["Verdict"]
+export type Submission = components["schemas"]["Submission"]
+export type SubmissionsPage = components["schemas"]["SubmissionsPage"]
+export type SubmissionAvailability = components["schemas"]["SubmissionAvailability"]
+export type SubmissionsQuery = NonNullable<operations["getSubmissions"]["parameters"]["query"]>
 
 export interface ApiResult<T> {
   data: T | null
@@ -89,6 +94,16 @@ export const fetchClassBrief = async (
   const { data, response } = await client.GET("/api/classes/{id}", {
     params: { path: { id: classId } },
   })
+  const problem = problemOf(response, data)
+  if (problem || !data) return fail(problem ?? toProblem(data, response.status))
+  return ok(data)
+}
+
+/** 提交记录列表（P10）：游标分页；力扣无流水时 items 为空 + availability 说明 */
+export const fetchSubmissions = async (
+  query: SubmissionsQuery,
+): Promise<ApiResult<SubmissionsPage>> => {
+  const { data, response } = await client.GET("/api/submissions", { params: { query } })
   const problem = problemOf(response, data)
   if (problem || !data) return fail(problem ?? toProblem(data, response.status))
   return ok(data)

@@ -161,7 +161,7 @@ describe("导出弹窗（W5-11）", () => {
     wrapper.unmount()
   })
 
-  it("目标选项：团队/任务禁用并提示暂未开放；班级可下拉并提交 target_id", async () => {
+  it("班级目标：下拉可选并提交 target_id（TEAM/TASK 已启用，不再是禁用项）", async () => {
     seed("ADMIN")
     let body: Record<string, unknown> | null = null
     server.use(
@@ -184,9 +184,8 @@ describe("导出弹窗（W5-11）", () => {
     const disabledValues = Array.from(targetSelect.options)
       .filter((option) => option.disabled)
       .map((option) => option.value)
-    expect(disabledValues).toContain("TEAM")
-    expect(disabledValues).toContain("TASK")
-    expect(document.body.textContent ?? "").toContain("该目标暂未开放")
+    expect(disabledValues).not.toContain("TEAM")
+    expect(disabledValues).not.toContain("TASK")
 
     targetSelect.value = "CLASS"
     targetSelect.dispatchEvent(new Event("change"))
@@ -203,6 +202,143 @@ describe("导出弹窗（W5-11）", () => {
     await vi.waitFor(() => expect(wrapper.emitted("close")).toBeTruthy())
     expect(body).toMatchObject({ target_type: "CLASS", target_id: ADMIN_CLASS.id })
     expect(wrapper.emitted("created")?.[0]?.[0]).toMatchObject({ target_type: "CLASS" })
+    wrapper.unmount()
+  })
+
+  it("团队目标：GET /api/teams 选择器 + 提交 target_type=TEAM/target_id", async () => {
+    seed("ADMIN")
+    let body: Record<string, unknown> | null = null
+    server.use(
+      http.get("/api/teams", () =>
+        HttpResponse.json({
+          items: [
+            {
+              id: "01930000-0000-7000-8000-000000000801",
+              name: "AC 自动机",
+              status: "ACTIVE",
+              leader_id: "01930000-0000-7000-8000-000000000101",
+              member_count: 3,
+              created_at: "2026-12-01T00:00:00Z",
+              updated_at: "2026-12-08T00:00:00Z",
+            },
+          ],
+          self: "/api/teams?limit=50",
+          first: "/api/teams?limit=50",
+          prev: null,
+          next: null,
+          last: "/api/teams?limit=50",
+        }),
+      ),
+      http.post("/api/export-jobs", async ({ request }) => {
+        body = (await request.json()) as Record<string, unknown>
+        return HttpResponse.json(
+          { ...createdJob, target_type: "TEAM", target_id: "01930000-0000-7000-8000-000000000801" },
+          { status: 202, headers: { "Retry-After": "5" } },
+        )
+      }),
+    )
+    const wrapper = mountDialog()
+    await vi.waitFor(() =>
+      expect(document.querySelector('[data-testid="export-target-type"]')).toBeTruthy(),
+    )
+    const targetSelect = document.querySelector(
+      '[data-testid="export-target-type"]',
+    ) as HTMLSelectElement
+    targetSelect.value = "TEAM"
+    targetSelect.dispatchEvent(new Event("change"))
+    await vi.waitFor(() =>
+      expect(document.querySelector('[data-testid="export-team"]')?.textContent ?? "").toContain(
+        "AC 自动机",
+      ),
+    )
+    const teamSelect = document.querySelector('[data-testid="export-team"]') as HTMLSelectElement
+    teamSelect.value = "01930000-0000-7000-8000-000000000801"
+    teamSelect.dispatchEvent(new Event("change"))
+    await vi.waitFor(() => expect(submitButton()).toBeTruthy())
+    submitButton().click()
+    await vi.waitFor(() => expect(wrapper.emitted("close")).toBeTruthy())
+    expect(body).toMatchObject({
+      target_type: "TEAM",
+      target_id: "01930000-0000-7000-8000-000000000801",
+    })
+    wrapper.unmount()
+  })
+
+  it("任务目标：GET /api/tasks 选择器 + 提交 target_type=TASK；列表 403 → 错误态可重试", async () => {
+    seed("ADMIN")
+    let body: Record<string, unknown> | null = null
+    let forbidden = true
+    server.use(
+      http.get("/api/tasks", () => {
+        if (forbidden) return problemResponse(403, "PERMISSION_DENIED", "无权限读取任务")
+        return HttpResponse.json({
+          items: [
+            {
+              id: "01930000-0000-7000-8000-000000000901",
+              title: "冬季集训第一周",
+              description: "",
+              creator_id: "01930000-0000-7000-8000-000000000102",
+              creator_role: "TEACHER",
+              start_at: "2026-12-01T00:00:00Z",
+              due_at: "2026-12-20T23:59:59Z",
+              status: "ACTIVE",
+              created_at: "2026-12-01T00:00:00Z",
+              updated_at: "2026-12-08T00:00:00Z",
+              archived_at: null,
+              targets: [],
+              items: [],
+              item_count: 3,
+              my_completed: null,
+            },
+          ],
+          self: "/api/tasks?limit=50&status=ALL",
+          first: "/api/tasks?limit=50&status=ALL",
+          prev: null,
+          next: null,
+          last: "/api/tasks?limit=50&status=ALL",
+          data_synced_at: "2026-12-09T01:20:00Z",
+        })
+      }),
+      http.post("/api/export-jobs", async ({ request }) => {
+        body = (await request.json()) as Record<string, unknown>
+        return HttpResponse.json(
+          { ...createdJob, target_type: "TASK", target_id: "01930000-0000-7000-8000-000000000901" },
+          { status: 202, headers: { "Retry-After": "5" } },
+        )
+      }),
+    )
+    const wrapper = mountDialog()
+    await vi.waitFor(() =>
+      expect(document.querySelector('[data-testid="export-target-type"]')).toBeTruthy(),
+    )
+    const targetSelect = document.querySelector(
+      '[data-testid="export-target-type"]',
+    ) as HTMLSelectElement
+    targetSelect.value = "TASK"
+    targetSelect.dispatchEvent(new Event("change"))
+    await vi.waitFor(() =>
+      expect(document.querySelector('[data-testid="task-error"]')?.textContent ?? "").toContain(
+        "无权限读取任务",
+      ),
+    )
+    expect(document.querySelector('[data-testid="task-retry"]')).toBeTruthy()
+    forbidden = false
+    ;(document.querySelector('[data-testid="task-retry"]') as HTMLButtonElement).click()
+    await vi.waitFor(() =>
+      expect(document.querySelector('[data-testid="export-task"]')?.textContent ?? "").toContain(
+        "冬季集训第一周",
+      ),
+    )
+    const taskSelect = document.querySelector('[data-testid="export-task"]') as HTMLSelectElement
+    taskSelect.value = "01930000-0000-7000-8000-000000000901"
+    taskSelect.dispatchEvent(new Event("change"))
+    await vi.waitFor(() => expect(submitButton()).toBeTruthy())
+    submitButton().click()
+    await vi.waitFor(() => expect(wrapper.emitted("close")).toBeTruthy())
+    expect(body).toMatchObject({
+      target_type: "TASK",
+      target_id: "01930000-0000-7000-8000-000000000901",
+    })
     wrapper.unmount()
   })
 })

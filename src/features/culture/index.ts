@@ -13,6 +13,7 @@ export * from "./useCultureArticles"
 export * from "./useCultureArticle"
 export * from "./useCultureEditor"
 export * from "./useHonors"
+export * from "./favoriteCache"
 
 export { default as CoverUploader } from "./components/CoverUploader.vue"
 export { default as CultureArticleCard } from "./components/CultureArticleCard.vue"

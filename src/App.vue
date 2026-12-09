@@ -6,91 +6,34 @@
           <AuthBrand />
         </div>
         <nav class="nav" aria-label="主导航">
-          <RouterLink class="nav-item" to="/">主页</RouterLink>
-          <RouterLink v-if="auth.isLogin" class="nav-item" to="/me/profile">我的资料</RouterLink>
-          <RouterLink v-if="showOjNav" class="nav-item" to="/me/oj">OJ 绑定</RouterLink>
-          <RouterLink v-if="auth.isLogin" class="nav-item" to="/rank">排行榜</RouterLink>
-          <RouterLink v-if="auth.isLogin" class="nav-item" to="/tasks">
-            <span>任务</span>
-            <span v-if="taskBadge > 0" class="nav-badge" data-testid="task-badge">
-              {{ taskBadge > 99 ? "99+" : taskBadge }}
-            </span>
-          </RouterLink>
-          <RouterLink v-if="auth.isLogin" class="nav-item" to="/teams">
-            <span>团队</span>
-            <span v-if="teamBadge > 0" class="nav-badge" data-testid="team-badge">
-              {{ teamBadge > 99 ? "99+" : teamBadge }}
-            </span>
-          </RouterLink>
-          <RouterLink v-if="auth.isLogin" class="nav-item" to="/teams/applications">
-            入队申请
-          </RouterLink>
-          <RouterLink v-if="auth.isLogin" class="nav-item" to="/contests">比赛</RouterLink>
-          <RouterLink v-if="auth.isLogin" class="nav-item" to="/contest-calendar"
-            >比赛赛历</RouterLink
-          >
-
-          <!-- 社区与内容：所有登录用户可见（隐藏 ≠ 权限，守卫与后端仍会拦） -->
-          <template v-if="auth.isLogin">
-            <div class="nav-group">
-              <span>社区与内容</span>
+          <!-- 菜单唯一来源：src/app/nav.ts（label/icon/route/role/badge）；这里只渲染，不写死页面 -->
+          <template v-for="section in navSections" :key="section.key">
+            <div v-if="section.label" class="nav-group">
+              <span>{{ section.label }}</span>
               <span
-                v-if="totalBadge"
+                v-if="section.badge === 'total-unread' && totalBadge"
                 class="badge wa nav-badge"
                 data-testid="nav-total-badge"
                 :title="'共 ' + unread.total.value + ' 条未读'"
                 >{{ totalBadge }}</span
               >
             </div>
-            <RouterLink class="nav-item" to="/culture">文化天地</RouterLink>
-            <RouterLink class="nav-item" to="/bulletins">公告</RouterLink>
-            <RouterLink class="nav-item" to="/messages">
-              私信
+            <RouterLink
+              v-for="item in section.items"
+              :key="item.key"
+              class="nav-item"
+              :to="item.route"
+            >
+              <span>{{ item.label }}</span>
               <span
-                v-if="messagesBadge"
+                v-if="item.badge && badgeText(item.badge)"
                 class="badge wa nav-badge"
-                data-testid="nav-messages-badge"
-                :title="unread.messages.value + ' 条未读私信'"
-                >{{ messagesBadge }}</span
+                :data-testid="badgeTestId(item.badge)"
+                :title="badgeTitle(item.badge)"
+                >{{ badgeText(item.badge) }}</span
               >
             </RouterLink>
-            <RouterLink class="nav-item" to="/messages/notifications">
-              消息中心
-              <span
-                v-if="broadcastsBadge"
-                class="badge wa nav-badge"
-                data-testid="nav-broadcasts-badge"
-                :title="unread.broadcasts.value + ' 条未读群发'"
-                >{{ broadcastsBadge }}</span
-              >
-            </RouterLink>
-            <RouterLink class="nav-item" to="/me/exports">我的导出</RouterLink>
           </template>
-
-          <!-- 内容管理：staff（助教 / 教师 / 管理员） -->
-          <template v-if="auth.isStaff">
-            <div class="nav-group">内容管理</div>
-            <RouterLink class="nav-item" to="/culture/review">文化审核</RouterLink>
-            <RouterLink class="nav-item" to="/bulletins/new">发布公告</RouterLink>
-            <RouterLink class="nav-item" to="/broadcasts/new">发送群发</RouterLink>
-          </template>
-
-          <!-- 后台入口：只对管理员显示（隐藏 ≠ 权限，守卫与后端仍会拦） -->
-          <template v-if="auth.isAdmin">
-            <div class="nav-group">后台管理</div>
-            <RouterLink class="nav-item" to="/admin/users">用户管理</RouterLink>
-            <RouterLink class="nav-item" to="/admin/teachers">教师账号</RouterLink>
-            <RouterLink class="nav-item" to="/admin/roster">名单导入</RouterLink>
-            <RouterLink class="nav-item" to="/admin/classes">班级管理</RouterLink>
-            <RouterLink class="nav-item" to="/admin/teams">团队治理</RouterLink>
-            <RouterLink class="nav-item" to="/admin/tasks">任务管理</RouterLink>
-            <RouterLink class="nav-item" to="/admin/sync-jobs">同步作业</RouterLink>
-            <RouterLink class="nav-item" to="/admin/operation-logs">操作日志</RouterLink>
-            <RouterLink class="nav-item" to="/admin/system-configs">系统配置</RouterLink>
-          </template>
-
-          <RouterLink v-if="!auth.isLogin" class="nav-item" to="/login">登录</RouterLink>
-          <RouterLink v-if="!auth.isLogin" class="nav-item" to="/register">注册 / 认领</RouterLink>
         </nav>
         <div class="sidebar-foot">
           <button class="theme-toggle" type="button" @click="cycleTheme">
@@ -148,7 +91,7 @@ import {
   type ThemeChoice,
 } from "@/shared/utils/theme"
 import { AuthBrand } from "@/features/auth"
-import { formatUnreadBadge } from "@/app/nav"
+import { formatUnreadBadge, visibleNavSections, type NavBadgeKey } from "@/app/nav"
 import Footer from "@/app/layout/Footer.vue"
 import LoadingState from "@/shared/ui/states/LoadingState.vue"
 import ToastNotification from "@/shared/ui/ToastNotification.vue"
@@ -179,14 +122,54 @@ watch(
   { immediate: true },
 )
 
-/** 教师没有 OJ 段（绑定接口 403），入口也不显示 */
-const showOjNav = computed(() => auth.isLogin && !auth.isTeacher)
+/** 侧栏菜单（唯一来源 nav.ts）：角色过滤只影响显示，权限仍由守卫与后端二次校验 */
+const navSections = computed(() =>
+  visibleNavSections({
+    isLogin: auth.isLogin,
+    isTeacher: auth.isTeacher,
+    isStaff: auth.isStaff,
+    isAdmin: auth.isAdmin,
+  }),
+)
 
 /* ---------------- 内容红点（W5-10）：未登录不轮询 ---------------- */
 const unread = useUnreadCounts({ autoStart: false })
 const messagesBadge = computed(() => formatUnreadBadge(unread.messages.value))
 const broadcastsBadge = computed(() => formatUnreadBadge(unread.broadcasts.value))
 const totalBadge = computed(() => formatUnreadBadge(unread.total.value))
+
+/* 菜单徽标：nav.ts 只声明挂哪个入口，数字与 title 在这里统一取 */
+const BADGE_TESTIDS: Record<NavBadgeKey, string> = {
+  task: "task-badge",
+  team: "team-badge",
+  messages: "nav-messages-badge",
+  broadcasts: "nav-broadcasts-badge",
+}
+const badgeText = (key: NavBadgeKey): string => {
+  switch (key) {
+    case "task":
+      return formatUnreadBadge(taskBadge.value)
+    case "team":
+      return formatUnreadBadge(teamBadge.value)
+    case "messages":
+      return messagesBadge.value
+    case "broadcasts":
+      return broadcastsBadge.value
+  }
+}
+const badgeTestId = (key: NavBadgeKey): string => BADGE_TESTIDS[key]
+const badgeTitle = (key: NavBadgeKey): string => {
+  switch (key) {
+    case "task":
+      return taskBadge.value + " 个待办任务"
+    case "team":
+      return teamBadge.value + " 条团队待办"
+    case "messages":
+      return unread.messages.value + " 条未读私信"
+    case "broadcasts":
+      return unread.broadcasts.value + " 条未读群发"
+  }
+}
 
 // 只在登录态启动轮询：登录页 / 未登录不发未读请求，退出即停
 watch(

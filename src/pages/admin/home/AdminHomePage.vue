@@ -1,0 +1,257 @@
+<template>
+  <section class="page">
+    <header class="page-h">
+      <div>
+        <h1 class="h1">后台首页</h1>
+        <p class="sub">待办一眼看清：文化待审、失败导入批次；管理入口在侧栏「后台管理」。</p>
+      </div>
+      <AppButton size="sm" :disabled="loading" data-testid="admin-home-refresh" @click="reload">
+        刷新
+      </AppButton>
+    </header>
+
+    <NoPermission v-if="forbidden" description="只有管理员可以进入后台首页。" />
+
+    <template v-else>
+      <div class="grid3">
+        <section class="card kpi-card" data-testid="admin-home-pending">
+          <div class="card-h">
+            <div class="card-t">文化待审</div>
+            <div class="card-s">status=PENDING</div>
+          </div>
+          <div class="card-b">
+            <ErrorState
+              v-if="cultureError"
+              title="待审计数加载失败"
+              :message="cultureError"
+              @retry="loadCulture"
+            />
+            <LoadingState v-else-if="cultureLoading" title="正在统计" subtitle="" :height="80" />
+            <template v-else>
+              <div class="big num" data-testid="admin-home-pending-count">{{ pendingText }}</div>
+              <p class="hint">
+                {{ pendingCount === 0 ? "没有待审投稿" : "篇待审核，点进去通过或驳回" }}
+              </p>
+              <AppButton
+                size="sm"
+                data-testid="admin-home-pending-link"
+                @click="go('/dashboard/culture')"
+              >
+                去审核
+              </AppButton>
+            </template>
+          </div>
+        </section>
+
+        <section class="card kpi-card" data-testid="admin-home-failed">
+          <div class="card-h">
+            <div class="card-t">失败导入批次</div>
+            <div class="card-s">status=FAILED</div>
+          </div>
+          <div class="card-b">
+            <ErrorState
+              v-if="rosterError"
+              title="失败批次数加载失败"
+              :message="rosterError"
+              @retry="loadRoster"
+            />
+            <LoadingState v-else-if="rosterLoading" title="正在统计" subtitle="" :height="80" />
+            <template v-else>
+              <div class="big num" data-testid="admin-home-failed-count">{{ failedText }}</div>
+              <p class="hint">
+                {{ failedCount === 0 ? "没有失败批次" : "个批次解析/校验失败，需重新上传" }}
+              </p>
+              <AppButton size="sm" data-testid="admin-home-failed-link" @click="goRoster">
+                去名单导入
+              </AppButton>
+            </template>
+          </div>
+        </section>
+
+        <section class="card kpi-card" data-testid="admin-home-system">
+          <div class="card-h">
+            <div class="card-t">运维与系统</div>
+            <div class="card-s">/healthz · 操作日志 · 系统配置</div>
+          </div>
+          <div class="card-b">
+            <p class="hint">查看探活状态、后台审计流水与系统配置（敏感值不回显）。</p>
+            <AppButton
+              size="sm"
+              data-testid="admin-home-system-link"
+              @click="go('/dashboard/system')"
+            >
+              打开运维页
+            </AppButton>
+          </div>
+        </section>
+      </div>
+
+      <section class="card" data-testid="admin-home-shortcuts">
+        <div class="card-h">
+          <div class="card-t">快捷入口</div>
+          <div class="card-s">按附录 J A01~A11</div>
+        </div>
+        <div class="card-b shortcuts">
+          <AppButton size="sm" @click="go('/dashboard/users')">用户管理</AppButton>
+          <AppButton size="sm" @click="go('/dashboard/teachers')">教师账号</AppButton>
+          <AppButton size="sm" @click="go('/dashboard/roster')">名单导入</AppButton>
+          <AppButton size="sm" @click="go('/dashboard/classes')">班级管理</AppButton>
+          <AppButton size="sm" @click="go('/dashboard/teams')">团队管理</AppButton>
+          <AppButton size="sm" @click="go('/dashboard/tasks')">任务管理</AppButton>
+          <AppButton size="sm" @click="go('/dashboard/bulletins')">公告管理</AppButton>
+          <AppButton size="sm" @click="go('/dashboard/sync-jobs')">同步作业</AppButton>
+        </div>
+      </section>
+    </template>
+  </section>
+</template>
+
+<script setup lang="ts">
+/**
+ * 后台首页（A01）：文化待审数 + 失败导入批次数。
+ *
+ * 口径（附录 J A01）：GET /api/culture/articles?status=PENDING 与
+ * GET /api/roster-imports?status=FAILED；契约没有 total 字段，因此用 limit=100 取回后计数，
+ * 超过 99 显示 99+（侧栏徽标同口径）。两块各自五态，一个失败不拖垮另一块。
+ */
+import { computed, onMounted, ref } from "vue"
+import { useRouter } from "vue-router"
+import { fetchCultureArticles } from "@/features/culture"
+import { listRosterImports } from "@/features/admin-roster"
+import { problemMessage } from "@/shared/api/problem"
+import AppButton from "@/shared/ui/AppButton.vue"
+import ErrorState from "@/shared/ui/states/ErrorState.vue"
+import LoadingState from "@/shared/ui/states/LoadingState.vue"
+import NoPermission from "@/shared/ui/states/NoPermission.vue"
+
+const router = useRouter()
+
+const cultureLoading = ref(true)
+const cultureError = ref("")
+const pendingCount = ref(0)
+const rosterLoading = ref(true)
+const rosterError = ref("")
+const failedCount = ref(0)
+const forbidden = ref(false)
+
+const loading = computed(() => cultureLoading.value || rosterLoading.value)
+const countText = (value: number): string => (value > 99 ? "99+" : String(value))
+const pendingText = computed(() => countText(pendingCount.value))
+const failedText = computed(() => countText(failedCount.value))
+
+const markForbidden = (status: number | undefined): boolean => {
+  if (status !== 403) return false
+  forbidden.value = true
+  return true
+}
+
+const loadCulture = async (): Promise<void> => {
+  cultureLoading.value = true
+  cultureError.value = ""
+  const result = await fetchCultureArticles({ status: "PENDING", limit: 100 })
+  cultureLoading.value = false
+  if (result.problem) {
+    pendingCount.value = 0
+    if (markForbidden(result.problem.status)) return
+    cultureError.value = problemMessage(result.problem)
+    return
+  }
+  pendingCount.value = result.data?.items?.length ?? 0
+}
+
+const loadRoster = async (): Promise<void> => {
+  rosterLoading.value = true
+  rosterError.value = ""
+  const result = await listRosterImports({ status: "FAILED", limit: 100 })
+  rosterLoading.value = false
+  if (result.problem) {
+    failedCount.value = 0
+    if (markForbidden(result.problem.status)) return
+    rosterError.value = problemMessage(result.problem)
+    return
+  }
+  failedCount.value = result.data?.items?.length ?? 0
+}
+
+const reload = (): void => {
+  forbidden.value = false
+  void Promise.all([loadCulture(), loadRoster()])
+}
+
+const go = (path: string): void => {
+  void router.push(path)
+}
+const goRoster = (): void => {
+  void router.push({ path: "/dashboard/roster", query: { status: "FAILED" } })
+}
+
+onMounted(() => {
+  reload()
+})
+</script>
+
+<style scoped>
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 1200px;
+}
+.page-h {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.h1 {
+  margin: 0 0 4px;
+  font-size: 20px;
+  font-weight: var(--fw-bold);
+  color: var(--ink);
+}
+.sub {
+  margin: 0;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+.grid3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  align-items: stretch;
+}
+.kpi-card .card-b {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+.big {
+  font-size: 32px;
+  line-height: 40px;
+  font-weight: var(--fw-bold);
+  color: var(--ink);
+}
+.hint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--ink-3);
+  overflow-wrap: anywhere;
+}
+.shortcuts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+@media (max-width: 1024px) {
+  .grid3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 640px) {
+  .grid3 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+</style>

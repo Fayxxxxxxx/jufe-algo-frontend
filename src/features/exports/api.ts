@@ -25,6 +25,8 @@ export type ExportJobStatus = components["schemas"]["ExportJobStatus"]
 export type ExportJobOptions = components["schemas"]["ExportJobOptions"]
 export type ExportJobCreateRequest = components["schemas"]["ExportJobCreateRequest"]
 export type ExportClass = components["schemas"]["Class"]
+export type ExportTeam = components["schemas"]["Team"]
+export type ExportTask = components["schemas"]["Task"]
 export type Platform = components["schemas"]["Platform"]
 export type ExportJobsQuery = NonNullable<operations["getExportJobs"]["parameters"]["query"]>
 
@@ -209,4 +211,23 @@ export const createIdempotencyKey = (): string => {
     }
   }
   return "export-" + Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("")
+}
+/** 导出目标为团队时的可选项（GET /api/teams?status=ACTIVE；只有 staff 能创建团队导出） */
+export const listExportTeams = async (limit = 50): Promise<ApiResult<ExportTeam[]>> => {
+  const { data, response } = await client.GET("/api/teams", {
+    params: { query: { limit, status: "ACTIVE" } },
+  })
+  const problem = problemOf(response, data)
+  if (problem || !data) return fail(problem ?? toProblem(data, response.status))
+  return ok(data.items ?? [])
+}
+
+/** 导出目标为任务时的可选项（GET /api/tasks?status=ALL；管理员/教师/助教可导出） */
+export const listExportTasks = async (limit = 50): Promise<ApiResult<ExportTask[]>> => {
+  const { data, response } = await client.GET("/api/tasks", {
+    params: { query: { limit, status: "ALL" } },
+  })
+  const problem = problemOf(response, data)
+  if (problem || !data) return fail(problem ?? toProblem(data, response.status))
+  return ok(data.items ?? [])
 }

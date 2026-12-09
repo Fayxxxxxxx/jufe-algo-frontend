@@ -331,6 +331,18 @@ const refreshAll = async (): Promise<void> => {
   }
 }
 
+/** /messages/:conversationId 深链：从已加载会话里选中；找不到按「不存在/无权限」提示（不泄露存在性） */
+const handleConversationParam = async (): Promise<void> => {
+  const param = typeof route.params.conversationId === "string" ? route.params.conversationId : ""
+  if (!param) return
+  const summary = conversations.value.find((item) => item.id === param)
+  if (!summary) {
+    notice.value = "会话不存在或无权查看（可能已被删除）"
+    return
+  }
+  await open(summary)
+}
+
 /** ?peer=<userId> 直达会话：peer=self 时不发请求（入口隐藏语义） */
 const handlePeerQuery = async (): Promise<void> => {
   const peer = typeof route.query.peer === "string" ? route.query.peer : ""
@@ -350,6 +362,7 @@ const handlePeerQuery = async (): Promise<void> => {
 
 onMounted(async () => {
   await loadConversations()
+  await handleConversationParam()
   await handlePeerQuery()
 })
 </script>
