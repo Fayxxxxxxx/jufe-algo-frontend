@@ -98,6 +98,109 @@ export function csrfHeaders(csrf: string): Record<string, string> {
 
 export { BACKEND, FRONTEND, ADMIN_USER, ADMIN_PASS }
 
+/* ---------------- 管理员登录（多 spec 串行共用一个栈） ---------------- */
+
+/**
+ * 管理员口令候选（按 CI 实际执行顺序排列，减少登录限流 5/min 的消耗）：
+ *   1. chain.spec ① 一定会把 seed 口令改成它（CI 里 chain.spec 先跑）；
+ *   2. fresh 栈的 seed 口令（首次登录会被强制改密）；
+ *   3. w4-task-team.spec 单独跑时可能留下的口令。
+ */
+export const ADMIN_PASS_CANDIDATES = ["e2eAdminPass456!", ADMIN_PASS, "w4E2eAdminPass456!"]
+
+/** 强制改密时统一改成这个口令，后续 spec 命中候选列表第一条即可。 */
+export const ADMIN_TARGET_PASS = "e2eAdminPass456!"
+
+/** UI 登录尝试：成功离开 /login 返回 true；失败（401/429/停在表单）返回 false。 */
+export async function attemptLogin(
+  page: Page,
+  username: string,
+  password: string,
+): Promise<boolean> {
+  await page.goto("/login")
+  await page.locator('input[name="username"]').fill(username)
+  await page.locator('input[name="password"]').fill(password)
+  await page.getByRole("button", { name: "登录" }).click()
+  await page
+    .waitForURL((url) => !url.pathname.startsWith("/login"), { timeout: 15_000 })
+    .catch(() => {})
+  return !new URL(page.url()).pathname.startsWith("/login")
+}
+
+/**
+ * 管理员 UI 登录：兼容「fresh 栈首次登录强制改密」与「前面的 spec 已改密」两种状态。
+ * 返回最终可用的口令（供 APIRequestContext 复用）。
+ */
+export async function loginAdminUI(page: Page): Promise<string> {
+  for (const candidate of ADMIN_PASS_CANDIDATES) {
+    if (!(await attemptLogin(page, ADMIN_USER, candidate))) continue
+    if (!page.url().includes("/me/profile")) return candidate
+    // 强制改密页（08 §2.1-6）：改成统一目标口令，再回登录页用新口令登录。
+    await page.locator('input[name="current_password"]').fill(candidate)
+    await page.locator('input[name="new_password"]').fill(ADMIN_TARGET_PASS)
+    await page.locator('input[name="confirm_password"]').fill(ADMIN_TARGET_PASS)
+    await page.getByRole("button", { name: "修改密码" }).click()
+    await expect(page).toHaveURL(/\/login/, { timeout: 20_000 })
+    if (await attemptLogin(page, ADMIN_USER, ADMIN_TARGET_PASS)) return ADMIN_TARGET_PASS
+    throw new Error("管理员改密后仍无法登录（e2e 栈状态异常）")
+  }
+  throw new Error(
+    `管理员 ${ADMIN_USER} 的候选口令全部被拒绝（${ADMIN_PASS_CANDIDATES.join(" / ")}）：` +
+      "本 spec 需要 fresh e2e 栈，或用 E2E_ADMIN_PASS 覆盖 seed 口令",
+  )
+}
+
+/**
+ * 管理员 API 会话：返回可写私有接口的 CSRF token。
+ * 与 loginAdminUI 同口径：候选口令 → 强制改密 → 重新登录拿新 token。
+ */
+export async function loginAdminApi(request: APIRequestContext): Promise<string> {
+  for (const candidate of ADMIN_PASS_CANDIDATES) {
+    const response = await request.post("/api/auth/session", {
+      data: { username: ADMIN_USER, password: candidate },
+    })
+    if (response.status() === 401) continue
+    const body = await response.text()
+    expect(
+      response.status(),
+      `管理员 ${ADMIN_USER} API 登录 → ${response.status()}：${body.slice(0, 300)}`,
+    ).toBe(200)
+    const session = JSON.parse(body) as { csrf_token: string; must_change_password: boolean }
+    if (!session.must_change_password) return session.csrf_token
+
+    const changed = await request.patch("/api/auth/password", {
+      headers: csrfHeaders(session.csrf_token),
+      data: { current_password: candidate, new_password: ADMIN_TARGET_PASS },
+    })
+    const changedBody = await changed.text()
+    expect(
+      changed.status(),
+      `PATCH /api/auth/password（解除强制改密）→ ${changed.status()}：${changedBody.slice(0, 300)}`,
+    ).toBe(204)
+    const logout = await request.delete("/api/auth/session", {
+      headers: csrfHeaders(session.csrf_token),
+    })
+    expect(logout.status(), "改密后登出旧会话应 204").toBe(204)
+    const relogin = await request.post("/api/auth/session", {
+      data: { username: ADMIN_USER, password: ADMIN_TARGET_PASS },
+    })
+    const reloginBody = await relogin.text()
+    expect(
+      relogin.status(),
+      `改密后重新登录 → ${relogin.status()}：${reloginBody.slice(0, 300)}`,
+    ).toBe(200)
+    const again = JSON.parse(reloginBody) as {
+      csrf_token: string
+      must_change_password: boolean
+    }
+    expect(again.must_change_password).toBe(false)
+    return again.csrf_token
+  }
+  throw new Error(
+    `管理员 ${ADMIN_USER} 的候选口令全部被拒绝（${ADMIN_PASS_CANDIDATES.join(" / ")}）`,
+  )
+}
+
 /**
  * 把浏览器里的 /api/** 转发到 e2e 后端（随机端口）。
  *
@@ -117,6 +220,15 @@ export async function installApiProxy(page: Page): Promise<void> {
       const headers = { ...request.headers() }
       delete headers.host
       headers.origin = BACKEND
+      // 文件上传（multipart/form-data）不能用 route.fetch 重放：浏览器提供给 CDP 的请求体
+      // 快照里没有文件字节（只有 multipart 头），重放后 file part 变成空文件，后端返回
+      // 400「缺少文件。」（W7 e2e run 实测）。改用 route.continue + URL 重写：浏览器原生
+      // 发出原始请求（文件字节完整），只替换目标地址与 Origin。
+      const contentType = String(headers["content-type"] ?? "")
+      if (contentType.startsWith("multipart/form-data")) {
+        await route.continue({ url: upstream, headers })
+        return
+      }
       // route.fetch 保留 method/body，并把后端的真实状态码/响应头原样带回来（不吞 4xx/5xx）。
       const response = await route.fetch({ url: upstream, headers })
       await route.fulfill({ response })

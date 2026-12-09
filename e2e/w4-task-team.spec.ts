@@ -1,5 +1,4 @@
-import type { Page } from "@playwright/test"
-import { test, expect, apiLogin, newIsolatedPage } from "./fixtures"
+import { test, expect, apiLogin, attemptLogin, loginAdminUI, newIsolatedPage } from "./fixtures"
 
 /**
  * W4-13 e2e（次交付）：两条业务链路的**真页面**走查。
@@ -24,8 +23,6 @@ const BACKEND = process.env.E2E_BACKEND_URL ?? ""
 const READY = Boolean(BASE && BACKEND)
 
 const ADMIN_USER = process.env.E2E_ADMIN_USER ?? "jufe_admin"
-const ADMIN_PASS = process.env.E2E_ADMIN_PASS ?? "e2eAdminPass123!"
-const ADMIN_PASS_NEW = process.env.E2E_W4_ADMIN_PASS ?? "w4E2eAdminPass456!"
 
 /** 团队链路要求的预置学生账号（栈当前不 seed 学生；需名单导入 + 认领后提供）。 */
 const TEAM_LEADER = process.env.E2E_TEAM_LEADER ?? ""
@@ -33,40 +30,6 @@ const TEAM_APPLICANT = process.env.E2E_TEAM_APPLICANT ?? ""
 const TEAM_PASSWORD = process.env.E2E_TEAM_PASSWORD ?? ""
 
 test.describe.configure({ mode: "serial" })
-
-/** 登录尝试：成功离开 /login 返回 true，失败（401/停在表单）返回 false。 */
-async function attemptLogin(page: Page, username: string, password: string): Promise<boolean> {
-  await page.goto("/login")
-  await page.locator('input[name="username"]').fill(username)
-  await page.locator('input[name="password"]').fill(password)
-  await page.getByRole("button", { name: "登录" }).click()
-  await page
-    .waitForURL((url) => !url.pathname.startsWith("/login"), { timeout: 15_000 })
-    .catch(() => {})
-  return !new URL(page.url()).pathname.startsWith("/login")
-}
-
-/**
- * 管理员登录：兼容「seed 管理员首次登录必须改密」和「已被 chain.spec 改过密」两种状态。
- * 返回最终可用的口令（供后续 APIRequestContext 复用）。
- */
-async function loginAdmin(page: Page): Promise<string> {
-  for (const candidate of [ADMIN_PASS, ADMIN_PASS_NEW]) {
-    if (!(await attemptLogin(page, ADMIN_USER, candidate))) continue
-    if (!page.url().includes("/me/profile")) return candidate
-    // 强制改密页（08 §2.1-6）：把 candidate 改成 W4 专用口令。
-    await page.locator('input[name="current_password"]').fill(candidate)
-    await page.locator('input[name="new_password"]').fill(ADMIN_PASS_NEW)
-    await page.locator('input[name="confirm_password"]').fill(ADMIN_PASS_NEW)
-    await page.getByRole("button", { name: "修改密码" }).click()
-    await expect(page).toHaveURL(/\/login/, { timeout: 20_000 })
-    if (await attemptLogin(page, ADMIN_USER, ADMIN_PASS_NEW)) return ADMIN_PASS_NEW
-    throw new Error("改密后仍无法登录（e2e 栈状态异常）")
-  }
-  throw new Error(
-    `管理员 ${ADMIN_USER} 的两个候选口令都被拒绝：本 spec 需要 fresh e2e 栈（或提供 E2E_ADMIN_PASS）`,
-  )
-}
 
 test("① 任务链路：表单+粘贴解析 → 保存 → 详情人工确认 → 统计 1/1", async ({
   page,
@@ -79,7 +42,7 @@ test("① 任务链路：表单+粘贴解析 → 保存 → 详情人工确认 �
       "（本机沙箱 bash/docker 不可用，见 .tmp/lead/W4-E2E-NOTES.md §4）",
   )
 
-  const adminPassword = await loginAdmin(page)
+  const adminPassword = await loginAdminUI(page)
 
   // 任务表单（08 §2.11-1）：给自己布置，题项 = 1 MANUAL（页面手填）+ 1 PROBLEM（粘贴解析）。
   await page.goto("/tasks/new")
@@ -155,7 +118,7 @@ test("② 团队链路：申请 → 审批 → 团队统计与排行榜一致（
       "（当前 e2e 栈只 seed 管理员）",
   )
 
-  const adminPassword = await loginAdmin(page)
+  const adminPassword = await loginAdminUI(page)
 
   // 数据准备走 API（两条真实接口），UI 只驱动「审批」这个待验收动作。
   const leaderAPI = await playwright.request.newContext({ baseURL: BACKEND })

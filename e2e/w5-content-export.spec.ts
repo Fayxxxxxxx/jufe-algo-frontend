@@ -2,7 +2,15 @@ import { Buffer } from "node:buffer"
 import { createHash, randomBytes } from "node:crypto"
 import { readFile } from "node:fs/promises"
 import type { APIRequestContext, APIResponse, Page } from "@playwright/test"
-import { test, expect, apiLogin, csrfHeaders, newIsolatedPage, STACK, BACKEND } from "./fixtures"
+import {
+  test,
+  expect,
+  apiLogin,
+  csrfHeaders,
+  loginAdminApi,
+  newIsolatedPage,
+  BACKEND,
+} from "./fixtures"
 
 /**
  * W5-14 / W6-07 e2e：W5（CUL / CNT / EXP）三条业务链路的真栈走查。
@@ -23,20 +31,13 @@ import { test, expect, apiLogin, csrfHeaders, newIsolatedPage, STACK, BACKEND } 
  *   teacher-registrations 邀请码注册教师。之后所有业务动作都走 UI。
  */
 
-/** seed 管理员口令（与 e2e-stack.sh / fixtures 默认值一致），chain.spec ① 会把它改掉。 */
-const SEED_ADMIN_PASS = STACK.adminPass
-/** chain.spec ① 改密后的口令（w4-task-team.spec 也认这一档）。 */
-const CHAIN_ADMIN_PASS = "e2eAdminPass456!"
-/** w4-task-team.spec 在「第一次登录就撞上强制改密」时会改成这一档（防御只跑 w4 的栈）。 */
-const W4_ADMIN_PASS = "w4E2eAdminPass456!"
-const ADMIN_PASS_CANDIDATES = [SEED_ADMIN_PASS, CHAIN_ADMIN_PASS, W4_ADMIN_PASS]
-
 const RUN = `${Date.now().toString(36)}${Math.floor(Math.random() * 1000).toString(36)}`
 const SUFFIX = RUN.slice(-6)
 
 const STUDENT = {
   id: "",
-  studentId: `22${String(Date.now()).slice(-7)}${Math.floor(Math.random() * 10)}`,
+  // 10 位学号格式：^220[0-9]{2}0[0-9]{4}$（第 3 位固定 0、第 6 位固定 0，见 internal/studentid）。
+  studentId: `220${String(Date.now()).slice(-2)}0${String(Date.now()).slice(-4)}`,
   name: `W5学生${SUFFIX}`,
   username: `w5_student_${RUN}`,
   password: "w5StudentPass123!",
@@ -58,11 +59,6 @@ const BROADCAST_BODY = "全体同学：**W5 真栈群发正文**"
 interface AdminSetup {
   ctx: APIRequestContext
   csrf: string
-}
-
-/** playwright 夹具的最小结构（beforeAll 里用 worker 级 playwright.request 建独立会话）。 */
-interface RequestFactory {
-  request: { newContext: (options: { baseURL: string }) => Promise<APIRequestContext> }
 }
 
 interface StudentFixture {
@@ -91,53 +87,6 @@ async function uiLogin(page: Page, username: string, password: string): Promise<
   await expect(page, `${username} 登录后应离开 /login（实际 ${page.url()}）`).not.toHaveURL(
     /\/login/,
     { timeout: 20_000 },
-  )
-}
-
-/**
- * 管理员 API 会话：兼容 fresh 栈（seed 口令 + 强制改密）与 chain/w4 已改密的栈。
- * 返回可直接写私有接口的 {ctx, csrf}。
- */
-async function openAdminSession(playwright: RequestFactory): Promise<AdminSetup> {
-  const ctx = await playwright.request.newContext({ baseURL: BACKEND })
-  for (const password of ADMIN_PASS_CANDIDATES) {
-    const response = await ctx.post("/api/auth/session", {
-      data: { username: STACK.adminUser, password },
-    })
-    if (response.status() === 401) continue
-    const body = await response.text()
-    expect(
-      response.status(),
-      `管理员 ${STACK.adminUser} 登录 → ${response.status()}：${body.slice(0, 300)}`,
-    ).toBe(200)
-    let session = JSON.parse(body) as { csrf_token: string; must_change_password: boolean }
-    if (session.must_change_password) {
-      // fresh 栈：seed 口令必须改密后才放行私有接口（08 §2.1-6 / 403 FAILED_PRECONDITION）。
-      const changed = await ctx.patch("/api/auth/password", {
-        headers: csrfHeaders(session.csrf_token),
-        data: { current_password: password, new_password: CHAIN_ADMIN_PASS },
-      })
-      await expectStatus(changed, 204, "PATCH /api/auth/password（解除强制改密）")
-      const logout = await ctx.delete("/api/auth/session", {
-        headers: csrfHeaders(session.csrf_token),
-      })
-      await expectStatus(logout, 204, "DELETE /api/auth/session（改密后重新登录）")
-      const relogin = await ctx.post("/api/auth/session", {
-        data: { username: STACK.adminUser, password: CHAIN_ADMIN_PASS },
-      })
-      const reloginBody = await relogin.text()
-      expect(
-        relogin.status(),
-        `改密后管理员重新登录 → ${relogin.status()}：${reloginBody.slice(0, 300)}`,
-      ).toBe(200)
-      session = JSON.parse(reloginBody) as { csrf_token: string; must_change_password: boolean }
-      expect(session.must_change_password).toBe(false)
-    }
-    return { ctx, csrf: session.csrf_token }
-  }
-  throw new Error(
-    `管理员 ${STACK.adminUser} 的候选口令全部被拒绝（${ADMIN_PASS_CANDIDATES.join(" / ")}）：` +
-      "本 spec 需要 fresh e2e 栈，或提供 E2E_ADMIN_PASS",
   )
 }
 
@@ -186,7 +135,9 @@ async function importRoster(session: AdminSetup): Promise<void> {
 }
 
 test.beforeAll(async ({ playwright }) => {
-  admin = await openAdminSession(playwright)
+  // 管理员会话：候选口令 + 强制改密处理都在 fixtures.loginAdminApi 里（多 spec 串行共用一栈）。
+  const adminCtx = await playwright.request.newContext({ baseURL: BACKEND })
+  admin = { ctx: adminCtx, csrf: await loginAdminApi(adminCtx) }
   await configureTeacherInvite(admin)
   await importRoster(admin)
 
