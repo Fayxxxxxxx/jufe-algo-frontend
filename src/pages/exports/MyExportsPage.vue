@@ -10,27 +10,14 @@
     </NoPermission>
 
     <template v-else>
-      <header class="page-h">
-        <div>
-          <h1 class="h1">我的导出</h1>
-          <p class="sub">
-            导出任务异步生成；文件保留 24 小时，过期后需重新导出。列表按创建时间倒序、游标加载更多。
-          </p>
-        </div>
-        <div class="acts">
-          <AppButton size="sm" :disabled="loading" data-testid="exports-refresh" @click="retryLoad">
-            刷新
-          </AppButton>
-          <AppButton
-            size="sm"
-            variant="primary"
-            data-testid="exports-new"
-            @click="dialogOpen = true"
-          >
-            新建导出
-          </AppButton>
-        </div>
-      </header>
+      <PageHeader :crumbs="crumbs">
+        <AppButton size="sm" :disabled="loading" data-testid="exports-refresh" @click="retryLoad">
+          刷新
+        </AppButton>
+        <AppButton size="sm" variant="primary" data-testid="exports-new" @click="dialogOpen = true">
+          新建导出
+        </AppButton>
+      </PageHeader>
 
       <div v-if="pollHint" class="card hint-card" data-testid="poll-hint">
         <div class="card-b hint-row">
@@ -230,6 +217,9 @@ import ErrorState from "@/shared/ui/states/ErrorState.vue"
 import LoadingState from "@/shared/ui/states/LoadingState.vue"
 import NoPermission from "@/shared/ui/states/NoPermission.vue"
 import { toast } from "@/shared/utils/toast"
+import PageHeader from "@/shared/ui/PageHeader.vue"
+
+const crumbs = [{ label: "我的导出" }]
 
 const router = useRouter()
 
@@ -326,32 +316,6 @@ onMounted(() => {
   flex-direction: column;
   gap: 16px;
   max-width: 1200px;
-}
-
-.page-h {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-.h1 {
-  margin: 0 0 4px;
-  font-size: 20px;
-  font-weight: var(--fw-bold);
-  color: var(--ink);
-}
-
-.sub {
-  margin: 0;
-  font-size: 12px;
-  color: var(--ink-3);
-}
-
-.acts {
-  display: flex;
-  gap: 8px;
 }
 
 .hint-card {

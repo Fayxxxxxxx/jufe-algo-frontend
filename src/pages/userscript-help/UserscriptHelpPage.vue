@@ -1,15 +1,9 @@
 <template>
   <section class="page">
-    <header class="page-h">
-      <div>
-        <h1 class="h1">插件安装说明</h1>
-        <p class="sub">洛谷 / QOJ 只能通过浏览器插件在本人登录态下同步（服务端不抓这两家）。</p>
-      </div>
-      <div class="acts">
-        <AppButton size="sm" data-testid="userscript-oj-link" @click="goOj">去 OJ 绑定</AppButton>
-        <AppButton size="sm" variant="primary" @click="goAuthorize">打开授权页</AppButton>
-      </div>
-    </header>
+    <PageHeader :crumbs="crumbs">
+      <AppButton size="sm" data-testid="userscript-oj-link" @click="goOj">去 OJ 绑定</AppButton>
+      <AppButton size="sm" variant="primary" @click="goAuthorize">打开授权页</AppButton>
+    </PageHeader>
 
     <div class="grid">
       <section class="card" data-testid="userscript-version-card">
@@ -101,6 +95,9 @@ import {
   USERSCRIPT_PUBLIC_VERSION as PUBLIC_VERSION,
   USERSCRIPT_SOURCE_VERSION as SOURCE_VERSION,
 } from "@/shared/utils/userscript"
+import PageHeader from "@/shared/ui/PageHeader.vue"
+
+const crumbs = [{ label: "插件安装说明" }]
 
 const router = useRouter()
 const goOj = (): void => {
@@ -117,29 +114,6 @@ const goAuthorize = (): void => {
   flex-direction: column;
   gap: 16px;
   max-width: 1040px;
-}
-.page-h {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-.h1 {
-  margin: 0 0 4px;
-  font-size: 20px;
-  font-weight: var(--fw-bold);
-  color: var(--ink);
-}
-.sub {
-  margin: 0;
-  font-size: 12px;
-  color: var(--ink-3);
-}
-.acts {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
 }
 .grid {
   display: grid;

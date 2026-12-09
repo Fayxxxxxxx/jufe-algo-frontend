@@ -25,11 +25,13 @@ export interface NavItem {
 
 export interface NavSection {
   key: string
-  /** 分组标题；不填表示无标题（主菜单） */
+  /** 分组标题（侧栏折叠时做组头，可点击展开 / 收起） */
   label?: string
   role?: NavRole
   /** 分组级未读合计（社区与内容分组用） */
   badge?: "total-unread"
+  /** 是否默认展开；不填 = 展开（PR1 外壳：6 组默认全部展开） */
+  defaultOpen?: boolean
   items: NavItem[]
 }
 
@@ -44,7 +46,9 @@ export interface NavContext {
 export const NAV_SECTIONS: NavSection[] = [
   {
     key: "main",
+    label: "主菜单",
     role: "authenticated",
+    defaultOpen: true,
     items: [
       { key: "home", label: "主页", route: "/" },
       { key: "training", label: "训练", route: "/training" },
@@ -60,6 +64,7 @@ export const NAV_SECTIONS: NavSection[] = [
     label: "社区与内容",
     role: "authenticated",
     badge: "total-unread",
+    defaultOpen: true,
     items: [
       { key: "culture", label: "文化天地", route: "/culture" },
       { key: "favorites", label: "我的收藏", route: "/me/favorites" },
@@ -77,6 +82,7 @@ export const NAV_SECTIONS: NavSection[] = [
     key: "mine",
     label: "我的",
     role: "authenticated",
+    defaultOpen: true,
     items: [
       { key: "profile", label: "我的资料", route: "/me/profile" },
       { key: "submissions", label: "我的提交", route: "/me/submissions" },
@@ -89,6 +95,7 @@ export const NAV_SECTIONS: NavSection[] = [
     key: "staff",
     label: "内容管理",
     role: "staff",
+    defaultOpen: true,
     items: [
       { key: "coach-overview", label: "全组状态", route: "/coach/overview" },
       { key: "culture-review", label: "文化审核", route: "/culture/review" },
@@ -100,6 +107,7 @@ export const NAV_SECTIONS: NavSection[] = [
     key: "admin",
     label: "后台管理",
     role: "admin",
+    defaultOpen: true,
     items: [
       { key: "admin-home", label: "后台首页", route: "/dashboard" },
       { key: "admin-users", label: "用户管理", route: "/dashboard/users" },
@@ -117,7 +125,9 @@ export const NAV_SECTIONS: NavSection[] = [
   },
   {
     key: "guest",
+    label: "游客",
     role: "guest",
+    defaultOpen: true,
     items: [
       { key: "login", label: "登录", route: "/login" },
       { key: "register", label: "注册 / 认领", route: "/register" },

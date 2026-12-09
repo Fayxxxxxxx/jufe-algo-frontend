@@ -1,24 +1,18 @@
 <template>
   <section class="page">
-    <header class="page-h">
-      <div>
-        <h1 class="h1">公告</h1>
-        <p class="sub">置顶优先；列表不含正文，点进详情查看 Markdown 全文。</p>
-      </div>
-      <div class="acts">
-        <AppButton size="sm" :disabled="loading" data-testid="bulletin-refresh" @click="load"
-          >刷新</AppButton
-        >
-        <AppButton
-          v-if="auth.isStaff"
-          variant="primary"
-          size="sm"
-          data-testid="bulletin-new"
-          @click="goNew"
-          >新建公告</AppButton
-        >
-      </div>
-    </header>
+    <PageHeader :crumbs="crumbs">
+      <AppButton size="sm" :disabled="loading" data-testid="bulletin-refresh" @click="load"
+        >刷新</AppButton
+      >
+      <AppButton
+        v-if="auth.isStaff"
+        variant="primary"
+        size="sm"
+        data-testid="bulletin-new"
+        @click="goNew"
+        >新建公告</AppButton
+      >
+    </PageHeader>
 
     <ErrorState
       v-if="errorText && !loading"
@@ -145,6 +139,9 @@ import LoadingState from "@/shared/ui/states/LoadingState.vue"
 import EmptyState from "@/shared/ui/states/EmptyState.vue"
 import ErrorState from "@/shared/ui/states/ErrorState.vue"
 import { toast } from "@/shared/utils/toast"
+import PageHeader from "@/shared/ui/PageHeader.vue"
+
+const crumbs = [{ label: "公告" }]
 
 const auth = useAuthStore()
 const router = useRouter()
@@ -208,28 +205,6 @@ onMounted(() => {
   flex-direction: column;
   gap: 16px;
   max-width: 1040px;
-}
-.page-h {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-.h1 {
-  margin: 0 0 4px;
-  font-size: 20px;
-  font-weight: var(--fw-bold);
-  color: var(--ink);
-}
-.sub {
-  margin: 0;
-  font-size: 12px;
-  color: var(--ink-3);
-}
-.acts {
-  display: flex;
-  gap: 8px;
 }
 .blist {
   list-style: none;

@@ -3,17 +3,11 @@
     <NoPermission v-if="forbidden" description="当前账号无权查看这场比赛。" />
 
     <template v-else>
-      <header class="page-h">
-        <div>
-          <h1 class="h1">比赛站内榜</h1>
-          <p class="sub">
-            站内聚合：每题 AC 人数 + 个人 AC + 站内排名；官方名次由平台提供，缺失时显示「—」。
-          </p>
-        </div>
+      <PageHeader :crumbs="crumbs">
         <AppButton size="sm" :disabled="loading" data-testid="matrix-refresh" @click="load"
           >刷新</AppButton
         >
-      </header>
+      </PageHeader>
 
       <ErrorState v-if="errorText" title="站内榜加载失败" :message="errorText" @retry="load" />
 
@@ -49,6 +43,9 @@ import ErrorState from "@/shared/ui/states/ErrorState.vue"
 import EmptyState from "@/shared/ui/states/EmptyState.vue"
 import NoPermission from "@/shared/ui/states/NoPermission.vue"
 import { problemMessage } from "@/shared/api/problem"
+import PageHeader from "@/shared/ui/PageHeader.vue"
+
+const crumbs = [{ label: "比赛", to: "/contests" }, { label: "比赛站内榜" }]
 
 const route = useRoute()
 const contestId = computed(() => String(route.params.id ?? ""))
@@ -84,24 +81,6 @@ onMounted(load)
   flex-direction: column;
   gap: 16px;
   max-width: 1040px;
-}
-.page-h {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-.h1 {
-  margin: 0 0 4px;
-  font-size: 20px;
-  font-weight: var(--fw-bold);
-  color: var(--ink);
-}
-.sub {
-  margin: 0;
-  font-size: 12px;
-  color: var(--ink-3);
 }
 .card {
   border: 1px solid var(--line);

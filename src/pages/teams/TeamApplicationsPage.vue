@@ -1,14 +1,10 @@
 <template>
   <section class="page">
-    <header class="page-h">
-      <div>
-        <h1 class="h1">入队申请</h1>
-        <p class="sub">我的申请（含审批结果）· 组长的待审批列表</p>
-      </div>
+    <PageHeader :crumbs="crumbs">
       <AppButton size="sm" :disabled="loading" data-testid="refresh-applications" @click="refresh">
         刷新
       </AppButton>
-    </header>
+    </PageHeader>
 
     <div v-if="!teacher" class="seg-tabs" role="group" aria-label="申请范围筛选">
       <button
@@ -122,6 +118,9 @@ import {
   type TeamApplication,
   type TeamApplicationScope,
 } from "@/features/team"
+import PageHeader from "@/shared/ui/PageHeader.vue"
+
+const crumbs = [{ label: "入队申请" }]
 
 const route = useRoute()
 const router = useRouter()
@@ -247,24 +246,6 @@ onMounted(async () => {
   flex-direction: column;
   gap: 16px;
   max-width: 1080px;
-}
-.page-h {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-.h1 {
-  margin: 0 0 4px;
-  font-size: 20px;
-  font-weight: var(--fw-bold);
-  color: var(--ink);
-}
-.sub {
-  margin: 0;
-  font-size: 12px;
-  color: var(--ink-3);
 }
 .notice {
   margin: 0;

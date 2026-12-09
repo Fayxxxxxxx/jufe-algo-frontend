@@ -215,7 +215,8 @@ describe("P06 他人主页 /users/:id", () => {
       http.get("/api/classes/:id/statistics", () => HttpResponse.json(CLASS_STATS)),
     )
     const wrapper = mountPage(UserProfilePage)
-    await vi.waitFor(() => expect(wrapper.text()).toContain("@s20230001"))
+    await vi.waitFor(() => expect(wrapper.find('[aria-current="page"]').text()).toContain("张三"))
+    expect(wrapper.text()).not.toContain("@s20230001")
     expect(wrapper.text()).toContain("资料")
     expect(wrapper.text()).toContain(CLASS.name)
     await vi.waitFor(() => expect(wrapper.text()).toContain("435.8"))

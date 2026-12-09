@@ -1,14 +1,10 @@
 <template>
   <section class="page">
-    <header class="page-h">
-      <div>
-        <h1 class="h1">比赛赛历</h1>
-        <p class="sub">平台赛历（只增不删）：默认近 7 天到未来 30 天；翻页用游标。</p>
-      </div>
+    <PageHeader :crumbs="crumbs">
       <AppButton size="sm" :disabled="loading" data-testid="calendar-refresh" @click="refresh"
         >刷新</AppButton
       >
-    </header>
+    </PageHeader>
 
     <div class="card">
       <div class="card-b filters">
@@ -67,6 +63,9 @@ import { onMounted } from "vue"
 import { ContestCalendarTable, useContestCalendar } from "@/features/contest"
 import AppButton from "@/shared/ui/AppButton.vue"
 import CursorPager from "@/shared/ui/CursorPager.vue"
+import PageHeader from "@/shared/ui/PageHeader.vue"
+
+const crumbs = [{ label: "比赛赛历" }]
 
 const {
   query,
@@ -104,24 +103,6 @@ onMounted(() => {
   flex-direction: column;
   gap: 16px;
   max-width: 1040px;
-}
-.page-h {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-.h1 {
-  margin: 0 0 4px;
-  font-size: 20px;
-  font-weight: var(--fw-bold);
-  color: var(--ink);
-}
-.sub {
-  margin: 0;
-  font-size: 12px;
-  color: var(--ink-3);
 }
 .card {
   border: 1px solid var(--line);

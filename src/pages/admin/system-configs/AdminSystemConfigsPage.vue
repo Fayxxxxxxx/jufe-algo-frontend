@@ -3,17 +3,11 @@
     <NoPermission v-if="forbidden" description="只有管理员可以查看系统配置。" />
 
     <template v-else>
-      <header v-if="!embedded" class="page-h">
-        <div>
-          <h2>系统配置</h2>
-          <p class="sub">按 key 维护后台运行参数；列表不回显 value，点 key 查看并编辑。</p>
-        </div>
-        <div class="acts">
-          <AppButton size="sm" :disabled="loading" data-testid="config-refresh" @click="load">
-            刷新
-          </AppButton>
-        </div>
-      </header>
+      <PageHeader v-if="!embedded" :crumbs="crumbs">
+        <AppButton size="sm" :disabled="loading" data-testid="config-refresh" @click="load">
+          刷新
+        </AppButton>
+      </PageHeader>
 
       <p class="sensitive" data-testid="sensitive-note">
         值含敏感信息，仅管理员可见。保存为整值替换并立即生效，同时写入审计（只记 key，不记 value）。
@@ -78,6 +72,9 @@ import NoPermission from "@/shared/ui/states/NoPermission.vue"
 /** embedded=true 时由父页面（A11 运维页）提供标题，本组件只渲染配置表 + 编辑抽屉 */
 withDefaults(defineProps<{ embedded?: boolean }>(), { embedded: false })
 import { toast } from "@/shared/utils/toast"
+import PageHeader from "@/shared/ui/PageHeader.vue"
+
+const crumbs = [{ label: "后台", to: "/dashboard" }, { label: "系统配置" }]
 
 const {
   keys,
@@ -137,28 +134,6 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   gap: 16px;
-}
-.page-h {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-.page-h h2 {
-  margin: 0 0 4px;
-  font-size: 18px;
-  font-weight: var(--fw-bold);
-  color: var(--ink);
-}
-.sub {
-  margin: 0;
-  font-size: 12px;
-  color: var(--ink-3);
-}
-.acts {
-  display: flex;
-  gap: 8px;
 }
 .sensitive {
   margin: 0;

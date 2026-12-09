@@ -29,6 +29,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("vue-router", () => ({
   useRouter: () => ({ push: mocks.push, replace: mocks.replace }),
   useRoute: () => mocks.route,
+  RouterLink: { props: ["to"], template: '<a :href="String(to)"><slot /></a>' },
 }))
 
 const toastMessages: string[] = []
@@ -40,6 +41,7 @@ window.addEventListener("show-toast", (event) => {
 const stubs = {
   "font-awesome-icon": true,
   AppButton: { template: '<button v-bind="$attrs"><slot /></button>' },
+  RouterLink: { props: ["to"], template: '<a :href="to"><slot /></a>' },
 }
 
 const mountPage = () => mount(TeamDetailPage, { attachTo: document.body, global: { stubs } })

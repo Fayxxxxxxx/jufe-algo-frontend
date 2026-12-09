@@ -1,22 +1,14 @@
 <template>
   <section class="page">
-    <header class="page-h">
-      <div>
-        <h1 class="h1">文化天地</h1>
-        <p class="sub">新闻活动 · 题解心得 · 图集照片 · 社团介绍；置顶优先、发布时间倒序。</p>
-      </div>
-      <div class="acts">
-        <AppButton v-if="isStaff" size="sm" data-testid="culture-review-link" @click="goReview">
-          审核台
-        </AppButton>
-        <AppButton size="sm" data-testid="culture-honors-link" @click="goHonors">
-          荣誉墙
-        </AppButton>
-        <AppButton size="sm" variant="primary" data-testid="culture-create-link" @click="goCreate">
-          我要投稿
-        </AppButton>
-      </div>
-    </header>
+    <PageHeader :crumbs="crumbs">
+      <AppButton v-if="isStaff" size="sm" data-testid="culture-review-link" @click="goReview">
+        审核台
+      </AppButton>
+      <AppButton size="sm" data-testid="culture-honors-link" @click="goHonors"> 荣誉墙 </AppButton>
+      <AppButton size="sm" variant="primary" data-testid="culture-create-link" @click="goCreate">
+        我要投稿
+      </AppButton>
+    </PageHeader>
 
     <div class="card">
       <div class="card-b tabs-bar">
@@ -105,6 +97,9 @@ import {
   useCultureArticles,
   type CultureArticleCategory,
 } from "@/features/culture"
+import PageHeader from "@/shared/ui/PageHeader.vue"
+
+const crumbs = [{ label: "文化天地" }]
 
 const router = useRouter()
 const auth = useAuthStore()
@@ -151,34 +146,6 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   gap: 16px;
-}
-
-.page-h {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-.h1 {
-  margin: 0 0 4px;
-  font-size: 20px;
-  font-weight: var(--fw-bold);
-  color: var(--ink);
-}
-
-.sub {
-  margin: 0;
-  font-size: 12px;
-  color: var(--ink-3);
-}
-
-.acts {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
 }
 
 .tabs-bar {

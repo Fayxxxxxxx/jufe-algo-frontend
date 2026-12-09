@@ -58,8 +58,9 @@ describe("班级详情（W3e-04）", () => {
     expect(wrapper.text()).toContain("近 365 天每日 AC")
     expect(wrapper.text()).toContain("本班团队")
     expect(wrapper.text()).toContain("队 A")
-    // 汇总数字
-    expect(wrapper.text()).toContain("720")
+    // 页头：末级面包屑即标题；旧 .sub 汇总副标题不再渲染
+    expect(wrapper.find('[aria-current="page"]').text()).toContain("2202 班")
+    expect(wrapper.find("p.sub").exists()).toBe(false)
     await settle()
     wrapper.unmount()
   })

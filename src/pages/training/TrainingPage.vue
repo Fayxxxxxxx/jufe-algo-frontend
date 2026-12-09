@@ -1,14 +1,10 @@
 <template>
   <section class="page">
-    <header class="page-h">
-      <div>
-        <h1 class="h1">训练</h1>
-        <p class="sub">热力图与趋势全部来自统计服务（OJD）；力扣只有生涯汇总，时间窗不含力扣。</p>
-      </div>
+    <PageHeader :crumbs="crumbs">
       <AppButton size="sm" :disabled="loadingAll" data-testid="training-refresh" @click="reload">
         刷新
       </AppButton>
-    </header>
+    </PageHeader>
 
     <StatsSummaryCard
       :statistics="statistics"
@@ -81,6 +77,7 @@ import AppButton from "@/shared/ui/AppButton.vue"
 import EmptyState from "@/shared/ui/states/EmptyState.vue"
 import ErrorState from "@/shared/ui/states/ErrorState.vue"
 import LoadingState from "@/shared/ui/states/LoadingState.vue"
+import PageHeader from "@/shared/ui/PageHeader.vue"
 import { StatsHeatmapCard, StatsSummaryCard, useUserStats } from "@/features/stats"
 import { heatmapAcUnavailable } from "@/features/stats"
 
@@ -98,6 +95,7 @@ const {
   loadAll,
 } = useUserStats(() => auth.user?.id ?? null)
 
+const crumbs = [{ label: "训练" }]
 const loadingAll = computed(() => statisticsLoading.value || heatmapLoading.value)
 
 interface TrendMonth {
@@ -162,24 +160,6 @@ onMounted(() => {
   flex-direction: column;
   gap: 16px;
   max-width: 1200px;
-}
-.page-h {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-.h1 {
-  margin: 0 0 4px;
-  font-size: 20px;
-  font-weight: var(--fw-bold);
-  color: var(--ink);
-}
-.sub {
-  margin: 0;
-  font-size: 12px;
-  color: var(--ink-3);
 }
 .bars {
   display: flex;

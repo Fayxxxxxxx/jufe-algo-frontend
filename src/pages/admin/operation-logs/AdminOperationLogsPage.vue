@@ -3,14 +3,7 @@
     <NoPermission v-if="forbidden" description="只有管理员可以查看操作日志。" />
 
     <template v-else>
-      <header v-if="!embedded" class="page-h">
-        <div>
-          <h2>操作日志</h2>
-          <p class="sub">
-            后台管理操作的审计流水：只读、不物理删除；detail 为后端脱敏后的附加信息。
-          </p>
-        </div>
-      </header>
+      <PageHeader v-if="!embedded" :crumbs="crumbs" />
 
       <div class="card">
         <div class="card-b">
@@ -126,6 +119,9 @@ import {
 import AppButton from "@/shared/ui/AppButton.vue"
 import CursorPager from "@/shared/ui/CursorPager.vue"
 import NoPermission from "@/shared/ui/states/NoPermission.vue"
+import PageHeader from "@/shared/ui/PageHeader.vue"
+
+const crumbs = [{ label: "后台", to: "/dashboard" }, { label: "操作日志" }]
 
 /** embedded=true 时由父页面（A11 运维页）提供标题，本组件只渲染筛选 + 表格 + 抽屉 */
 withDefaults(defineProps<{ embedded?: boolean }>(), { embedded: false })
@@ -185,17 +181,6 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   gap: 16px;
-}
-.page-h h2 {
-  margin: 0 0 4px;
-  font-size: 18px;
-  font-weight: var(--fw-bold);
-  color: var(--ink);
-}
-.sub {
-  margin: 0;
-  font-size: 12px;
-  color: var(--ink-3);
 }
 .card {
   border: 1px solid var(--line);

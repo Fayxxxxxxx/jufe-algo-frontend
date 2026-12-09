@@ -6,31 +6,19 @@
     />
 
     <template v-else>
-      <header class="page-h">
-        <div>
-          <h2>任务</h2>
-          <p class="sub">
-            进行中/已归档 · 对象筛选 · 仅展示你有权查看的任务。
-            <span class="sync" data-testid="task-sync-at">
-              数据同步至
-              {{ dataSyncedAt ? formatTaskDateTime(dataSyncedAt) : "——（暂无成功同步）" }}
-            </span>
-          </p>
-        </div>
-        <div class="acts">
-          <AppButton size="sm" :disabled="loading" data-testid="task-refresh" @click="refresh">
-            刷新
-          </AppButton>
-          <AppButton
-            size="sm"
-            variant="primary"
-            data-testid="task-new"
-            @click="router.push('/tasks/new')"
-          >
-            新建任务
-          </AppButton>
-        </div>
-      </header>
+      <PageHeader :crumbs="crumbs">
+        <AppButton size="sm" :disabled="loading" data-testid="task-refresh" @click="refresh">
+          刷新
+        </AppButton>
+        <AppButton
+          size="sm"
+          variant="primary"
+          data-testid="task-new"
+          @click="router.push('/tasks/new')"
+        >
+          新建任务
+        </AppButton>
+      </PageHeader>
 
       <div class="card">
         <div class="card-b toolbar">
@@ -79,6 +67,11 @@
           <span v-if="scopeHint" class="scope-hint" data-testid="task-scope-hint">{{
             scopeHint
           }}</span>
+
+          <span class="sync" data-testid="task-sync-at">
+            数据同步至
+            {{ dataSyncedAt ? formatTaskDateTime(dataSyncedAt) : "——（暂无成功同步）" }}
+          </span>
         </div>
       </div>
 
@@ -130,6 +123,9 @@ import {
   type TaskScope,
   type TaskStatusFilter,
 } from "@/features/task"
+import PageHeader from "@/shared/ui/PageHeader.vue"
+
+const crumbs = [{ label: "任务" }]
 
 const router = useRouter()
 const {
@@ -185,31 +181,9 @@ onMounted(() => {
   flex-direction: column;
   gap: 16px;
 }
-.page-h {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-.page-h h2 {
-  margin: 0 0 4px;
-  font-size: 18px;
-  font-weight: var(--fw-bold);
-  color: var(--ink);
-}
-.sub {
-  margin: 0;
-  font-size: 12px;
-  color: var(--ink-3);
-}
 .sync {
   margin-left: 8px;
   font-variant-numeric: tabular-nums;
-}
-.acts {
-  display: flex;
-  gap: 8px;
 }
 .card {
   border: 1px solid var(--line);

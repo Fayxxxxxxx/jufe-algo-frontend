@@ -1,63 +1,202 @@
 <template>
   <ErrorBoundary>
     <div class="app-shell">
-      <aside class="sidebar" :class="{ 'is-open': sidebarOpen }">
-        <div class="brand">
-          <AuthBrand />
+      <!-- ≤860：侧栏变抽屉，菜单按钮常驻（抽屉打开时位于 logo 左侧） -->
+      <button
+        class="hamb"
+        type="button"
+        :aria-label="sidebarOpen ? '关闭导航' : '打开导航'"
+        :aria-expanded="sidebarOpen"
+        data-testid="sidebar-hamburger"
+        @click="sidebarOpen = !sidebarOpen"
+      >
+        ☰
+      </button>
+
+      <aside
+        class="sidebar"
+        :class="{ 'is-open': sidebarOpen, 'is-collapsed': effectiveCollapsed }"
+        aria-label="侧栏"
+      >
+        <div class="sb-head" data-popover>
+          <!-- 折叠态：只留 logo；点击浮出工具条（不显示任何导航项） -->
+          <button
+            v-if="effectiveCollapsed"
+            class="sb-logo"
+            type="button"
+            aria-label="展开侧栏菜单"
+            aria-haspopup="true"
+            :aria-expanded="toolbarOpen"
+            data-testid="sidebar-logo"
+            @click="onLogoClick"
+          >
+            <img class="brand-img" :src="logoUrl" alt="" />
+            <span
+              v-if="totalUnread > 0"
+              class="logo-dot"
+              data-testid="sidebar-logo-dot"
+              :title="'共 ' + totalUnread + ' 条未读'"
+            ></span>
+          </button>
+          <RouterLink v-else class="sb-brand" to="/" data-testid="sidebar-brand">
+            <img class="brand-img" :src="logoUrl" alt="" />
+            <span class="brand-txt">JUFE Algo</span>
+          </RouterLink>
+
+          <button
+            v-if="!effectiveCollapsed"
+            class="sb-toggle"
+            type="button"
+            aria-label="折叠侧栏"
+            data-testid="sidebar-collapse"
+            @click="collapseSidebar"
+          >
+            «
+          </button>
+
+          <div
+            v-if="effectiveCollapsed && toolbarOpen"
+            class="sb-toolbar"
+            data-testid="sidebar-toolbar"
+          >
+            <AppButton
+              size="sm"
+              variant="primary"
+              data-testid="sidebar-expand"
+              @click="expandSidebar"
+            >
+              展开
+            </AppButton>
+          </div>
         </div>
-        <nav class="nav" aria-label="主导航">
+
+        <nav v-if="!effectiveCollapsed" class="nav" aria-label="主导航">
           <!-- 菜单唯一来源：src/app/nav.ts（label/icon/route/role/badge）；这里只渲染，不写死页面 -->
-          <template v-for="section in navSections" :key="section.key">
-            <div v-if="section.label" class="nav-group">
-              <span>{{ section.label }}</span>
+          <div v-for="section in navSections" :key="section.key" class="nav-section">
+            <button
+              v-if="section.label"
+              class="nav-group"
+              type="button"
+              :aria-expanded="isGroupOpen(section)"
+              :data-testid="'nav-group-' + section.key"
+              @click="toggleGroup(section)"
+            >
+              <span class="nav-group-label">{{ section.label }}</span>
               <span
                 v-if="section.badge === 'total-unread' && totalBadge"
-                class="badge wa nav-badge"
+                class="nav-badge"
                 data-testid="nav-total-badge"
-                :title="'共 ' + unread.total.value + ' 条未读'"
+                :title="'共 ' + totalUnread + ' 条未读'"
                 >{{ totalBadge }}</span
               >
-            </div>
-            <RouterLink
-              v-for="item in section.items"
-              :key="item.key"
-              class="nav-item"
-              :to="item.route"
-            >
-              <span>{{ item.label }}</span>
-              <span
-                v-if="item.badge && badgeText(item.badge)"
-                class="badge wa nav-badge"
-                :data-testid="badgeTestId(item.badge)"
-                :title="badgeTitle(item.badge)"
-                >{{ badgeText(item.badge) }}</span
+              <span class="nav-chev" :class="{ 'is-open': isGroupOpen(section) }" aria-hidden="true"
+                >▾</span
               >
-            </RouterLink>
-          </template>
+            </button>
+            <div
+              v-if="!section.label || isGroupOpen(section)"
+              class="nav-items"
+              :data-testid="'nav-items-' + section.key"
+            >
+              <RouterLink
+                v-for="item in section.items"
+                :key="item.key"
+                class="nav-item"
+                :to="item.route"
+              >
+                <span class="nav-item-label">{{ item.label }}</span>
+                <span
+                  v-if="item.badge && badgeText(item.badge)"
+                  class="nav-badge"
+                  :data-testid="badgeTestId(item.badge)"
+                  :title="badgeTitle(item.badge)"
+                  >{{ badgeText(item.badge) }}</span
+                >
+              </RouterLink>
+            </div>
+          </div>
         </nav>
-        <div class="sidebar-foot">
-          <button class="theme-toggle" type="button" @click="cycleTheme">
-            {{ themeLabel }}
-          </button>
+
+        <div v-if="!effectiveCollapsed" class="sb-foot">
+          <div class="sb-user" data-popover>
+            <span class="avatar" aria-hidden="true">
+              <img v-if="auth.user?.avatar_url" :src="auth.user.avatar_url" alt="" />
+              <template v-else>{{ avatarInitial }}</template>
+            </span>
+            <span class="sb-user-name" :title="displayName">{{ displayName }}</span>
+            <button
+              class="sb-toggle acct-trigger"
+              type="button"
+              aria-label="账号菜单"
+              aria-haspopup="menu"
+              :aria-expanded="accountOpen"
+              data-testid="account-trigger"
+              @click="accountOpen = !accountOpen"
+            >
+              …
+            </button>
+
+            <div v-if="accountOpen" class="acct-menu" role="menu" data-testid="account-menu">
+              <template v-if="auth.isLogin">
+                <RouterLink
+                  class="acct-item"
+                  role="menuitem"
+                  to="/me/profile"
+                  data-testid="account-profile"
+                  @click="accountOpen = false"
+                  >我的资料</RouterLink
+                >
+                <button
+                  class="acct-item"
+                  type="button"
+                  role="menuitem"
+                  data-testid="account-theme"
+                  @click="cycleTheme"
+                >
+                  切换主题<span class="acct-extra">{{ themeLabel }}</span>
+                </button>
+                <button
+                  class="acct-item"
+                  type="button"
+                  role="menuitem"
+                  data-testid="account-logout"
+                  @click="onLogout"
+                >
+                  退出登录
+                </button>
+              </template>
+              <template v-else>
+                <RouterLink
+                  class="acct-item"
+                  role="menuitem"
+                  to="/login"
+                  data-testid="account-login"
+                  @click="accountOpen = false"
+                  >登录</RouterLink
+                >
+                <button
+                  class="acct-item"
+                  type="button"
+                  role="menuitem"
+                  data-testid="account-theme"
+                  @click="cycleTheme"
+                >
+                  切换主题<span class="acct-extra">{{ themeLabel }}</span>
+                </button>
+              </template>
+            </div>
+          </div>
         </div>
       </aside>
 
-      <div class="main">
-        <header class="topbar">
-          <button
-            class="menu-btn"
-            type="button"
-            aria-label="切换菜单"
-            @click="sidebarOpen = !sidebarOpen"
-          >
-            ☰
-          </button>
-          <div class="topbar-title">
-            <div class="t">{{ route.meta.title || "JUFE Algo" }}</div>
-            <div v-if="route.meta.subtitle" class="s">{{ route.meta.subtitle }}</div>
-          </div>
-        </header>
+      <div
+        v-if="sidebarOpen"
+        class="sb-scrim"
+        data-testid="sidebar-scrim"
+        @click="sidebarOpen = false"
+      ></div>
 
+      <div ref="mainEl" class="main">
         <main class="content">
           <div v-if="auth.loading && !auth.initialized" class="boot">
             <LoadingState title="正在恢复会话" subtitle="" :height="160" />
@@ -75,7 +214,7 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue"
-import { RouterLink, RouterView, useRoute } from "vue-router"
+import { RouterLink, RouterView, useRoute, useRouter } from "vue-router"
 import { useAuthStore } from "@/shared/stores/auth"
 import { useUnreadCounts } from "@/features/content"
 import { useTaskBadge } from "@/features/task"
@@ -90,29 +229,105 @@ import {
   THEME_CHOICES,
   type ThemeChoice,
 } from "@/shared/utils/theme"
-import { AuthBrand } from "@/features/auth"
-import { formatUnreadBadge, visibleNavSections, type NavBadgeKey } from "@/app/nav"
+import { formatUnreadBadge, visibleNavSections, type NavBadgeKey, type NavSection } from "@/app/nav"
 import Footer from "@/app/layout/Footer.vue"
+import AppButton from "@/shared/ui/AppButton.vue"
 import LoadingState from "@/shared/ui/states/LoadingState.vue"
 import ToastNotification from "@/shared/ui/ToastNotification.vue"
 import ErrorBoundary from "@/app/ErrorBoundary.vue"
 
 const route = useRoute()
+const router = useRouter()
 const auth = useAuthStore()
 const { count: taskBadge } = useTaskBadge()
 const { total: teamBadge, refresh: refreshTeamBadge } = useTeamBadge()
-const sidebarOpen = ref(false)
 
-/* 团队红点：登录态变化 / 团队写操作事件后重拉；教师恒 0（composable 内部处理） */
+/** public 静态资源用字符串绑定，避免被当作模块解析（vite/vitest 下更稳） */
+const logoUrl = "/jufe-emblem.png"
+
+/* ---------------- 壳状态（都不持久化） ---------------- */
+/** ≤860 抽屉 */
+const sidebarOpen = ref(false)
+/** >860 侧栏折叠：只留 logo（折叠状态不持久化） */
+const collapsed = ref(false)
+/** 折叠态点 logo 浮出的工具条 */
+const toolbarOpen = ref(false)
+/** 底部账号菜单 */
+const accountOpen = ref(false)
+/** 内容区滚动容器：切路由时回到顶部（壳接管了原来的 window 滚动） */
+const mainEl = ref<HTMLElement | null>(null)
+/** 分组展开状态：默认全展开（nav.ts 的 defaultOpen） */
+const openGroups = ref<Record<string, boolean>>({})
+
+const narrowQuery =
+  typeof window !== "undefined" && typeof window.matchMedia === "function"
+    ? window.matchMedia("(max-width: 860px)")
+    : null
+const isNarrow = ref(narrowQuery?.matches ?? false)
+/** 窄屏由抽屉接管，桌面折叠态不生效（避免抽屉只剩一个 logo） */
+const effectiveCollapsed = computed(() => collapsed.value && !isNarrow.value)
+
+const collapseSidebar = (): void => {
+  collapsed.value = true
+  toolbarOpen.value = false
+}
+const expandSidebar = (): void => {
+  collapsed.value = false
+  toolbarOpen.value = false
+}
+const onLogoClick = (): void => {
+  toolbarOpen.value = !toolbarOpen.value
+}
+
+const onNarrowChange = (): void => {
+  isNarrow.value = narrowQuery?.matches ?? false
+}
+
+const isGroupOpen = (section: NavSection): boolean =>
+  openGroups.value[section.key] ?? section.defaultOpen !== false
+const toggleGroup = (section: NavSection): void => {
+  openGroups.value = { ...openGroups.value, [section.key]: !isGroupOpen(section) }
+}
+
+/* 抽屉 / 菜单的关闭时机：点外部、Esc、切路由 */
+const onPointerDown = (event: Event): void => {
+  const target = event.target as HTMLElement | null
+  if (target?.closest("[data-popover]")) return
+  accountOpen.value = false
+  toolbarOpen.value = false
+}
+const onKeydown = (event: KeyboardEvent): void => {
+  if (event.key !== "Escape") return
+  if (sidebarOpen.value) sidebarOpen.value = false
+  else if (accountOpen.value) accountOpen.value = false
+  else if (toolbarOpen.value) toolbarOpen.value = false
+}
+watch(
+  () => route.fullPath,
+  () => {
+    sidebarOpen.value = false
+    accountOpen.value = false
+    toolbarOpen.value = false
+    if (typeof mainEl.value?.scrollTo === "function") mainEl.value.scrollTo({ top: 0 })
+  },
+)
+
+/* ---------------- 团队红点：登录态变化 / 团队写操作事件后重拉；教师恒 0（composable 内部处理） ---------------- */
 let offTeamBadge: (() => void) | null = null
 onMounted(() => {
   offTeamBadge = onTeamBadgeUpdated(() => {
     void refreshTeamBadge()
   })
+  document.addEventListener("mousedown", onPointerDown)
+  document.addEventListener("keydown", onKeydown)
+  narrowQuery?.addEventListener?.("change", onNarrowChange)
 })
 onBeforeUnmount(() => {
   offTeamBadge?.()
   offTeamBadge = null
+  document.removeEventListener("mousedown", onPointerDown)
+  document.removeEventListener("keydown", onKeydown)
+  narrowQuery?.removeEventListener?.("change", onNarrowChange)
 })
 watch(
   () => [auth.isLogin, auth.user?.id] as const,
@@ -137,6 +352,7 @@ const unread = useUnreadCounts({ autoStart: false })
 const messagesBadge = computed(() => formatUnreadBadge(unread.messages.value))
 const broadcastsBadge = computed(() => formatUnreadBadge(unread.broadcasts.value))
 const totalBadge = computed(() => formatUnreadBadge(unread.total.value))
+const totalUnread = computed(() => unread.total.value)
 
 /* 菜单徽标：nav.ts 只声明挂哪个入口，数字与 title 在这里统一取 */
 const BADGE_TESTIDS: Record<NavBadgeKey, string> = {
@@ -181,6 +397,18 @@ watch(
   { immediate: true },
 )
 
+/* ---------------- 底部账号区 ---------------- */
+const displayName = computed(
+  () => auth.user?.name?.trim() || auth.user?.username?.trim() || "未登录",
+)
+const avatarInitial = computed(() => displayName.value.slice(0, 1))
+
+const onLogout = async (): Promise<void> => {
+  accountOpen.value = false
+  await auth.logout()
+  await router.replace("/login")
+}
+
 /* ---------------- 主题（F04）：四档选择 + 三主题应用 ---------------- */
 const choice = ref<ThemeChoice>(
   readStoredThemeChoice(typeof localStorage === "undefined" ? null : localStorage),
@@ -221,25 +449,163 @@ watch(choice, syncTheme)
 <style scoped>
 .app-shell {
   display: flex;
-  min-height: 100vh;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
   background: var(--bg);
   color: var(--ink);
   font-family: var(--font);
 }
+
+/* ---------------- 侧栏：固定 260，自身滚动，不随内容区滚动 ---------------- */
 .sidebar {
-  width: 220px;
-  flex: 0 0 220px;
-  border-right: 1px solid var(--line);
-  background: var(--card);
-  padding: 16px 12px;
+  flex: 0 0 260px;
+  width: 260px;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 8px;
+  padding: 12px 12px 16px;
+  border-right: 1px solid var(--line);
+  background: var(--bg-2);
+  overflow-y: auto;
+  overflow-x: hidden;
+  transition:
+    width 0.16s ease,
+    flex-basis 0.16s ease;
 }
-.brand {
-  padding: 4px 8px;
+.sidebar.is-collapsed {
+  flex-basis: 72px;
+  width: 72px;
+  padding: 12px 8px 16px;
 }
+.sb-head {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  padding-bottom: 8px;
+}
+.sb-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  color: var(--ink);
+  text-decoration: none;
+}
+.brand-img {
+  width: 30px;
+  height: 30px;
+  flex: none;
+  border-radius: var(--r-ctl);
+  background: var(--card);
+  object-fit: contain;
+}
+.brand-txt {
+  font-size: 15px;
+  font-weight: var(--fw-bold);
+  letter-spacing: 0.2px;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sb-logo {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  margin: 0 auto;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-ctl);
+  background: transparent;
+  cursor: pointer;
+}
+.sb-logo:hover {
+  background: var(--card-2);
+}
+.logo-dot {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 10px;
+  height: 10px;
+  border-radius: var(--r-pill);
+  background: var(--bad);
+  border: 2px solid var(--bg-2);
+}
+.sb-toolbar {
+  position: absolute;
+  top: 56px;
+  left: 50%;
+  z-index: 30;
+  display: flex;
+  gap: 8px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-ctl);
+  background: var(--card);
+  box-shadow: var(--shadow);
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+.hamb {
+  display: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-ctl);
+  background: var(--card);
+  color: var(--ink-2);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+.hamb:hover {
+  background: var(--card-2);
+  color: var(--ink);
+}
+.sb-toggle {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-ctl);
+  background: transparent;
+  color: var(--ink-3);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+.sb-toggle:hover {
+  background: var(--card-2);
+  color: var(--ink);
+}
+.hamb:focus-visible,
+.sb-toggle:focus-visible,
+.sb-logo:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+/* ---------------- 导航分组 ---------------- */
 .nav {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.nav-section {
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -247,45 +613,84 @@ watch(choice, syncTheme)
 .nav-group {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 8px;
-  margin: 12px 0 4px;
-  padding: 0 10px;
+  width: 100%;
+  height: 34px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--r-ctl);
+  background: transparent;
+  color: var(--ink-3);
+  font-family: var(--font);
   font-size: 11px;
   font-weight: var(--fw-medium);
-  color: var(--ink-3);
   letter-spacing: 0.04em;
+  text-align: left;
+  cursor: pointer;
+}
+.nav-group:hover {
+  background: var(--card-2);
+  color: var(--ink-2);
+}
+.nav-group:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.nav-group-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nav-chev {
+  flex: none;
+  font-size: 10px;
+  line-height: 1;
+  transform: rotate(-90deg);
+  transition: transform 0.16s ease;
+}
+.nav-chev.is-open {
+  transform: rotate(0deg);
+}
+.nav-items {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
 }
 .nav-item {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 8px 10px;
+  min-height: 38px;
+  padding: 0 12px;
   border-radius: var(--r-ctl);
   color: var(--ink-2);
   text-decoration: none;
   font-size: 13px;
   font-weight: var(--fw-medium);
 }
-.nav-badge {
-  min-width: 18px;
-  height: 18px;
-  padding: 0 6px;
-  border-radius: var(--r-pill);
-  font-size: 10px;
-  line-height: 18px;
+.nav-item:hover {
+  background: var(--card-2);
+  color: var(--ink);
 }
 .nav-item.router-link-active {
   background: var(--card-2);
-  color: var(--primary);
+  color: var(--accent);
+}
+.nav-item-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .nav-badge {
-  margin-left: auto;
+  flex: none;
   min-width: 18px;
   height: 18px;
-  padding: 0 5px;
-  border-radius: 9px;
+  padding: 0 4px;
+  border-radius: var(--r-pill);
   background: var(--bad);
   color: var(--primary-ink);
   font-size: 10px;
@@ -294,72 +699,142 @@ watch(choice, syncTheme)
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
-.sidebar-foot {
+
+/* ---------------- 底部账号区 ---------------- */
+.sb-foot {
+  flex: none;
   margin-top: auto;
+  padding-top: 8px;
+  border-top: 1px solid var(--line-soft);
 }
-.theme-toggle {
-  width: 100%;
-  padding: 8px 10px;
+.sb-user {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  border-radius: var(--r-ctl);
+}
+.sb-user-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: var(--fw-medium);
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.acct-trigger {
+  margin-left: auto;
+}
+.acct-menu {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 0;
+  right: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px;
   border: 1px solid var(--line);
   border-radius: var(--r-ctl);
   background: var(--card);
+  box-shadow: var(--shadow);
+}
+.acct-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 34px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--r-ctl);
+  background: transparent;
   color: var(--ink-2);
   font-family: var(--font);
-  font-size: 12px;
+  font-size: 13px;
+  font-weight: var(--fw-body);
+  text-align: left;
+  text-decoration: none;
   cursor: pointer;
 }
+.acct-item:hover {
+  background: var(--card-2);
+  color: var(--ink);
+}
+.acct-item:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.acct-extra {
+  flex: none;
+  color: var(--ink-3);
+  font-size: 12px;
+}
+
+/* ---------------- 内容区：独立滚动，最大 1200 居中 ---------------- */
 .main {
   flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
-}
-.topbar {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 12px 20px;
-  border-bottom: 1px solid var(--line);
-  background: var(--card);
-}
-.menu-btn {
-  display: none;
-  border: 1px solid var(--line);
-  border-radius: var(--r-ctl);
-  background: var(--card);
-  color: var(--ink-2);
-  padding: 4px 10px;
-  cursor: pointer;
-}
-.topbar-title .t {
-  font-size: 15px;
-  font-weight: var(--fw-bold);
-  color: var(--ink);
-}
-.topbar-title .s {
-  font-size: 12px;
-  color: var(--ink-3);
+  height: 100%;
+  overflow-y: auto;
 }
 .content {
-  flex: 1;
-  padding: 20px;
+  flex: 1 0 auto;
+  width: 100%;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 24px var(--pad-page);
 }
 .boot {
   max-width: 720px;
+}
+
+/* ---------------- 抽屉（≤860）：遮罩 + 侧滑 ---------------- */
+.sb-scrim {
+  display: none;
 }
 @media (max-width: 860px) {
   .sidebar {
     position: fixed;
     inset: 0 auto 0 0;
-    z-index: 40;
+    z-index: 60;
+    width: 260px;
+    flex-basis: 260px;
     transform: translateX(-100%);
     transition: transform 0.2s ease;
   }
   .sidebar.is-open {
     transform: translateX(0);
   }
-  .menu-btn {
-    display: inline-flex;
+  .hamb {
+    position: fixed;
+    top: 16px;
+    left: 12px;
+    z-index: 80;
+    display: grid;
+    box-shadow: var(--shadow);
+  }
+  /* 抽屉头让开固定菜单按钮，logo 落在按钮右侧 */
+  .sb-head {
+    padding-left: 44px;
+  }
+  /* 内容区顶部让出固定菜单按钮的位置（32 + 24） */
+  .content {
+    padding-top: 56px;
+  }
+  .sb-scrim {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    background: var(--scrim);
   }
 }
 </style>

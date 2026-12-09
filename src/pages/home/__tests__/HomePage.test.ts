@@ -69,6 +69,13 @@ describe("首页统计块（W3e-03）", () => {
       http.get("/api/users/:id/statistics/platforms", () => HttpResponse.json(PLATFORM_STATS)),
     )
     const wrapper = mountPage()
+    expect(wrapper.get("nav.breadcrumb h1").text()).toBe("主页")
+    // 面包屑即标题：同一文案只出现一次，且不再有独立标题 / 副标题区块
+    expect(wrapper.text().split("主页").length - 1).toBe(1)
+    expect(wrapper.find('[data-testid="page-title"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="page-subtitle"]').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain("今天也来刷两题吧")
+    expect(wrapper.text()).not.toContain("OJD")
     await vi.waitFor(() => expect(wrapper.text()).toContain("生涯 AC"))
     const career = wrapper.find('[data-testid="stat-career-ac"]')
     expect(career.exists()).toBe(true)

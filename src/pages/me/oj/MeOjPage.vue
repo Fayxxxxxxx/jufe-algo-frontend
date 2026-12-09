@@ -6,19 +6,11 @@
     />
 
     <template v-else>
-      <header class="page-h">
-        <div>
-          <h2>OJ 绑定与同步</h2>
-          <p class="sub">
-            6 个平台；洛谷 / QOJ 只能由浏览器插件同步。同步进度来自 OJ 服务，不是统计数据。
-          </p>
-        </div>
-        <div class="acts">
-          <AppButton size="sm" :disabled="loading" data-testid="oj-refresh" @click="load">
-            刷新
-          </AppButton>
-        </div>
-      </header>
+      <PageHeader :crumbs="crumbs">
+        <AppButton size="sm" :disabled="loading" data-testid="oj-refresh" @click="load">
+          刷新
+        </AppButton>
+      </PageHeader>
 
       <ErrorState
         v-if="errorText && !loading"
@@ -124,6 +116,9 @@ import ErrorState from "@/shared/ui/states/ErrorState.vue"
 import AppButton from "@/shared/ui/AppButton.vue"
 import ConfirmDialog from "@/shared/ui/ConfirmDialog.vue"
 import { toast } from "@/shared/utils/toast"
+import PageHeader from "@/shared/ui/PageHeader.vue"
+
+const crumbs = [{ label: "OJ 绑定与同步" }]
 
 const { rows, boundCount, loading, errorText, forbidden, load, bind, rebind, unbind } =
   useOjAccounts()
@@ -243,28 +238,6 @@ onMounted(async () => {
   flex-direction: column;
   gap: 16px;
   max-width: 960px;
-}
-.page-h {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-.page-h h2 {
-  margin: 0 0 4px;
-  font-size: 18px;
-  font-weight: var(--fw-bold);
-  color: var(--ink);
-}
-.sub {
-  margin: 0;
-  font-size: 12px;
-  color: var(--ink-3);
-}
-.acts {
-  display: flex;
-  gap: 8px;
 }
 .card {
   border: 1px solid var(--line);

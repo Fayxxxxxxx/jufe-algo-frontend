@@ -13,75 +13,66 @@
     </div>
 
     <template v-else-if="team">
-      <header class="page-h">
-        <div class="head-main">
-          <div class="title-line">
-            <h1 class="h1">{{ team.name }}</h1>
-            <span class="st" :class="teamStatusClass(team.status)">{{
-              teamStatusLabel(team.status)
-            }}</span>
-          </div>
-          <p class="sub">
-            组长 {{ team.leader.name }} · 成员 {{ teamMemberCountText(team.member_count) }} · 创建
-            {{ formatTeamDate(team.created_at) }}
-          </p>
-        </div>
-        <div class="acts">
-          <AppButton v-if="canGovern" size="sm" data-testid="edit-team" @click="formOpen = true">
-            编辑资料
-          </AppButton>
-          <AppButton v-if="canReview" size="sm" data-testid="review-link" @click="openReviewPage">
-            审批申请<template v-if="reviewApplications.length"
-              >（{{ reviewApplications.length }}）</template
-            >
-          </AppButton>
-          <AppButton
-            v-if="canGovern && memberCount > 1"
-            size="sm"
-            data-testid="transfer-team"
-            @click="openTransfer()"
+      <PageHeader :crumbs="crumbs">
+        <AppButton v-if="canGovern" size="sm" data-testid="edit-team" @click="formOpen = true">
+          编辑资料
+        </AppButton>
+        <AppButton v-if="canReview" size="sm" data-testid="review-link" @click="openReviewPage">
+          审批申请<template v-if="reviewApplications.length"
+            >（{{ reviewApplications.length }}）</template
           >
-            转让队长
-          </AppButton>
-          <AppButton
-            v-if="canGovern"
-            size="sm"
-            variant="danger"
-            data-testid="disband-team"
-            @click="disbandOpen = true"
-          >
-            解散团队
-          </AppButton>
-          <AppButton v-if="canLeave" size="sm" data-testid="leave-team" @click="leaveOpen = true">
-            退出团队
-          </AppButton>
-          <AppButton
-            v-if="canApply"
-            size="sm"
-            variant="primary"
-            data-testid="apply-team"
-            @click="applyOpen = true"
-          >
-            申请加入
-          </AppButton>
-          <AppButton
-            v-if="pendingApplication"
-            size="sm"
-            data-testid="withdraw-application"
-            @click="withdrawOpen = true"
-          >
-            撤回申请
-          </AppButton>
-          <AppButton
-            size="sm"
-            :disabled="loading || statsLoading"
-            data-testid="refresh-team"
-            @click="refresh"
-          >
-            刷新
-          </AppButton>
-        </div>
-      </header>
+        </AppButton>
+        <AppButton
+          v-if="canGovern && memberCount > 1"
+          size="sm"
+          data-testid="transfer-team"
+          @click="openTransfer()"
+        >
+          转让队长
+        </AppButton>
+        <AppButton
+          v-if="canGovern"
+          size="sm"
+          variant="danger"
+          data-testid="disband-team"
+          @click="disbandOpen = true"
+        >
+          解散团队
+        </AppButton>
+        <AppButton v-if="canLeave" size="sm" data-testid="leave-team" @click="leaveOpen = true">
+          退出团队
+        </AppButton>
+        <AppButton
+          v-if="canApply"
+          size="sm"
+          variant="primary"
+          data-testid="apply-team"
+          @click="applyOpen = true"
+        >
+          申请加入
+        </AppButton>
+        <AppButton
+          v-if="pendingApplication"
+          size="sm"
+          data-testid="withdraw-application"
+          @click="withdrawOpen = true"
+        >
+          撤回申请
+        </AppButton>
+        <AppButton
+          size="sm"
+          :disabled="loading || statsLoading"
+          data-testid="refresh-team"
+          @click="refresh"
+        >
+          刷新
+        </AppButton>
+      </PageHeader>
+      <div class="title-line">
+        <span class="st" :class="teamStatusClass(team.status)">{{
+          teamStatusLabel(team.status)
+        }}</span>
+      </div>
 
       <p v-if="teacher" class="notice">
         教师账号只读：可以查看团队与统计，不能加入、审批或治理团队。
@@ -280,6 +271,12 @@ import {
   type TeamMember,
   type TeamPatchRequest,
 } from "@/features/team"
+import PageHeader from "@/shared/ui/PageHeader.vue"
+
+const crumbs = computed(() => [
+  { label: "团队", to: "/teams" },
+  { label: team.value?.name || "团队详情" },
+])
 
 const route = useRoute()
 const router = useRouter()
@@ -519,36 +516,9 @@ onMounted(() => {
 .notfound {
   padding: 24px 0;
 }
-.page-h {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-.head-main {
-  min-width: 0;
-}
 .title-line {
   display: flex;
   align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.h1 {
-  margin: 0 0 4px;
-  font-size: 20px;
-  font-weight: var(--fw-bold);
-  color: var(--ink);
-  overflow-wrap: anywhere;
-}
-.sub {
-  margin: 0;
-  font-size: 12px;
-  color: var(--ink-3);
-}
-.acts {
-  display: flex;
   gap: 8px;
   flex-wrap: wrap;
 }

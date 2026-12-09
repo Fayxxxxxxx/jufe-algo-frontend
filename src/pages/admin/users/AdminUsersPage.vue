@@ -3,14 +3,7 @@
     <NoPermission v-if="forbidden" description="当前账号不是管理员，无法进入用户管理。" />
 
     <template v-else>
-      <header class="page-h">
-        <div>
-          <h2>用户管理</h2>
-          <p class="sub">
-            筛选 / 改角色状态 / 重置密码；学号不可修改（需纠正走删号重建）。删除账号不可逆。
-          </p>
-        </div>
-      </header>
+      <PageHeader :crumbs="crumbs" />
 
       <div class="card">
         <div class="card-b">
@@ -86,6 +79,9 @@ import ConfirmDialog from "@/shared/ui/ConfirmDialog.vue"
 import CursorPager from "@/shared/ui/CursorPager.vue"
 import NoPermission from "@/shared/ui/states/NoPermission.vue"
 import { toast } from "@/shared/utils/toast"
+import PageHeader from "@/shared/ui/PageHeader.vue"
+
+const crumbs = [{ label: "后台", to: "/dashboard" }, { label: "用户管理" }]
 
 const auth = useAuthStore()
 const canDelete = computed(() => auth.isAdmin)
@@ -198,17 +194,6 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   gap: 16px;
-}
-.page-h h2 {
-  margin: 0 0 4px;
-  font-size: 18px;
-  font-weight: var(--fw-bold);
-  color: var(--ink);
-}
-.sub {
-  margin: 0;
-  font-size: 12px;
-  color: var(--ink-3);
 }
 .card {
   border: 1px solid var(--line);

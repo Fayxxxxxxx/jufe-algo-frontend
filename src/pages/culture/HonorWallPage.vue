@@ -1,24 +1,18 @@
 <template>
   <section class="page">
-    <header class="page-h">
-      <div>
-        <h1 class="h1">荣誉墙</h1>
-        <p class="sub">赛事 · 奖项 · 获奖成员 · 证书图；关联荣誉长文可点开阅读。</p>
-      </div>
-      <div class="acts">
-        <AppButton size="sm" :disabled="loading" @click="refresh">刷新</AppButton>
-        <AppButton size="sm" @click="goCulture">文化天地</AppButton>
-        <AppButton
-          v-if="canManage"
-          size="sm"
-          variant="primary"
-          data-testid="honor-add"
-          @click="openCreate"
-        >
-          新增荣誉
-        </AppButton>
-      </div>
-    </header>
+    <PageHeader :crumbs="crumbs">
+      <AppButton size="sm" :disabled="loading" @click="refresh">刷新</AppButton>
+      <AppButton size="sm" @click="goCulture">文化天地</AppButton>
+      <AppButton
+        v-if="canManage"
+        size="sm"
+        variant="primary"
+        data-testid="honor-add"
+        @click="openCreate"
+      >
+        新增荣誉
+      </AppButton>
+    </PageHeader>
 
     <LoadingState v-if="loading" title="正在读取荣誉墙" />
     <ErrorState
@@ -133,6 +127,9 @@ import {
   type CultureHonor,
   type CultureHonorCreateRequest,
 } from "@/features/culture"
+import PageHeader from "@/shared/ui/PageHeader.vue"
+
+const crumbs = [{ label: "荣誉墙" }]
 
 const router = useRouter()
 const auth = useAuthStore()
@@ -234,34 +231,6 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   gap: 16px;
-}
-
-.page-h {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-.h1 {
-  margin: 0 0 4px;
-  font-size: 20px;
-  font-weight: var(--fw-bold);
-  color: var(--ink);
-}
-
-.sub {
-  margin: 0;
-  font-size: 12px;
-  color: var(--ink-3);
-}
-
-.acts {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
 }
 
 .grid {

@@ -3,12 +3,7 @@
     <NoPermission v-if="forbidden" description="当前账号不是管理员，无法导入名单。" />
 
     <template v-else>
-      <header class="page-h">
-        <div>
-          <h2>名单导入</h2>
-          <p class="sub">上传 → 预览 diff → 确认提交；不自动移除名单里没出现的同学。</p>
-        </div>
-      </header>
+      <PageHeader :crumbs="crumbs" />
 
       <RosterUploadCard @uploaded="onUploaded" @template-downloaded="onTemplateDownloaded" />
 
@@ -54,6 +49,9 @@ import {
 } from "@/features/admin-roster"
 import NoPermission from "@/shared/ui/states/NoPermission.vue"
 import { toast } from "@/shared/utils/toast"
+import PageHeader from "@/shared/ui/PageHeader.vue"
+
+const crumbs = [{ label: "后台", to: "/dashboard" }, { label: "名单导入" }]
 
 const {
   query,
@@ -121,16 +119,5 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   gap: 16px;
-}
-.page-h h2 {
-  margin: 0 0 4px;
-  font-size: 18px;
-  font-weight: var(--fw-bold);
-  color: var(--ink);
-}
-.sub {
-  margin: 0;
-  font-size: 12px;
-  color: var(--ink-3);
 }
 </style>

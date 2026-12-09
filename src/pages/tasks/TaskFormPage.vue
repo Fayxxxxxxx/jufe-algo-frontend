@@ -26,29 +26,18 @@
     />
 
     <template v-else>
-      <header class="page-h">
-        <div>
-          <h2>{{ isEdit ? "修改任务" : "新建任务" }}</h2>
-          <p class="sub">
-            标题 1..200 · 时间窗 ≤366 天 · 题项/对象各 ≤50。
-            <template v-if="isEdit"
-              >保存修改会归档旧任务并创建一个新任务（契约固定语义）。</template
-            >
-          </p>
-        </div>
-        <div class="acts">
-          <AppButton size="sm" data-testid="task-cancel" @click="goBack">取消</AppButton>
-          <AppButton
-            size="sm"
-            variant="primary"
-            :disabled="saving"
-            data-testid="task-save"
-            @click="save"
-          >
-            {{ saving ? "保存中…" : isEdit ? "保存（归档旧任务）" : "创建任务" }}
-          </AppButton>
-        </div>
-      </header>
+      <PageHeader :crumbs="crumbs">
+        <AppButton size="sm" data-testid="task-cancel" @click="goBack">取消</AppButton>
+        <AppButton
+          size="sm"
+          variant="primary"
+          :disabled="saving"
+          data-testid="task-save"
+          @click="save"
+        >
+          {{ saving ? "保存中…" : isEdit ? "保存（归档旧任务）" : "创建任务" }}
+        </AppButton>
+      </PageHeader>
 
       <p v-if="saveError" class="form-error" data-testid="task-form-error">{{ saveError }}</p>
 
@@ -191,6 +180,12 @@ import {
   type TaskItemInput,
   type TaskTarget,
 } from "@/features/task"
+import PageHeader from "@/shared/ui/PageHeader.vue"
+
+const crumbs = computed(() => [
+  { label: "任务", to: "/tasks" },
+  { label: isEdit.value ? "修改任务" : "新建任务" },
+])
 
 const route = useRoute()
 const router = useRouter()
@@ -407,29 +402,6 @@ onMounted(async () => {
   flex-direction: column;
   gap: 16px;
   max-width: 1100px;
-}
-.page-h {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-.page-h h2 {
-  margin: 0 0 4px;
-  font-size: 18px;
-  font-weight: var(--fw-bold);
-  color: var(--ink);
-}
-.sub {
-  margin: 0;
-  font-size: 12px;
-  color: var(--ink-3);
-  line-height: 1.7;
-}
-.acts {
-  display: flex;
-  gap: 8px;
 }
 .form-error {
   margin: 0;

@@ -6,17 +6,11 @@
     </NoPermission>
 
     <template v-else>
-      <header class="page-h">
-        <div>
-          <h1 class="h1">发送群发消息</h1>
-          <p class="sub">提交后立即 202 进入异步投递队列；投递进度在消息中心「我发出的」观察。</p>
-        </div>
-        <div class="acts">
-          <AppButton size="sm" data-testid="compose-goto-inbox" @click="goNotifications"
-            >消息中心</AppButton
-          >
-        </div>
-      </header>
+      <PageHeader :crumbs="crumbs">
+        <AppButton size="sm" data-testid="compose-goto-inbox" @click="goNotifications"
+          >消息中心</AppButton
+        >
+      </PageHeader>
 
       <div v-if="queued" class="card" data-testid="queued">
         <div class="card-h">
@@ -111,6 +105,9 @@ import AppButton from "@/shared/ui/AppButton.vue"
 import MarkdownEditor from "@/shared/ui/markdown/MarkdownEditor.vue"
 import NoPermission from "@/shared/ui/states/NoPermission.vue"
 import { toast } from "@/shared/utils/toast"
+import PageHeader from "@/shared/ui/PageHeader.vue"
+
+const crumbs = [{ label: "发送群发消息" }]
 
 const auth = useAuthStore()
 const router = useRouter()
@@ -167,24 +164,6 @@ const submit = async (): Promise<void> => {
   flex-direction: column;
   gap: 16px;
   max-width: 1040px;
-}
-.page-h {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-.h1 {
-  margin: 0 0 4px;
-  font-size: 20px;
-  font-weight: var(--fw-bold);
-  color: var(--ink);
-}
-.sub {
-  margin: 0;
-  font-size: 12px;
-  color: var(--ink-3);
 }
 .acts {
   display: flex;

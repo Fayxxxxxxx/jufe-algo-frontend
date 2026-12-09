@@ -3,26 +3,20 @@
     <NoPermission v-if="forbidden" description="当前账号无法查看团队列表。" />
 
     <template v-else>
-      <header class="page-h">
-        <div>
-          <h1 class="h1">团队</h1>
-          <p class="sub">一人一队 · 含队长最多 10 人 · 申请制入队（无邀请码）</p>
-        </div>
-        <div class="acts">
-          <AppButton
-            v-if="canCreate"
-            size="sm"
-            variant="primary"
-            data-testid="create-team"
-            @click="createOpen = true"
-          >
-            创建团队
-          </AppButton>
-          <AppButton size="sm" :disabled="loading" data-testid="refresh-teams" @click="refresh">
-            刷新
-          </AppButton>
-        </div>
-      </header>
+      <PageHeader :crumbs="crumbs">
+        <AppButton
+          v-if="canCreate"
+          size="sm"
+          variant="primary"
+          data-testid="create-team"
+          @click="createOpen = true"
+        >
+          创建团队
+        </AppButton>
+        <AppButton size="sm" :disabled="loading" data-testid="refresh-teams" @click="refresh">
+          刷新
+        </AppButton>
+      </PageHeader>
 
       <p v-if="teacher" class="notice">教师账号只读：可以浏览团队与统计，不能建队或申请入队。</p>
       <p v-else-if="myTeam" class="notice">
@@ -134,6 +128,9 @@ import {
   type Team,
   type TeamPatchRequest,
 } from "@/features/team"
+import PageHeader from "@/shared/ui/PageHeader.vue"
+
+const crumbs = [{ label: "团队" }]
 
 const router = useRouter()
 const auth = useAuthStore()
@@ -233,28 +230,6 @@ onMounted(() => {
   flex-direction: column;
   gap: 16px;
   max-width: 1080px;
-}
-.page-h {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-.h1 {
-  margin: 0 0 4px;
-  font-size: 20px;
-  font-weight: var(--fw-bold);
-  color: var(--ink);
-}
-.sub {
-  margin: 0;
-  font-size: 12px;
-  color: var(--ink-3);
-}
-.acts {
-  display: flex;
-  gap: 8px;
 }
 .notice {
   margin: 0;

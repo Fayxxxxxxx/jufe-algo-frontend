@@ -80,6 +80,8 @@ html[data-theme="light"] {
 
   --shadow: 0 1px 2px oklch(0% 0 0 / 0.05);
   --focus-ring: 0 0 0 3px color-mix(in srgb, var(--accent) 24%, transparent);
+  /* 抽屉 / 弹层遮罩（三套主题共用；不跟随文字色，深色主题下也不能变白） */
+  --scrim: oklch(0% 0 0 / 0.4);
 
   /* OJ 平台品牌色（色点 / 去刷题菜单 / 平台明细） */
   --oj-atcoder: #6b7280;

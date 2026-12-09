@@ -13,38 +13,35 @@
     </div>
 
     <template v-else-if="article">
-      <header class="page-h">
-        <div class="head-main">
-          <div class="badges">
-            <span class="st none">{{ categoryLabel }}</span>
-            <span
-              v-if="article.status !== 'PUBLISHED'"
-              class="st"
-              :class="statusTone"
-              data-testid="detail-status"
-            >
-              {{ statusLabel }}
-            </span>
-            <span v-if="article.pinned" class="st wait" data-testid="detail-pinned">置顶</span>
-          </div>
-          <h1 class="h1" data-testid="detail-title">{{ article.title }}</h1>
-          <p class="meta">
-            <span data-testid="detail-author">{{ article.author_name }}</span>
-            <span>·</span>
-            <span class="num" data-testid="detail-time">{{ timeText }}</span>
-            <span>·</span>
-            <span class="num">阅读 {{ viewCount }}</span>
-            <span>·</span>
-            <span class="num" data-testid="detail-like-count">点赞 {{ likeCount }}</span>
-          </p>
+      <PageHeader :crumbs="crumbs">
+        <AppButton size="sm" @click="goList">返回列表</AppButton>
+        <AppButton v-if="canEdit" size="sm" data-testid="detail-edit" @click="goEdit">
+          编辑
+        </AppButton>
+      </PageHeader>
+      <div class="head-main">
+        <div class="badges">
+          <span class="st none">{{ categoryLabel }}</span>
+          <span
+            v-if="article.status !== 'PUBLISHED'"
+            class="st"
+            :class="statusTone"
+            data-testid="detail-status"
+          >
+            {{ statusLabel }}
+          </span>
+          <span v-if="article.pinned" class="st wait" data-testid="detail-pinned">置顶</span>
         </div>
-        <div class="acts">
-          <AppButton size="sm" @click="goList">返回列表</AppButton>
-          <AppButton v-if="canEdit" size="sm" data-testid="detail-edit" @click="goEdit">
-            编辑
-          </AppButton>
-        </div>
-      </header>
+        <p class="meta">
+          <span data-testid="detail-author">{{ article.author_name }}</span>
+          <span>·</span>
+          <span class="num" data-testid="detail-time">{{ timeText }}</span>
+          <span>·</span>
+          <span class="num">阅读 {{ viewCount }}</span>
+          <span>·</span>
+          <span class="num" data-testid="detail-like-count">点赞 {{ likeCount }}</span>
+        </p>
+      </div>
 
       <div v-if="coverUrl" class="card cover-card">
         <img
@@ -226,6 +223,12 @@ import {
   rememberFavorite,
   type CultureReviewStatus,
 } from "@/features/culture"
+import PageHeader from "@/shared/ui/PageHeader.vue"
+
+const crumbs = computed(() => [
+  { label: "文化天地", to: "/culture" },
+  { label: article.value?.title || "文化文章" },
+])
 
 const route = useRoute()
 const router = useRouter()
@@ -361,14 +364,6 @@ onMounted(async () => {
   max-width: 1040px;
 }
 
-.page-h {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
 .head-main {
   min-width: 0;
   flex: 1;
@@ -382,15 +377,6 @@ onMounted(async () => {
   margin-bottom: 8px;
 }
 
-.h1 {
-  margin: 0 0 8px;
-  font-size: 22px;
-  line-height: 30px;
-  font-weight: var(--fw-bold);
-  color: var(--ink);
-  overflow-wrap: anywhere;
-}
-
 .meta {
   margin: 0;
   display: flex;
@@ -399,13 +385,6 @@ onMounted(async () => {
   flex-wrap: wrap;
   font-size: 12px;
   color: var(--ink-3);
-}
-
-.acts {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
 }
 
 .cover-card {

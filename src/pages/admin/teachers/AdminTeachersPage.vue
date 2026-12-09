@@ -3,12 +3,7 @@
     <NoPermission v-if="forbidden" description="当前账号不是管理员，无法进入教师账号管理。" />
 
     <template v-else>
-      <header class="page-h">
-        <div>
-          <h2>教师账号</h2>
-          <p class="sub">只列 role=TEACHER 的账号；可禁用/启用与重置密码。</p>
-        </div>
-      </header>
+      <PageHeader :crumbs="crumbs" />
 
       <div class="card">
         <div class="card-b">
@@ -71,6 +66,9 @@ import {
 import CursorPager from "@/shared/ui/CursorPager.vue"
 import NoPermission from "@/shared/ui/states/NoPermission.vue"
 import { toast } from "@/shared/utils/toast"
+import PageHeader from "@/shared/ui/PageHeader.vue"
+
+const crumbs = [{ label: "后台", to: "/dashboard" }, { label: "教师账号" }]
 
 const {
   filters,
@@ -132,17 +130,6 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   gap: 16px;
-}
-.page-h h2 {
-  margin: 0 0 4px;
-  font-size: 18px;
-  font-weight: var(--fw-bold);
-  color: var(--ink);
-}
-.sub {
-  margin: 0;
-  font-size: 12px;
-  color: var(--ink-3);
 }
 .card {
   border: 1px solid var(--line);

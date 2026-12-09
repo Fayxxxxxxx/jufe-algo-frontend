@@ -1,12 +1,8 @@
 <template>
   <section class="page">
-    <header class="page-h">
-      <div>
-        <h1 class="h1">{{ isEdit ? "编辑文章" : "投稿" }}</h1>
-        <p class="sub">正文用 Markdown · 标签最多 10 个 · 封面 JPG / PNG / WebP（≤2MB）</p>
-      </div>
+    <PageHeader :crumbs="crumbs">
       <AppButton size="sm" @click="goBack">返回</AppButton>
-    </header>
+    </PageHeader>
 
     <NoPermission v-if="forbidden" description="只能编辑自己投稿的文章。" />
     <LoadingState v-else-if="loading" title="正在读取文章" />
@@ -164,6 +160,12 @@ import {
   cultureCategoryLabel,
   useCultureEditor,
 } from "@/features/culture"
+import PageHeader from "@/shared/ui/PageHeader.vue"
+
+const crumbs = computed(() => [
+  { label: "文化天地", to: "/culture" },
+  { label: isEdit.value ? "编辑文章" : "投稿" },
+])
 
 const route = useRoute()
 const router = useRouter()
@@ -240,27 +242,6 @@ onMounted(() => {
   flex-direction: column;
   gap: 16px;
   max-width: 1040px;
-}
-
-.page-h {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-.h1 {
-  margin: 0 0 4px;
-  font-size: 20px;
-  font-weight: var(--fw-bold);
-  color: var(--ink);
-}
-
-.sub {
-  margin: 0;
-  font-size: 12px;
-  color: var(--ink-3);
 }
 
 .form-body {

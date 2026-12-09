@@ -41,7 +41,7 @@
 
 button:not(.app-button):not(.t):not(.sb-toggle):not(.hamb):not(.fold-h):not(.theme-opt):not(
     .retry-btn
-  ),
+  ):not(.nav-group):not(.sb-logo):not(.acct-item),
 [role="button"],
 .btn,
 .login-btn,
@@ -86,9 +86,9 @@ button:not(.app-button):not(.t):not(.sb-toggle):not(.hamb):not(.fold-h):not(.the
     box-shadow var(--ds-motion-fast) !important;
 }
 
-button:not(.app-button):not(.t):not(.sb-toggle):not(.hamb):not(.fold-h):not(.theme-opt):hover:not(
-    :disabled
-  ),
+button:not(.app-button):not(.t):not(.sb-toggle):not(.hamb):not(.fold-h):not(.theme-opt):not(
+    .nav-group
+  ):not(.sb-logo):not(.acct-item):hover:not(:disabled),
 [role="button"]:hover,
 .btn:hover,
 .btn.def:hover,

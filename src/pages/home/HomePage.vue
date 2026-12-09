@@ -1,14 +1,10 @@
 <template>
   <section class="page">
-    <header class="page-h">
-      <div>
-        <h1 class="h1">{{ greeting }}</h1>
-        <p class="sub">生涯/本周/今日数据全部来自统计服务（OJD），前端不做二次口径。</p>
-      </div>
+    <PageHeader :crumbs="crumbs">
       <AppButton size="sm" :disabled="loadingAll" data-testid="home-refresh" @click="reload">
         刷新
       </AppButton>
-    </header>
+    </PageHeader>
 
     <div class="home-grid">
       <div class="home-main">
@@ -60,6 +56,7 @@ import {
 } from "@/features/stats"
 import { MyTasksCard } from "@/features/task"
 import AppButton from "@/shared/ui/AppButton.vue"
+import PageHeader from "@/shared/ui/PageHeader.vue"
 
 const auth = useAuthStore()
 const {
@@ -79,10 +76,7 @@ const {
   loadAll,
 } = useUserStats(() => auth.user?.id ?? null)
 
-const greeting = computed(() => {
-  const name = auth.user?.name?.trim()
-  return name ? name + " 的训练概览" : "训练概览"
-})
+const crumbs = [{ label: "主页" }]
 
 const loadingAll = computed(
   () => statisticsLoading.value || platformsLoading.value || heatmapLoading.value,
@@ -121,23 +115,5 @@ onMounted(() => {
   .home-grid {
     grid-template-columns: minmax(0, 1fr);
   }
-}
-.page-h {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-.h1 {
-  margin: 0 0 4px;
-  font-size: 20px;
-  font-weight: var(--fw-bold);
-  color: var(--ink);
-}
-.sub {
-  margin: 0;
-  font-size: 12px;
-  color: var(--ink-3);
 }
 </style>

@@ -3,15 +3,11 @@
     <NoPermission v-if="!allowed || forbidden" description="仅管理员可进入团队治理。" />
 
     <template v-else>
-      <header class="page-h">
-        <div>
-          <h1 class="h1">团队治理</h1>
-          <p class="sub">全部团队 · 强制解散 · 查看成员并移出（不能移出组长）</p>
-        </div>
+      <PageHeader :crumbs="crumbs">
         <AppButton size="sm" :disabled="loading" data-testid="refresh-admin-teams" @click="refresh">
           刷新
         </AppButton>
-      </header>
+      </PageHeader>
 
       <div class="card">
         <div class="card-b filters">
@@ -163,6 +159,9 @@ import {
   type Team,
   type TeamStatus,
 } from "@/features/team"
+import PageHeader from "@/shared/ui/PageHeader.vue"
+
+const crumbs = [{ label: "后台", to: "/dashboard" }, { label: "团队治理" }]
 
 const router = useRouter()
 const auth = useAuthStore()
@@ -246,24 +245,6 @@ onMounted(() => {
   flex-direction: column;
   gap: 16px;
   max-width: 1080px;
-}
-.page-h {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-.h1 {
-  margin: 0 0 4px;
-  font-size: 20px;
-  font-weight: var(--fw-bold);
-  color: var(--ink);
-}
-.sub {
-  margin: 0;
-  font-size: 12px;
-  color: var(--ink-3);
 }
 .filters {
   display: flex;

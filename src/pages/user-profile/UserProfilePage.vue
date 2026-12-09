@@ -1,27 +1,16 @@
 <template>
   <section class="page">
-    <header class="page-h">
-      <div class="head-main">
-        <h1 class="h1" data-testid="user-profile-title">
-          <LongText :text="displayName" />
-        </h1>
-        <p class="sub">
-          <span v-if="user">@{{ user.username }} · {{ roleText }} · {{ statusText }}</span>
-          <span v-else>他人主页（只读）：资料 · 统计 · 班级</span>
-        </p>
-      </div>
-      <div class="acts">
-        <AppButton
-          size="sm"
-          :disabled="userLoading"
-          data-testid="user-profile-refresh"
-          @click="reload"
-        >
-          刷新
-        </AppButton>
-        <AppButton v-if="isSelf" size="sm" @click="goMyProfile">我的资料</AppButton>
-      </div>
-    </header>
+    <PageHeader :crumbs="crumbs">
+      <AppButton
+        size="sm"
+        :disabled="userLoading"
+        data-testid="user-profile-refresh"
+        @click="reload"
+      >
+        刷新
+      </AppButton>
+      <AppButton v-if="isSelf" size="sm" @click="goMyProfile">我的资料</AppButton>
+    </PageHeader>
 
     <NoPermission v-if="forbidden" description="你没有权限查看这个用户的主页。" />
 
@@ -194,6 +183,9 @@ import LongText from "@/shared/ui/states/LongText.vue"
 import ErrorState from "@/shared/ui/states/ErrorState.vue"
 import LoadingState from "@/shared/ui/states/LoadingState.vue"
 import NoPermission from "@/shared/ui/states/NoPermission.vue"
+import PageHeader from "@/shared/ui/PageHeader.vue"
+
+const crumbs = computed(() => [{ label: displayName.value }])
 
 const route = useRoute()
 const router = useRouter()
@@ -304,35 +296,6 @@ onMounted(() => {
   flex-direction: column;
   gap: 16px;
   max-width: 1200px;
-}
-.page-h {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-.head-main {
-  min-width: 0;
-  flex: 1;
-}
-.h1 {
-  margin: 0 0 4px;
-  font-size: 20px;
-  font-weight: var(--fw-bold);
-  color: var(--ink);
-  min-width: 0;
-}
-.sub {
-  margin: 0;
-  font-size: 12px;
-  color: var(--ink-3);
-  overflow-wrap: anywhere;
-}
-.acts {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
 }
 .grid {
   display: grid;

@@ -1,45 +1,39 @@
 <template>
   <section class="page">
-    <header class="page-h">
-      <div>
-        <h1 class="h1">消息中心</h1>
-        <p class="sub">群发消息未读优先；点开条目看全文并自动标已读。</p>
-      </div>
-      <div class="acts">
-        <div class="seg-tabs" role="group" aria-label="群发范围筛选">
-          <button
-            type="button"
-            class="t"
-            :class="{ on: scope === 'received' }"
-            data-testid="tab-received"
-            @click="changeScope('received')"
-          >
-            我收到的
-          </button>
-          <button
-            v-if="auth.isStaff"
-            type="button"
-            class="t"
-            :class="{ on: scope === 'sent' }"
-            data-testid="tab-sent"
-            @click="changeScope('sent')"
-          >
-            我发出的
-          </button>
-        </div>
-        <AppButton
+    <PageHeader :crumbs="crumbs">
+      <div class="seg-tabs" role="group" aria-label="群发范围筛选">
+        <button
+          type="button"
+          class="t"
+          :class="{ on: scope === 'received' }"
+          data-testid="tab-received"
+          @click="changeScope('received')"
+        >
+          我收到的
+        </button>
+        <button
           v-if="auth.isStaff"
-          size="sm"
-          variant="primary"
-          data-testid="broadcast-compose"
-          @click="goCompose"
-          >发送群发</AppButton
+          type="button"
+          class="t"
+          :class="{ on: scope === 'sent' }"
+          data-testid="tab-sent"
+          @click="changeScope('sent')"
         >
-        <AppButton size="sm" :disabled="loading" data-testid="notifications-refresh" @click="load"
-          >刷新</AppButton
-        >
+          我发出的
+        </button>
       </div>
-    </header>
+      <AppButton
+        v-if="auth.isStaff"
+        size="sm"
+        variant="primary"
+        data-testid="broadcast-compose"
+        @click="goCompose"
+        >发送群发</AppButton
+      >
+      <AppButton size="sm" :disabled="loading" data-testid="notifications-refresh" @click="load"
+        >刷新</AppButton
+      >
+    </PageHeader>
 
     <NoPermission v-if="forbidden" description="当前账号无权查看这个范围的消息。">
       <AppButton @click="goHome">回首页</AppButton>
@@ -167,6 +161,9 @@ import EmptyState from "@/shared/ui/states/EmptyState.vue"
 import ErrorState from "@/shared/ui/states/ErrorState.vue"
 import NoPermission from "@/shared/ui/states/NoPermission.vue"
 import { toast } from "@/shared/utils/toast"
+import PageHeader from "@/shared/ui/PageHeader.vue"
+
+const crumbs = [{ label: "消息中心" }]
 
 const auth = useAuthStore()
 const router = useRouter()
@@ -234,30 +231,6 @@ onMounted(() => {
   flex-direction: column;
   gap: 16px;
   max-width: 1040px;
-}
-.page-h {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-.h1 {
-  margin: 0 0 4px;
-  font-size: 20px;
-  font-weight: var(--fw-bold);
-  color: var(--ink);
-}
-.sub {
-  margin: 0;
-  font-size: 12px;
-  color: var(--ink-3);
-}
-.acts {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
 }
 .blist {
   list-style: none;

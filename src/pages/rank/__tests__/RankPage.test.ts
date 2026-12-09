@@ -47,6 +47,12 @@ describe("排行榜页（W3e-04）", () => {
   it("成功：渲染名次/分数，week_score 缺失显示「—」而不是 0", async () => {
     server.use(http.get("/api/rankings", () => HttpResponse.json(rankingsPage(true))))
     const wrapper = mountPage()
+    expect(wrapper.get("nav.breadcrumb h1").text()).toBe("排行榜")
+    // 面包屑即标题：同一文案只出现一次，没有独立标题 / 副标题区块
+    expect(wrapper.text().split("排行榜").length - 1).toBe(1)
+    expect(wrapper.find('[data-testid="page-title"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="page-subtitle"]').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain("scope/周期")
     await vi.waitFor(() => expect(wrapper.text()).toContain("张三"))
     expect(wrapper.text()).toContain("420")
     // 第二条 week_score=null

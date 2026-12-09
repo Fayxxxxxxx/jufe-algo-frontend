@@ -7,28 +7,11 @@
     />
 
     <template v-else>
-      <header class="page-h">
-        <div>
-          <h2>任务管理</h2>
-          <p class="sub">
-            全部任务（含归档）· 创建者/对象/状态 · 归档为只读快照。
-            <span class="sync" data-testid="admin-task-sync-at">
-              数据同步至
-              {{ dataSyncedAt ? formatTaskDateTime(dataSyncedAt) : "——（暂无成功同步）" }}
-            </span>
-          </p>
-        </div>
-        <div class="acts">
-          <AppButton
-            size="sm"
-            :disabled="loading"
-            data-testid="admin-task-refresh"
-            @click="refresh"
-          >
-            刷新
-          </AppButton>
-        </div>
-      </header>
+      <PageHeader :crumbs="crumbs">
+        <AppButton size="sm" :disabled="loading" data-testid="admin-task-refresh" @click="refresh">
+          刷新
+        </AppButton>
+      </PageHeader>
 
       <div class="card">
         <div class="card-b toolbar">
@@ -76,6 +59,11 @@
             筛选
           </AppButton>
           <span class="tips">管理员沿用后端 403 兜底；前端只做入口隐藏。</span>
+
+          <span class="sync" data-testid="admin-task-sync-at">
+            数据同步至
+            {{ dataSyncedAt ? formatTaskDateTime(dataSyncedAt) : "——（暂无成功同步）" }}
+          </span>
         </div>
       </div>
 
@@ -142,6 +130,9 @@ import {
   type Task,
   type TaskStatusFilter,
 } from "@/features/task"
+import PageHeader from "@/shared/ui/PageHeader.vue"
+
+const crumbs = [{ label: "后台", to: "/dashboard" }, { label: "任务管理" }]
 
 const router = useRouter()
 const {
@@ -222,31 +213,9 @@ onMounted(() => {
   flex-direction: column;
   gap: 16px;
 }
-.page-h {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-.page-h h2 {
-  margin: 0 0 4px;
-  font-size: 18px;
-  font-weight: var(--fw-bold);
-  color: var(--ink);
-}
-.sub {
-  margin: 0;
-  font-size: 12px;
-  color: var(--ink-3);
-}
 .sync {
   margin-left: 8px;
   font-variant-numeric: tabular-nums;
-}
-.acts {
-  display: flex;
-  gap: 8px;
 }
 .card {
   border: 1px solid var(--line);

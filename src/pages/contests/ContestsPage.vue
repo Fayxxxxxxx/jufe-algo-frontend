@@ -1,14 +1,10 @@
 <template>
   <section class="page">
-    <header class="page-h">
-      <div>
-        <h1 class="h1">比赛</h1>
-        <p class="sub">我参加过的站内比赛；点比赛名看站内榜（官方名次可能不可得）。</p>
-      </div>
+    <PageHeader :crumbs="crumbs">
       <AppButton size="sm" :disabled="loading" data-testid="contest-refresh" @click="refresh"
         >刷新</AppButton
       >
-    </header>
+    </PageHeader>
 
     <div class="card">
       <div class="card-b filters">
@@ -63,6 +59,9 @@ import { onMounted } from "vue"
 import { ContestTable, useContests } from "@/features/contest"
 import AppButton from "@/shared/ui/AppButton.vue"
 import CursorPager from "@/shared/ui/CursorPager.vue"
+import PageHeader from "@/shared/ui/PageHeader.vue"
+
+const crumbs = [{ label: "比赛" }]
 
 const {
   query,
@@ -100,24 +99,6 @@ onMounted(() => {
   flex-direction: column;
   gap: 16px;
   max-width: 1040px;
-}
-.page-h {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-.h1 {
-  margin: 0 0 4px;
-  font-size: 20px;
-  font-weight: var(--fw-bold);
-  color: var(--ink);
-}
-.sub {
-  margin: 0;
-  font-size: 12px;
-  color: var(--ink-3);
 }
 .card {
   border: 1px solid var(--line);

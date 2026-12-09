@@ -1,14 +1,10 @@
 <template>
   <section class="page">
-    <header class="page-h">
-      <div>
-        <h1 class="h1">后台首页</h1>
-        <p class="sub">待办一眼看清：文化待审、失败导入批次；管理入口在侧栏「后台管理」。</p>
-      </div>
+    <PageHeader :crumbs="crumbs">
       <AppButton size="sm" :disabled="loading" data-testid="admin-home-refresh" @click="reload">
         刷新
       </AppButton>
-    </header>
+    </PageHeader>
 
     <NoPermission v-if="forbidden" description="只有管理员可以进入后台首页。" />
 
@@ -123,6 +119,9 @@ import AppButton from "@/shared/ui/AppButton.vue"
 import ErrorState from "@/shared/ui/states/ErrorState.vue"
 import LoadingState from "@/shared/ui/states/LoadingState.vue"
 import NoPermission from "@/shared/ui/states/NoPermission.vue"
+import PageHeader from "@/shared/ui/PageHeader.vue"
+
+const crumbs = [{ label: "后台首页" }]
 
 const router = useRouter()
 
@@ -196,24 +195,6 @@ onMounted(() => {
   flex-direction: column;
   gap: 16px;
   max-width: 1200px;
-}
-.page-h {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-.h1 {
-  margin: 0 0 4px;
-  font-size: 20px;
-  font-weight: var(--fw-bold);
-  color: var(--ink);
-}
-.sub {
-  margin: 0;
-  font-size: 12px;
-  color: var(--ink-3);
 }
 .grid3 {
   display: grid;

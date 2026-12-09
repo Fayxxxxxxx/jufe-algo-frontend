@@ -3,20 +3,14 @@
     <NoPermission v-if="forbidden" description="当前账号不是管理员，无法管理班级。" />
 
     <template v-else>
-      <header class="page-h">
-        <div>
-          <h2>班级管理</h2>
-          <p class="sub">新建 / 改名 / 归档 / 合并；有成员的班不能直接归档（需先转班或合并）。</p>
-        </div>
-        <div class="acts">
-          <AppButton size="sm" variant="primary" data-testid="create-class" @click="openCreate"
-            >新建班级</AppButton
-          >
-          <AppButton size="sm" data-testid="merge-class" @click="mergeOpen = true"
-            >合并班级</AppButton
-          >
-        </div>
-      </header>
+      <PageHeader :crumbs="crumbs">
+        <AppButton size="sm" variant="primary" data-testid="create-class" @click="openCreate"
+          >新建班级</AppButton
+        >
+        <AppButton size="sm" data-testid="merge-class" @click="mergeOpen = true"
+          >合并班级</AppButton
+        >
+      </PageHeader>
 
       <div class="card">
         <div class="card-b">
@@ -108,6 +102,9 @@ import {
 import CursorPager from "@/shared/ui/CursorPager.vue"
 import NoPermission from "@/shared/ui/states/NoPermission.vue"
 import { toast } from "@/shared/utils/toast"
+import PageHeader from "@/shared/ui/PageHeader.vue"
+
+const crumbs = [{ label: "后台", to: "/dashboard" }, { label: "班级管理" }]
 
 const {
   query,
@@ -181,24 +178,6 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   gap: 16px;
-}
-.page-h {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-.page-h h2 {
-  margin: 0 0 4px;
-  font-size: 18px;
-  font-weight: var(--fw-bold);
-  color: var(--ink);
-}
-.sub {
-  margin: 0;
-  font-size: 12px;
-  color: var(--ink-3);
 }
 .card {
   border: 1px solid var(--line);

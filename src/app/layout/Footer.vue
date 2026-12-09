@@ -20,33 +20,6 @@
             </a>
           </div>
         </div>
-        <div class="footer-column">
-          <h4>快速链接</h4>
-          <ul>
-            <li><router-link to="/">首页</router-link></li>
-          </ul>
-        </div>
-      </div>
-      <div class="footer-column">
-        <span class="footer-column-title">友情链接: </span>
-
-        <span style="margin-left: 10px; font-size: var(--text-sm)">
-          <a
-            href="https://github.com/Mrldr184/jufe-algo-backend"
-            target="_blank"
-            rel="noopener noreferrer"
-            >后端仓库</a
-          >
-        </span>
-
-        <span style="margin-left: 10px; font-size: var(--text-sm)">
-          <a
-            href="https://github.com/Mrldr184/jufe-algo-frontend"
-            target="_blank"
-            rel="noopener noreferrer"
-            >前端仓库</a
-          >
-        </span>
       </div>
       <hr class="footer-divider" />
       <div class="footer-bottom">
@@ -63,23 +36,6 @@
           >
           （MIT License）构建，感谢原作者贡献源码。
         </p>
-        <div class="build-info">
-          <svg
-            class="git-icon"
-            width="16"
-            height="16"
-            xmlns="http://www.w3.org/2000/svg"
-            xmlns:xlink="http://www.w3.org/1999/xlink"
-            viewBox="0 0 512 512"
-          >
-            <path
-              d="M416 160a64 64 0 1 0-96.27 55.24c-2.29 29.08-20.08 37-75 48.42c-17.76 3.68-35.93 7.45-52.71 13.93v-126.2a64 64 0 1 0-64 0v209.22a64 64 0 1 0 64.42.24c2.39-18 16-24.33 65.26-34.52c27.43-5.67 55.78-11.54 79.78-26.95c29-18.58 44.53-46.78 46.36-83.89A64 64 0 0 0 416 160zM160 64a32 32 0 1 1-32 32a32 32 0 0 1 32-32zm0 384a32 32 0 1 1 32-32a32 32 0 0 1-32 32zm192-256a32 32 0 1 1 32-32a32 32 0 0 1-32 32z"
-              fill="currentColor"
-            ></path>
-          </svg>
-
-          <span>Build {{ gitHash }} - {{ formattedDate }}</span>
-        </div>
       </div>
     </div>
   </footer>
@@ -87,19 +43,6 @@
 
 <script setup lang="ts">
 const currentYear = new Date().getFullYear()
-
-const gitHash = __GIT_HASH__
-const gitDate = __GIT_DATE__
-
-const formattedDate = new Date(gitDate).toLocaleString("zh-CN", {
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-  hour: "2-digit",
-  minute: "2-digit",
-  second: "2-digit",
-  hour12: false,
-})
 </script>
 
 <style scoped>
@@ -187,20 +130,6 @@ const formattedDate = new Date(gitDate).toLocaleString("zh-CN", {
   margin: 0.5rem 0;
 }
 
-.build-info {
-  display: flex;
-  align-items: left;
-  justify-content: flex-end;
-  font-size: var(--text-sm);
-  color: var(--text-light-color);
-  text-align: right;
-  flex-grow: 1;
-}
-
-.git-icon {
-  margin-right: 0.5em;
-}
-
 a {
   color: var(--text-light-color);
   text-decoration: none;
@@ -235,13 +164,6 @@ a:hover {
   .footer-column {
     width: 100%;
     max-width: 100%;
-  }
-
-  .build-info {
-    justify-content: left;
-    text-align: center;
-    width: 100%;
-    margin-top: 0.5rem;
   }
 }
 </style>

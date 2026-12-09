@@ -26,38 +26,27 @@
     />
 
     <template v-else-if="task">
-      <header class="page-h">
-        <div class="head-main">
-          <div class="title-row">
-            <h2 data-testid="task-detail-title">{{ task.title }}</h2>
-            <span class="st" :class="taskStatusTone(task.status)">{{
-              taskStatusText(task.status)
-            }}</span>
-            <span v-if="isTaskExpired(task)" class="st bad">已过期（可补操作）</span>
-          </div>
-          <p class="sub">
-            {{ formatTaskDateTime(task.start_at) }} ~ {{ formatTaskDateTime(task.due_at) }} ·
-            创建者：{{ creatorText }}
-            · 我的完成：
-            <span class="st" :class="myCompletionTone(task)">{{ myCompletionText(task) }}</span>
-          </p>
-        </div>
-        <div class="acts">
-          <AppButton size="sm" data-testid="task-back" @click="goList">返回列表</AppButton>
-          <AppButton v-if="canEdit" size="sm" data-testid="task-edit" @click="goEdit">
-            编辑（归档后新建）
-          </AppButton>
-          <AppButton
-            v-if="canArchive"
-            size="sm"
-            variant="danger"
-            data-testid="task-archive"
-            @click="archiveOpen = true"
-          >
-            归档
-          </AppButton>
-        </div>
-      </header>
+      <PageHeader :crumbs="crumbs">
+        <AppButton size="sm" data-testid="task-back" @click="goList">返回列表</AppButton>
+        <AppButton v-if="canEdit" size="sm" data-testid="task-edit" @click="goEdit">
+          编辑（归档后新建）
+        </AppButton>
+        <AppButton
+          v-if="canArchive"
+          size="sm"
+          variant="danger"
+          data-testid="task-archive"
+          @click="archiveOpen = true"
+        >
+          归档
+        </AppButton>
+      </PageHeader>
+      <div class="title-row">
+        <span class="st" :class="taskStatusTone(task.status)">{{
+          taskStatusText(task.status)
+        }}</span>
+        <span v-if="isTaskExpired(task)" class="st bad">已过期（可补操作）</span>
+      </div>
 
       <p v-if="isArchived" class="archived-note" data-testid="task-archived-note">
         任务已归档：以下数据来自归档快照（只读），不可再修改、人工确认或撤销。
@@ -186,6 +175,12 @@ import {
   type TaskItemSource,
   type TaskTarget,
 } from "@/features/task"
+import PageHeader from "@/shared/ui/PageHeader.vue"
+
+const crumbs = computed(() => [
+  { label: "任务", to: "/tasks" },
+  { label: task.value?.title || "任务详情" },
+])
 
 const route = useRoute()
 const router = useRouter()
@@ -280,40 +275,9 @@ onMounted(() => {
   flex-direction: column;
   gap: 16px;
 }
-.page-h {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-.head-main {
-  min-width: 0;
-}
 .title-row {
   display: flex;
   align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.title-row h2 {
-  margin: 0;
-  font-size: 18px;
-  font-weight: var(--fw-bold);
-  color: var(--ink);
-  overflow-wrap: anywhere;
-}
-.sub {
-  margin: 6px 0 0;
-  font-size: 12px;
-  color: var(--ink-3);
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-.acts {
-  display: flex;
   gap: 8px;
   flex-wrap: wrap;
 }

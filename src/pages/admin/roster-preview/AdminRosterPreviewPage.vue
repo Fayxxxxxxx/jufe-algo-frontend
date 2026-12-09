@@ -1,21 +1,13 @@
 <template>
   <section class="page">
-    <header class="page-h">
-      <div>
-        <h1 class="h1">名单预览</h1>
-        <p class="sub">
-          批次差异只读展示；确认提交是 CAS（PREVIEWED → COMMITTED），409 表示已被别人提交。
-        </p>
-      </div>
-      <div class="acts">
-        <AppButton size="sm" data-testid="roster-preview-back" @click="goList"
-          >返回批次列表</AppButton
-        >
-        <AppButton size="sm" :disabled="loading" data-testid="roster-preview-refresh" @click="load">
-          刷新
-        </AppButton>
-      </div>
-    </header>
+    <PageHeader :crumbs="crumbs">
+      <AppButton size="sm" data-testid="roster-preview-back" @click="goList"
+        >返回批次列表</AppButton
+      >
+      <AppButton size="sm" :disabled="loading" data-testid="roster-preview-refresh" @click="load">
+        刷新
+      </AppButton>
+    </PageHeader>
 
     <NoPermission v-if="forbidden" description="只有管理员可以查看名单批次。" />
 
@@ -81,6 +73,9 @@ import AppButton from "@/shared/ui/AppButton.vue"
 import ErrorState from "@/shared/ui/states/ErrorState.vue"
 import LoadingState from "@/shared/ui/states/LoadingState.vue"
 import NoPermission from "@/shared/ui/states/NoPermission.vue"
+import PageHeader from "@/shared/ui/PageHeader.vue"
+
+const crumbs = [{ label: "后台", to: "/dashboard" }, { label: "名单预览" }]
 
 const route = useRoute()
 const router = useRouter()
@@ -144,29 +139,6 @@ onMounted(() => {
   flex-direction: column;
   gap: 16px;
   max-width: 1100px;
-}
-.page-h {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-.h1 {
-  margin: 0 0 4px;
-  font-size: 20px;
-  font-weight: var(--fw-bold);
-  color: var(--ink);
-}
-.sub {
-  margin: 0;
-  font-size: 12px;
-  color: var(--ink-3);
-}
-.acts {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
 }
 .kv {
   display: grid;

@@ -83,9 +83,8 @@ describe("插件授权页（W3e-02）", () => {
       http.get("/api/plugin-authorizations", () => HttpResponse.json(PLUGIN_AUTHORIZATIONS)),
     )
     const wrapper = mountPage()
-    await vi.waitFor(() =>
-      expect(document.body.textContent ?? "").toContain("不会自动安装或检测插件"),
-    )
+    await vi.waitFor(() => expect(document.body.textContent ?? "").toContain("插件授权"))
+    expect(document.body.textContent ?? "").not.toContain("不会自动安装或检测插件")
     expect(document.body.textContent ?? "").toContain("jufe-algo-sync.user.js")
     wrapper.unmount()
   })

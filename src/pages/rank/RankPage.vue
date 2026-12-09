@@ -1,19 +1,13 @@
 <template>
   <section class="page">
-    <header class="page-h">
-      <div>
-        <h1 class="h1">排行榜</h1>
-        <p class="sub">按 scope/周期查看；翻页用服务端游标（不是页码偏移）。</p>
-      </div>
-      <div class="acts">
-        <AppButton v-if="canExport" size="sm" data-testid="rank-export" @click="exportOpen = true">
-          导出
-        </AppButton>
-        <AppButton size="sm" :disabled="loading" data-testid="rank-refresh" @click="refresh"
-          >刷新</AppButton
-        >
-      </div>
-    </header>
+    <PageHeader :crumbs="crumbs">
+      <AppButton v-if="canExport" size="sm" data-testid="rank-export" @click="exportOpen = true">
+        导出
+      </AppButton>
+      <AppButton size="sm" :disabled="loading" data-testid="rank-refresh" @click="refresh"
+        >刷新</AppButton
+      >
+    </PageHeader>
 
     <div class="card">
       <div class="card-b filters">
@@ -105,8 +99,11 @@ import { ExportDialog } from "@/features/exports"
 import { RankingTable, useRankings } from "@/features/rank"
 import AppButton from "@/shared/ui/AppButton.vue"
 import CursorPager from "@/shared/ui/CursorPager.vue"
+import PageHeader from "@/shared/ui/PageHeader.vue"
 import { useAuthStore } from "@/shared/stores/auth"
 import type { RankingPeriod, RankingScope } from "@/features/rank"
+
+const crumbs = [{ label: "排行榜" }]
 
 const auth = useAuthStore()
 /** 班级导出入口：助教 / 管理员 / 教师可见（教师可导出班级，无 OJ 自身数据） */
@@ -155,28 +152,6 @@ onMounted(() => {
   flex-direction: column;
   gap: 16px;
   max-width: 1040px;
-}
-.page-h {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-.acts {
-  display: flex;
-  gap: 8px;
-}
-.h1 {
-  margin: 0 0 4px;
-  font-size: 20px;
-  font-weight: var(--fw-bold);
-  color: var(--ink);
-}
-.sub {
-  margin: 0;
-  font-size: 12px;
-  color: var(--ink-3);
 }
 .card {
   border: 1px solid var(--line);

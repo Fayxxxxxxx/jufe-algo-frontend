@@ -6,14 +6,7 @@
     />
 
     <template v-else>
-      <header class="page-h">
-        <div>
-          <h2>插件授权</h2>
-          <p class="sub">
-            洛谷 / QOJ 的同步由浏览器插件完成；本页只负责发授权码，不会自动安装或检测插件。
-          </p>
-        </div>
-      </header>
+      <PageHeader :crumbs="crumbs" />
 
       <!-- 非弹窗上下文阻断（IA P03：脚本 window.open 打开此页） -->
       <section v-if="blocked" class="card" data-testid="context-blocked">
@@ -88,6 +81,9 @@ import AppButton from "@/shared/ui/AppButton.vue"
 import NoPermission from "@/shared/ui/states/NoPermission.vue"
 import ConfirmDialog from "@/shared/ui/ConfirmDialog.vue"
 import { toast } from "@/shared/utils/toast"
+import PageHeader from "@/shared/ui/PageHeader.vue"
+
+const crumbs = [{ label: "插件授权" }]
 
 const {
   items,
@@ -158,17 +154,6 @@ watch(
   gap: 16px;
   max-width: 820px;
   margin: 0 auto;
-}
-.page-h h2 {
-  margin: 0 0 4px;
-  font-size: 18px;
-  font-weight: var(--fw-bold);
-  color: var(--ink);
-}
-.sub {
-  margin: 0;
-  font-size: 12px;
-  color: var(--ink-3);
 }
 .card {
   border: 1px solid var(--line);

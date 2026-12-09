@@ -9,6 +9,7 @@
  */
 import { describe, expect, it } from "vitest"
 import {
+  NAV_SECTIONS,
   formatUnreadBadge,
   navRouteTargets,
   roleVisible,
@@ -42,6 +43,15 @@ describe("侧栏未读徽标（W5-10）", () => {
   it("超过 99 统一显示 99+", () => {
     expect(formatUnreadBadge(100)).toBe("99+")
     expect(formatUnreadBadge(1234)).toBe("99+")
+  })
+})
+
+describe("分组折叠标记（PR1 外壳）", () => {
+  it("每个分组都有组标题且默认展开", () => {
+    for (const section of NAV_SECTIONS) {
+      expect(section.label, section.key + " 缺组标题").toBeTruthy()
+      expect(section.defaultOpen, section.key + " 应默认展开").toBe(true)
+    }
   })
 })
 

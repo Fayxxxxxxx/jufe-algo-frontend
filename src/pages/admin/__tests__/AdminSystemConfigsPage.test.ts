@@ -35,7 +35,12 @@ const CONFIG_DETAIL = {
 const mountPage = () =>
   mount(AdminSystemConfigsPage, {
     attachTo: document.body,
-    global: { stubs: { "font-awesome-icon": true } },
+    global: {
+      stubs: {
+        "font-awesome-icon": true,
+        RouterLink: { props: ["to"], template: '<a :href="to"><slot /></a>' },
+      },
+    },
   })
 
 const flush = async (): Promise<void> => {

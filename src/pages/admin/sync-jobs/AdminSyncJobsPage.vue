@@ -6,28 +6,20 @@
     />
 
     <template v-else>
-      <header class="page-h">
-        <div>
-          <h2>同步作业</h2>
-          <p class="sub">
-            后台抓取任务：手动触发 → 202 入队 → 按 Retry-After 轮询到终态；失败可重试。
-          </p>
-        </div>
-        <div class="acts">
-          <AppButton size="sm" :disabled="loading" data-testid="jobs-refresh" @click="refresh"
-            >刷新</AppButton
-          >
-          <AppButton
-            size="sm"
-            variant="primary"
-            :disabled="triggering"
-            data-testid="jobs-trigger"
-            @click="triggerJob"
-          >
-            {{ triggering ? "触发中…" : "手动触发一次" }}
-          </AppButton>
-        </div>
-      </header>
+      <PageHeader :crumbs="crumbs">
+        <AppButton size="sm" :disabled="loading" data-testid="jobs-refresh" @click="refresh"
+          >刷新</AppButton
+        >
+        <AppButton
+          size="sm"
+          variant="primary"
+          :disabled="triggering"
+          data-testid="jobs-trigger"
+          @click="triggerJob"
+        >
+          {{ triggering ? "触发中…" : "手动触发一次" }}
+        </AppButton>
+      </PageHeader>
 
       <p v-if="triggerError" class="bad" data-testid="trigger-error">{{ triggerError }}</p>
 
@@ -95,6 +87,9 @@ import AppButton from "@/shared/ui/AppButton.vue"
 import NoPermission from "@/shared/ui/states/NoPermission.vue"
 import CursorPager from "@/shared/ui/CursorPager.vue"
 import { toast } from "@/shared/utils/toast"
+import PageHeader from "@/shared/ui/PageHeader.vue"
+
+const crumbs = [{ label: "后台", to: "/dashboard" }, { label: "同步作业" }]
 
 const {
   query,
@@ -178,28 +173,6 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   gap: 16px;
-}
-.page-h {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-.page-h h2 {
-  margin: 0 0 4px;
-  font-size: 18px;
-  font-weight: var(--fw-bold);
-  color: var(--ink);
-}
-.sub {
-  margin: 0;
-  font-size: 12px;
-  color: var(--ink-3);
-}
-.acts {
-  display: flex;
-  gap: 8px;
 }
 .card {
   border: 1px solid var(--line);

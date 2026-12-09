@@ -3,29 +3,14 @@
     <NoPermission v-if="forbidden" description="当前账号无权查看该班级。" />
 
     <template v-else>
-      <header class="page-h">
-        <div>
-          <h1 class="h1">{{ title }}</h1>
-          <p class="sub">
-            {{ typeText }} · 成员 {{ nullableCountText(stats?.member_count) }} · 累计 AC
-            {{ nullableCountText(stats?.total_ac) }} · 本周 AC
-            {{ nullableCountText(stats?.week_ac) }}
-          </p>
-        </div>
-        <div class="acts">
-          <AppButton
-            v-if="canExport"
-            size="sm"
-            data-testid="class-export"
-            @click="exportOpen = true"
-          >
-            导出
-          </AppButton>
-          <AppButton size="sm" :disabled="loading" data-testid="class-refresh" @click="load">
-            刷新
-          </AppButton>
-        </div>
-      </header>
+      <PageHeader :crumbs="crumbs">
+        <AppButton v-if="canExport" size="sm" data-testid="class-export" @click="exportOpen = true">
+          导出
+        </AppButton>
+        <AppButton size="sm" :disabled="loading" data-testid="class-refresh" @click="load">
+          刷新
+        </AppButton>
+      </PageHeader>
 
       <ErrorState v-if="errorText" title="班级统计加载失败" :message="errorText" @retry="load" />
 
@@ -161,6 +146,9 @@ import { platformLabelOf } from "@/shared/utils/platform"
 import { userRoleLabel } from "@/shared/utils/role"
 import { problemMessage } from "@/shared/api/problem"
 import { useAuthStore } from "@/shared/stores/auth"
+import PageHeader from "@/shared/ui/PageHeader.vue"
+
+const crumbs = computed(() => [{ label: "排行榜", to: "/rank" }, { label: title.value }])
 
 const route = useRoute()
 const classId = computed(() => String(route.params.id ?? ""))
@@ -242,28 +230,6 @@ onMounted(load)
   flex-direction: column;
   gap: 16px;
   max-width: 1080px;
-}
-.page-h {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-.acts {
-  display: flex;
-  gap: 8px;
-}
-.h1 {
-  margin: 0 0 4px;
-  font-size: 20px;
-  font-weight: var(--fw-bold);
-  color: var(--ink);
-}
-.sub {
-  margin: 0;
-  font-size: 12px;
-  color: var(--ink-3);
 }
 .card {
   border: 1px solid var(--line);

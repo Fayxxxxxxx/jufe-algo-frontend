@@ -46,7 +46,12 @@ const logsPage = (items: unknown[] = [ADMIN_LOG, SYSTEM_LOG], next: string | nul
 const mountPage = () =>
   mount(AdminOperationLogsPage, {
     attachTo: document.body,
-    global: { stubs: { "font-awesome-icon": true } },
+    global: {
+      stubs: {
+        "font-awesome-icon": true,
+        RouterLink: { props: ["to"], template: '<a :href="to"><slot /></a>' },
+      },
+    },
   })
 
 const flush = async (): Promise<void> => {

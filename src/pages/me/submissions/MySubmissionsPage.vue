@@ -1,16 +1,10 @@
 <template>
   <section class="page">
-    <header class="page-h">
-      <div>
-        <h1 class="h1">我的提交</h1>
-        <p class="sub">
-          动态流按提交时间倒序；游标分页不显示总数。力扣没有提交流水，只提供生涯汇总。
-        </p>
-      </div>
+    <PageHeader :crumbs="crumbs">
       <AppButton size="sm" :disabled="loading" data-testid="submissions-refresh" @click="refresh">
         刷新
       </AppButton>
-    </header>
+    </PageHeader>
 
     <div class="card">
       <div class="card-b filters">
@@ -150,6 +144,9 @@ import EmptyState from "@/shared/ui/states/EmptyState.vue"
 import ErrorState from "@/shared/ui/states/ErrorState.vue"
 import LoadingState from "@/shared/ui/states/LoadingState.vue"
 import NoPermission from "@/shared/ui/states/NoPermission.vue"
+import PageHeader from "@/shared/ui/PageHeader.vue"
+
+const crumbs = [{ label: "我的提交" }]
 
 const VERDICT_OPTIONS: { value: Verdict; label: string }[] = [
   { value: "AC", label: "通过 AC" },
@@ -237,24 +234,6 @@ onMounted(() => {
   flex-direction: column;
   gap: 16px;
   max-width: 1200px;
-}
-.page-h {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-.h1 {
-  margin: 0 0 4px;
-  font-size: 20px;
-  font-weight: var(--fw-bold);
-  color: var(--ink);
-}
-.sub {
-  margin: 0;
-  font-size: 12px;
-  color: var(--ink-3);
 }
 .filters {
   display: flex;

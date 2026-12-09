@@ -1,15 +1,9 @@
 <template>
   <section class="page">
-    <header class="page-h">
-      <div>
-        <h1 class="h1">文化审核台</h1>
-        <p class="sub">待审核投稿：通过后立即发布；驳回必须填写理由（作者可见）。</p>
-      </div>
-      <div class="acts">
-        <AppButton size="sm" :disabled="loading" @click="refresh">刷新</AppButton>
-        <AppButton size="sm" @click="goList">文化天地</AppButton>
-      </div>
-    </header>
+    <PageHeader :crumbs="crumbs">
+      <AppButton size="sm" :disabled="loading" @click="refresh">刷新</AppButton>
+      <AppButton size="sm" @click="goList">文化天地</AppButton>
+    </PageHeader>
 
     <p v-if="notice" class="notice" data-testid="review-notice">{{ notice }}</p>
 
@@ -135,6 +129,9 @@ import {
   type CultureArticle,
   type CultureReviewStatus,
 } from "@/features/culture"
+import PageHeader from "@/shared/ui/PageHeader.vue"
+
+const crumbs = [{ label: "文化审核台" }]
 
 const router = useRouter()
 
@@ -217,34 +214,6 @@ onMounted(() => {
   flex-direction: column;
   gap: 16px;
   max-width: 1040px;
-}
-
-.page-h {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-.h1 {
-  margin: 0 0 4px;
-  font-size: 20px;
-  font-weight: var(--fw-bold);
-  color: var(--ink);
-}
-
-.sub {
-  margin: 0;
-  font-size: 12px;
-  color: var(--ink-3);
-}
-
-.acts {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
 }
 
 .notice {

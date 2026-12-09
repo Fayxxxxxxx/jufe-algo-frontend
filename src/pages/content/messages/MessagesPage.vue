@@ -1,20 +1,14 @@
 <template>
   <section class="page">
-    <header class="page-h">
-      <div>
-        <h1 class="h1">私信</h1>
-        <p class="sub">会话按最后消息时间排序；进入会话自动标已读，消息用游标向上翻页。</p>
-      </div>
-      <div class="acts">
-        <AppButton
-          size="sm"
-          :disabled="listLoading"
-          data-testid="messages-refresh"
-          @click="refreshAll"
-          >刷新</AppButton
-        >
-      </div>
-    </header>
+    <PageHeader :crumbs="crumbs">
+      <AppButton
+        size="sm"
+        :disabled="listLoading"
+        data-testid="messages-refresh"
+        @click="refreshAll"
+        >刷新</AppButton
+      >
+    </PageHeader>
 
     <p v-if="notice" class="note-box" data-testid="messages-notice">{{ notice }}</p>
 
@@ -243,6 +237,9 @@ import LongText from "@/shared/ui/states/LongText.vue"
 import LoadingState from "@/shared/ui/states/LoadingState.vue"
 import EmptyState from "@/shared/ui/states/EmptyState.vue"
 import ErrorState from "@/shared/ui/states/ErrorState.vue"
+import PageHeader from "@/shared/ui/PageHeader.vue"
+
+const crumbs = [{ label: "私信" }]
 
 const auth = useAuthStore()
 const route = useRoute()
@@ -379,28 +376,6 @@ onMounted(async () => {
   display: flex;
   flex-direction: column;
   gap: 16px;
-}
-.page-h {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-.h1 {
-  margin: 0 0 4px;
-  font-size: 20px;
-  font-weight: var(--fw-bold);
-  color: var(--ink);
-}
-.sub {
-  margin: 0;
-  font-size: 12px;
-  color: var(--ink-3);
-}
-.acts {
-  display: flex;
-  gap: 8px;
 }
 .note-box {
   margin: 0;

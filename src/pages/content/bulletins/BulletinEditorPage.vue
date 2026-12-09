@@ -6,23 +6,17 @@
     </NoPermission>
 
     <template v-else>
-      <header class="page-h">
-        <div>
-          <h1 class="h1">{{ isEdit ? "编辑公告" : "发布公告" }}</h1>
-          <p class="sub">正文保存为 Markdown 源文本；前台渲染统一走安全清洗，不会被注入脚本。</p>
-        </div>
-        <div class="acts">
-          <AppButton size="sm" :disabled="saving" @click="goList">取消</AppButton>
-          <AppButton
-            variant="primary"
-            size="sm"
-            :disabled="saving"
-            data-testid="bulletin-save"
-            @click="submit"
-            >{{ saving ? "保存中…" : "保存" }}</AppButton
-          >
-        </div>
-      </header>
+      <PageHeader :crumbs="crumbs">
+        <AppButton size="sm" :disabled="saving" @click="goList">取消</AppButton>
+        <AppButton
+          variant="primary"
+          size="sm"
+          :disabled="saving"
+          data-testid="bulletin-save"
+          @click="submit"
+          >{{ saving ? "保存中…" : "保存" }}</AppButton
+        >
+      </PageHeader>
 
       <div v-if="notFound" class="card">
         <EmptyState
@@ -118,6 +112,7 @@ import LoadingState from "@/shared/ui/states/LoadingState.vue"
 import EmptyState from "@/shared/ui/states/EmptyState.vue"
 import NoPermission from "@/shared/ui/states/NoPermission.vue"
 import { toast } from "@/shared/utils/toast"
+import PageHeader from "@/shared/ui/PageHeader.vue"
 
 const auth = useAuthStore()
 const route = useRoute()
@@ -142,6 +137,8 @@ const {
   load,
   save,
 } = useBulletinEditor(editingId)
+
+const crumbs = [{ label: "公告", to: "/bulletins" }, { label: isEdit ? "编辑公告" : "发布公告" }]
 
 /** 角色不是 staff 直接走无权限五态（后端写接口仍会 403 二次校验） */
 const noPermission = computed(() => forbidden.value || !auth.isStaff)
@@ -190,24 +187,6 @@ onMounted(() => {
   flex-direction: column;
   gap: 16px;
   max-width: 1040px;
-}
-.page-h {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-.h1 {
-  margin: 0 0 4px;
-  font-size: 20px;
-  font-weight: var(--fw-bold);
-  color: var(--ink);
-}
-.sub {
-  margin: 0;
-  font-size: 12px;
-  color: var(--ink-3);
 }
 .acts {
   display: flex;

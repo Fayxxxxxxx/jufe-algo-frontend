@@ -1,22 +1,16 @@
 <template>
   <section class="page">
-    <header class="page-h">
-      <div>
-        <h1 class="h1">我的收藏</h1>
-        <p class="sub">收藏的文章集中在这里；按发布时间倒序，点开卡片回到文化详情。</p>
-      </div>
-      <div class="acts">
-        <AppButton
-          size="sm"
-          :disabled="loading || loadingMore"
-          data-testid="favorites-refresh"
-          @click="refresh"
-        >
-          刷新
-        </AppButton>
-        <AppButton size="sm" @click="goCulture">去文化天地</AppButton>
-      </div>
-    </header>
+    <PageHeader :crumbs="crumbs">
+      <AppButton
+        size="sm"
+        :disabled="loading || loadingMore"
+        data-testid="favorites-refresh"
+        @click="refresh"
+      >
+        刷新
+      </AppButton>
+      <AppButton size="sm" @click="goCulture">去文化天地</AppButton>
+    </PageHeader>
 
     <NoPermission v-if="!auth.isLogin || forbidden" description="登录后才能查看自己的收藏。" />
 
@@ -89,6 +83,9 @@ import EmptyState from "@/shared/ui/states/EmptyState.vue"
 import ErrorState from "@/shared/ui/states/ErrorState.vue"
 import LoadingState from "@/shared/ui/states/LoadingState.vue"
 import NoPermission from "@/shared/ui/states/NoPermission.vue"
+import PageHeader from "@/shared/ui/PageHeader.vue"
+
+const crumbs = [{ label: "我的收藏" }]
 
 const router = useRouter()
 const auth = useAuthStore()
@@ -122,29 +119,6 @@ onMounted(() => {
   flex-direction: column;
   gap: 16px;
   max-width: 1200px;
-}
-.page-h {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-.h1 {
-  margin: 0 0 4px;
-  font-size: 20px;
-  font-weight: var(--fw-bold);
-  color: var(--ink);
-}
-.sub {
-  margin: 0;
-  font-size: 12px;
-  color: var(--ink-3);
-}
-.acts {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
 }
 .grid {
   display: grid;
