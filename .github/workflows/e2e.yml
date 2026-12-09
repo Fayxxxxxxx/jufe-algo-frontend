@@ -53,8 +53,6 @@ jobs:
       DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/algo?sslmode=disable
       APP_ENV: dev
       HTTP_ADDR: 127.0.0.1:8000
-      DATA_DIR: ${{ runner.temp }}/jufe-e2e-data
-      BINARY: ${{ runner.temp }}/jufe-algo
       # 前端 e2e 契约（playwright.config.ts / e2e/fixtures.ts 读取）。
       E2E_BASE_URL: http://127.0.0.1:4173
       E2E_BACKEND_URL: http://127.0.0.1:8000
@@ -98,9 +96,10 @@ jobs:
             *) echo "ERROR: 期望 Node v22.x（.nvmrc），实际 $(node -v)" >&2; exit 1 ;;
           esac
 
+      # 二进制与数据目录都放 runner 临时目录：不进仓、job 结束随 runner 清理。
       - name: Build backend binary
         working-directory: _backend
-        run: go build -o "$BINARY" ./cmd/server
+        run: go build -o "$RUNNER_TEMP/jufe-algo" ./cmd/server
 
       # service 容器不会阻塞 job 启动，必须显式等它接受连接。
       - name: Wait for PostgreSQL
@@ -126,15 +125,18 @@ jobs:
           BOOTSTRAP_ADMIN_NAME: E2E 管理员
         run: |
           set -euo pipefail
+          DATA_DIR="$RUNNER_TEMP/jufe-e2e-data"
           mkdir -p "$DATA_DIR"
-          "$BINARY" migrate -migrations ./migrations
-          "$BINARY" seed
+          DATA_DIR="$DATA_DIR" "$RUNNER_TEMP/jufe-algo" migrate -migrations ./migrations
+          DATA_DIR="$DATA_DIR" "$RUNNER_TEMP/jufe-algo" seed
 
       - name: Start backend and wait for /healthz
         working-directory: _backend
         run: |
           set -euo pipefail
-          nohup "$BINARY" serve > "$RUNNER_TEMP/backend.log" 2>&1 &
+          DATA_DIR="$RUNNER_TEMP/jufe-e2e-data"
+          mkdir -p "$DATA_DIR"
+          nohup env DATA_DIR="$DATA_DIR" "$RUNNER_TEMP/jufe-algo" serve > "$RUNNER_TEMP/backend.log" 2>&1 &
           echo "backend pid: $!"
           for attempt in $(seq 1 60); do
             if body=$(curl -fsS --max-time 2 http://127.0.0.1:8000/healthz); then
