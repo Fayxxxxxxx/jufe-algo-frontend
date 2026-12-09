@@ -1,0 +1,66 @@
+# 维护用：按用例名更新视觉基线（workflow_dispatch-only，不参与 PR 门禁）
+#
+# 为什么单独一个 workflow：CI 上的 Linux 截图基线只能在 Linux/Chromium 下生成，
+# 本地 Windows 跑出来是 -win32.png，不能直接覆盖 -linux.png。
+#
+# 用法：gh workflow run update-visual-baselines.yml --repo Mrldr184/jufe-algo-frontend \
+#        --ref refactor/greenfield -f grep="admin-users|me-favorites" -f note="删除按钮与收藏页改版"
+# 然后下载 changed-visual-baselines artifact，把 png 覆盖进 e2e/visual/visual.spec.ts-snapshots/ 并提交。
+#
+# 基线更新必须人工 review 差异图后提交；本 workflow 不修改仓库、不自动提交。
+name: Update Visual Baselines
+
+on:
+  workflow_dispatch:
+    inputs:
+      grep:
+        description: "只更新匹配用例的基线（必填，例如 admin-users|me-favorites）"
+        required: true
+      note:
+        description: "更新原因（仅记录）"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  update:
+    name: update-baselines
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup frontend toolchain
+        uses: ./.github/actions/setup-frontend
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Update snapshots for matching tests
+        env:
+          PW_GREP: ${{ inputs.grep }}
+          AXE_STRICT: "1"
+        run: |
+          set -euo pipefail
+          test -n "$PW_GREP" || { echo "grep 必填：只允许按用例更新，避免整目录漂移"; exit 1; }
+          npx playwright test -c playwright.visual.config.ts --update-snapshots --grep "$PW_GREP"
+
+      - name: Collect changed baselines
+        run: |
+          set -euo pipefail
+          mkdir -p changed
+          git status --porcelain -- e2e/visual | sed "s/^...//" | while IFS= read -r f; do
+            [ -f "$f" ] && cp --parents "$f" changed/
+          done
+          echo "changed files:"; find changed -type f -print
+
+      - name: Upload changed baselines
+        uses: actions/upload-artifact@v4
+        with:
+          name: changed-visual-baselines
+          path: changed
+          if-no-files-found: error
+          retention-days: 7
