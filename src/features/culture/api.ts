@@ -54,7 +54,12 @@ const csrf = (): { header: { "X-CSRF-Token": string } } => ({
   header: { "X-CSRF-Token": currentCsrfToken() },
 })
 
-/** 文章列表（游标分页；学生只可见 PUBLISHED；category=HONOR 一律 400） */
+/**
+ * 文章列表（游标分页；学生只可见 PUBLISHED；category=HONOR 一律 400）。
+ *
+ * favorited=me 是服务端收藏过滤（W7-R35）：只返回当前用户收藏的已发布文章，
+ * 其他取值 400；排序仍按 pinned/published_at（不按收藏时间），游标语义不变。
+ */
 export const fetchCultureArticles = async (
   query: CultureArticlesQuery,
 ): Promise<ApiResult<CultureArticlesPage>> => {
@@ -160,7 +165,7 @@ export const uploadCultureAsset = async (file: File): Promise<ApiResult<CultureA
   return ok(data)
 }
 
-/** 我上传的图片资产（封面选择器可选；本切片默认按 id 预览） */
+/** 我上传的图片资产（封面选择器可选；当前默认按 id 预览） */
 export const fetchCultureAssets = async (
   query: CultureAssetsQuery,
 ): Promise<ApiResult<CultureAssetsPage>> => {

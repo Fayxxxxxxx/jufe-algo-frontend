@@ -7,7 +7,7 @@ import { createPinia, setActivePinia } from "pinia"
 import { http, HttpResponse } from "msw"
 import { server } from "@/test/msw/server"
 import AdminUsersPage from "@/pages/admin/users/AdminUsersPage.vue"
-import { SESSION_PAYLOAD, problemResponse, usersPage } from "@/test/msw/handlers"
+import { ADMIN_USER_ROW, SESSION_PAYLOAD, problemResponse, usersPage } from "@/test/msw/handlers"
 import { useAuthStore } from "@/shared/stores/auth"
 
 const replace = vi.fn()
@@ -28,6 +28,12 @@ const mountPage = () =>
         RouterLink: { template: "<a><slot /></a>" },
         "font-awesome-icon": true,
         AppButton: { template: '<button v-bind="$attrs"><slot /></button>' },
+        ConfirmDialog: {
+          props: ["open", "title", "message", "confirmText", "danger", "busy"],
+          emits: ["confirm", "cancel"],
+          template:
+            '<div v-if="open" data-testid="delete-confirm"><span data-testid="delete-message">{{ message }}</span><button data-testid="confirm-ok" @click="$emit(\'confirm\')">确认</button></div>',
+        },
       },
     },
   })
@@ -141,6 +147,116 @@ describe("后台用户管理页（W2-18）", () => {
     server.use(http.get("/api/users", () => problemResponse(403, "FORBIDDEN", "无权限。")))
     const wrapper = mountPage()
     await vi.waitFor(() => expect(wrapper.text()).toContain("无权限"))
+    wrapper.unmount()
+  })
+
+  it("删除入口只对 ADMIN 显示：教师看到同一列表但没有删除按钮", async () => {
+    seed("TEACHER")
+    server.use(http.get("/api/users", () => HttpResponse.json(usersPage(false))))
+    const wrapper = mountPage()
+    await vi.waitFor(() => expect(wrapper.text()).toContain("s20230001"))
+    expect(wrapper.find("[data-testid='delete-user']").exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it("删除用户：二次确认写明不可逆，204 后刷新列表并提示成功", async () => {
+    seed()
+    const dispatched = vi.spyOn(window, "dispatchEvent")
+    const deleted: string[] = []
+    let listCalls = 0
+    server.use(
+      http.get("/api/users", () => {
+        listCalls += 1
+        return HttpResponse.json(usersPage(false))
+      }),
+      http.delete("/api/users/:id", ({ request }) => {
+        deleted.push(new URL(request.url).pathname)
+        return new HttpResponse(null, { status: 204 })
+      }),
+    )
+    const wrapper = mountPage()
+    await vi.waitFor(() => expect(wrapper.text()).toContain("s20230001"))
+
+    await wrapper.find("[data-testid='delete-user']").trigger("click")
+    await vi.waitFor(() =>
+      expect(wrapper.find("[data-testid='delete-confirm']").exists()).toBe(true),
+    )
+    const message = wrapper.find("[data-testid='delete-message']").text()
+    expect(message).toContain("不可逆")
+    expect(message).toContain("清除")
+    expect(message).toContain("张三")
+
+    await wrapper.find("[data-testid='confirm-ok']").trigger("click")
+    await vi.waitFor(() => expect(deleted).toEqual(["/api/users/" + ADMIN_USER_ROW.id]))
+    await vi.waitFor(() => expect(listCalls).toBe(2))
+    await vi.waitFor(() =>
+      expect(wrapper.find("[data-testid='delete-confirm']").exists()).toBe(false),
+    )
+    const toasts = dispatched.mock.calls.map(
+      ([event]) => (event as CustomEvent<{ message?: string }>).detail?.message ?? "",
+    )
+    expect(toasts).toContain("已删除用户")
+    wrapper.unmount()
+  })
+
+  it("删除失败 403：Dialog 保留并用 problem.detail 提示（不刷新、不误伤整页）", async () => {
+    seed()
+    const dispatched = vi.spyOn(window, "dispatchEvent")
+    server.use(
+      http.get("/api/users", () => HttpResponse.json(usersPage(false))),
+      http.delete("/api/users/:id", () =>
+        problemResponse(403, "FORBIDDEN", "不能删除自己或其他管理员账号。"),
+      ),
+    )
+    const wrapper = mountPage()
+    await vi.waitFor(() => expect(wrapper.text()).toContain("s20230001"))
+
+    await wrapper.find("[data-testid='delete-user']").trigger("click")
+    await vi.waitFor(() =>
+      expect(wrapper.find("[data-testid='delete-confirm']").exists()).toBe(true),
+    )
+    await wrapper.find("[data-testid='confirm-ok']").trigger("click")
+
+    await vi.waitFor(() => {
+      const toasts = dispatched.mock.calls.map(
+        ([event]) => (event as CustomEvent<{ message?: string }>).detail?.message ?? "",
+      )
+      expect(toasts).toContain("不能删除自己或其他管理员账号。")
+    })
+    expect(wrapper.find("[data-testid='delete-confirm']").exists()).toBe(true)
+    expect(wrapper.text()).toContain("s20230001")
+    wrapper.unmount()
+  })
+
+  it("删除 404：提示账号不存在并刷新列表去掉陈旧行", async () => {
+    seed()
+    const dispatched = vi.spyOn(window, "dispatchEvent")
+    let listCalls = 0
+    server.use(
+      http.get("/api/users", () => {
+        listCalls += 1
+        return HttpResponse.json(usersPage(false))
+      }),
+      http.delete("/api/users/:id", () =>
+        problemResponse(404, "NOT_FOUND", "用户不存在或已被删除。"),
+      ),
+    )
+    const wrapper = mountPage()
+    await vi.waitFor(() => expect(wrapper.text()).toContain("s20230001"))
+
+    await wrapper.find("[data-testid='delete-user']").trigger("click")
+    await vi.waitFor(() =>
+      expect(wrapper.find("[data-testid='delete-confirm']").exists()).toBe(true),
+    )
+    await wrapper.find("[data-testid='confirm-ok']").trigger("click")
+
+    await vi.waitFor(() => {
+      const toasts = dispatched.mock.calls.map(
+        ([event]) => (event as CustomEvent<{ message?: string }>).detail?.message ?? "",
+      )
+      expect(toasts).toContain("用户不存在或已被删除。")
+    })
+    await vi.waitFor(() => expect(listCalls).toBe(2))
     wrapper.unmount()
   })
 })

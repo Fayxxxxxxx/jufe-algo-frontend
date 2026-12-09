@@ -33,6 +33,20 @@ describe("后台用户表格（W6-06）", () => {
     expect(wrapper.emitted("reset")?.[0]?.[0]).toMatchObject({ id: ADMIN_USER_ROW.id })
   })
 
+  it("删除按钮：仅 canDelete=true 且目标不是 ADMIN 时出现，点击派发 delete", async () => {
+    const teacherView = mountTable()
+    expect(teacherView.find("[data-testid='delete-user']").exists()).toBe(false)
+
+    const adminView = mountTable({ canDelete: true })
+    expect(adminView.find("[data-testid='delete-user']").exists()).toBe(true)
+    await adminView.find("[data-testid='delete-user']").trigger("click")
+    expect(adminView.emitted("delete")?.[0]?.[0]).toMatchObject({ id: ADMIN_USER_ROW.id })
+
+    // 后端 403（不能删其他 ADMIN / 自己）：不给必然失败的入口
+    const otherAdmin = mountTable({ rows: [{ ...ADMIN_USER_ROW, role: "ADMIN" }], canDelete: true })
+    expect(otherAdmin.find("[data-testid='delete-user']").exists()).toBe(false)
+  })
+
   it("空数据显示空态；加载失败时点重试派发 refresh", async () => {
     const empty = mountTable({ rows: [] })
     expect(empty.text()).toContain("没有匹配的用户")

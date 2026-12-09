@@ -38,6 +38,14 @@
             @click="$emit('reset', asUser(row))"
             >重置密码</AppButton
           >
+          <AppButton
+            v-if="canDelete && deletable(row)"
+            size="sm"
+            variant="danger"
+            data-testid="delete-user"
+            @click="$emit('delete', asUser(row))"
+            >删除</AppButton
+          >
         </div>
       </template>
     </AppTable>
@@ -50,6 +58,10 @@
  *
  * 学号（student_id）与邮箱（email）**不展示**：08 §0.1 规定 email 仅 ADMIN 可见、
  * student_id 仅本人/staff 且后台不允许改（422），展示也没有操作价值，索性不出现。
+ *
+ * 删除用户只对 ADMIN 可见（canDelete，由页面从 auth.isAdmin 传入），且隐藏 ADMIN 目标行：
+ * 后端明确 403（不能删自己 / 其他 ADMIN），前端不给必然失败的操作入口。
+ * 删除必须由父页面弹二次确认（不可逆），本组件只派发 delete 事件。
  */
 import AppButton from "@/shared/ui/AppButton.vue"
 import AppTable, { type TableColumn } from "@/shared/ui/AppTable.vue"
@@ -65,16 +77,24 @@ const props = withDefaults(
     error?: string
     emptyTitle?: string
     emptyDescription?: string
+    /** 仅 ADMIN 为 true；false 时不渲染任何删除入口（教师账号页保持只读） */
+    canDelete?: boolean
   }>(),
   {
     loading: false,
     error: "",
     emptyTitle: "没有匹配的用户",
     emptyDescription: "换个筛选条件，或确认名单/账号是否已创建",
+    canDelete: false,
   },
 )
 
-defineEmits<{ refresh: []; edit: [user: AdminUser]; reset: [user: AdminUser] }>()
+defineEmits<{
+  refresh: []
+  edit: [user: AdminUser]
+  reset: [user: AdminUser]
+  delete: [user: AdminUser]
+}>()
 
 const columns: TableColumn[] = [
   { key: "username", title: "用户名" },
@@ -86,6 +106,8 @@ const columns: TableColumn[] = [
 ]
 
 const asUser = (row: Record<string, unknown>): AdminUser => row as unknown as AdminUser
+/** 后端不允许删除 ADMIN 账号（含自己），这一行不给删除按钮 */
+const deletable = (row: Record<string, unknown>): boolean => String(row.role ?? "") !== "ADMIN"
 void props
 </script>
 

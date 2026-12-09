@@ -6,6 +6,7 @@
  */
 import { computed, ref } from "vue"
 import {
+  deleteUser,
   listUsers,
   resetUserPassword,
   type AdminUser,
@@ -124,6 +125,29 @@ export const useAdminUsers = (fixedRole?: UserRole) => {
     return { password: result.data ?? "", error: "" }
   }
 
+  /**
+   * 删除用户（ADMIN；不可逆，页面必须先二次确认）。
+   *
+   * 成功后刷新当前页；当前页被删空且存在上一页时自动回退一页，避免停在空白页。
+   * 404 表示账号已不存在（例如另一管理员刚删过）——页面可刷新把陈旧行去掉。
+   * 403（不能删自己 / 其他 ADMIN）与 404 的文案统一走 problemMessage（problem 机制）。
+   */
+  const removeUser = async (
+    user: AdminUser,
+  ): Promise<{ ok: boolean; error: string; notFound: boolean }> => {
+    const result = await deleteUser(user.id)
+    if (result.problem) {
+      return {
+        ok: false,
+        error: problemMessage(result.problem),
+        notFound: result.problem.status === 404,
+      }
+    }
+    await refresh()
+    if (rows.value.length === 0 && hasPrev.value) await goPrev()
+    return { ok: true, error: "", notFound: false }
+  }
+
   return {
     filters,
     rows,
@@ -139,5 +163,6 @@ export const useAdminUsers = (fixedRole?: UserRole) => {
     goNext,
     goPrev,
     resetPassword,
+    removeUser,
   }
 }

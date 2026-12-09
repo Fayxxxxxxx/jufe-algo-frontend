@@ -5,6 +5,7 @@
  * 契约要点：
  * - GET /api/users 支持 role/status/class_id/keyword + 游标分页；
  * - PATCH /api/users/{id} 改 role/status（**student_id 出现非 null 即 422**，本层不传）；
+ * - DELETE /api/users/{id} 删除用户（ADMIN，不可逆：软删 + 8 域数据清除；重复删除仍 204）；
  * - POST /api/users/{id}/password-resets 返回**一次性**临时密码。
  */
 import { client, currentCsrfToken, problemOf } from "@/shared/api/client"
@@ -49,6 +50,24 @@ export const patchUser = async (
   const problem = problemOf(response, data)
   if (problem || !data) return fail(problem ?? toProblem(data, response.status))
   return ok(data)
+}
+
+/**
+ * 删除用户（ADMIN；契约 private.yaml deleteUser）。
+ *
+ * 不可逆：软删 users（deleted_at、session_version+1）并在同一事务清除 8 个业务域的数据，
+ * 不提供恢复入口（08 §2.18）；对同一账号重复删除仍 204（幂等）。
+ * 204 无响应体，所以成功态只看 status；403（不能删自己 / 其他 ADMIN）与 404（账号不存在）
+ * 由调用方用 problemMessage 呈现，不在本层写文案。
+ */
+export const deleteUser = async (id: string): Promise<ApiResult<true>> => {
+  const { data, response } = await client.DELETE("/api/users/{id}", {
+    params: { path: { id }, header: { "X-CSRF-Token": currentCsrfToken() } },
+  })
+  const problem = problemOf(response, data)
+  if (problem) return fail(problem)
+  if (response.status !== 204) return fail(toProblem(data, response.status))
+  return ok(true)
 }
 
 /**

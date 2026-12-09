@@ -224,9 +224,10 @@ export interface paths {
       cookie?: never
     }
     /**
-     * 用户列表（staff）
-     * @description 分页列出用户，支持 role/status/class_id/keyword 过滤。仅 staff（教师/助教/管理员）可读；
-     *     学生走统计接口（08 §0.1 classes.read）。游标分页，不返回 total。
+     * 用户列表（ADMIN）
+     * @description 分页列出用户，支持 role/status/class_id/keyword 过滤。**仅 ADMIN 可读**（08 §2.19）；
+     *     「枚举全部用户」不对教师/助教开放（防枚举）：教师/助教走班级 / 团队 / 名单等各自的接口。
+     *     游标分页，不返回 total。
      */
     get: operations["getUsers"]
     put?: never
@@ -249,17 +250,27 @@ export interface paths {
     }
     /**
      * 用户详情
-     * @description 本人或 staff 可读。字段可见性受 08 §0.1 约束：student_id 仅本人/staff、email 仅 ADMIN；密码与令牌永不返回。
+     * @description 本人或任意登录用户可读公开字段（08 §0.1）。字段可见性：student_id 仅本人/staff、email 仅 ADMIN；密码与令牌永不返回。
      */
     get: operations["getUser"]
     put?: never
     post?: never
-    delete?: never
+    /**
+     * 删除用户（管理员，不可逆）
+     * @description **不可逆**：软删 users（deleted_at、session_version+1），并在同一事务内清除该用户 8 个业务域的数据
+     *     （ORG 成员归属；TEAM 成员/申请；OJI 绑定/授权/同步状态/会话/回执；OJD 提交/题解/统计/参赛/成就；
+     *     CUL 点赞/收藏（文章保留 author_name 快照）；CNT 会话/消息；EXP 作业行；TASK 检查；08 §2.18-1）。
+     *     审计保留（operation_logs 不物理删，actor_name 用快照）；导出文件在事务提交后删除，事务内零文件 IO（08 §2.18-2）。
+     *     重复删除幂等：已软删的账号再次删除仍返回 204，且不再改动任何数据。
+     *     **不能删自己**（403 PERMISSION_DENIED）、**不能删其他 ADMIN**（403）；仅当 ID 从未存在（查不到任何账号）返回 404。
+     *     前端必须二次确认（不可逆、不提供恢复入口）。
+     */
+    delete: operations["deleteUser"]
     options?: never
     head?: never
     /**
      * 更新用户（本人改资料 / 管理员改角色状态）
-     * @description 本人可改 name/email；ADMIN 另可改 role/status（08 §2.19）。
+     * @description 本人可改 name（**email 当前只读**，提交即 422 UNPROCESSABLE）；ADMIN 另可改 role/status（08 §2.19）。
      *     **student_id 禁止修改**：请求体出现非 null 的 student_id 一律 422 UNPROCESSABLE（学号纠正走删号重建 + 名单重导）。
      *     ADMIN 不得改自己的 role/status，也不得修改其他 ADMIN（403）。
      */
@@ -434,7 +445,7 @@ export interface paths {
     /**
      * 提交名单批次（管理员）
      * @description 仅允许 status=COMMITTED（CAS PREVIEWED→COMMITTED，08 §2.4 #2 / §3）。事务内重算 diff、建缺失班级（同名归档恢复）、
-     *     写 memberships + committed_at + 审计，返回 200 + 最新汇总。非 PREVIEWED 状态提交返回 409 FAILED_PRECONDITION。
+     *     写 memberships + committed_at + 审计，返回 200 + 最新汇总。非 PREVIEWED 状态提交返回 409 FAILED_PRECONDITION（不是 409 ALREADY_EXISTS）。
      */
     patch: operations["patchRosterImport"]
     trace?: never
@@ -448,7 +459,8 @@ export interface paths {
     }
     /**
      * 下载名单模板（管理员）
-     * @description 按 kind 返回 xlsx 模板（RFC 6266 filename/filename*，08 §2.4
+     * @description 按 kind 返回 xlsx 模板（RFC 6266 filename/filename*，08 §2.4 #5）。
+     *     支持条件请求：带 If-None-Match 且命中当前模板校验器时返回 304（无响应体）。
      */
     get: operations["getRosterTemplate"]
     put?: never
@@ -919,6 +931,7 @@ export interface paths {
      * 题目链接/文本解析（无写库）
      * @description 把粘贴的题目链接或文本解析成 平台 + 题目 key + 题名 + 规范化 URL（08 §2.23；W3a-06 任务项粘贴解析）。
      *     内部用 ojkit 纯函数：**不查库、不写库**；无法识别的输入在 items 中 recognized=false 且不回填字段。
+     *     单次最多 50 条（urls 与 text 拆分后合计），超出返回 400 INVALID_ARGUMENT（不静默截断）。
      */
     post: operations["postProblemsResolve"]
     delete?: never
@@ -1433,12 +1446,15 @@ export interface paths {
     }
     /**
      * 文化文章列表
-     * @description 游标分页列出文章，支持 category/status/pinned 过滤；排序固定 `pinned DESC, published_at DESC`
+     * @description 游标分页列出文章，支持 category/status/pinned/favorited 过滤；排序固定 `pinned DESC, published_at DESC`
      *     （published_at 为空的未发布文章排最后），不返回 total（00 §5.1 #5）。**列表项不含 content_md**，正文只在详情返回。
      *
      *     可见性：学生只可见 PUBLISHED，传其他 status 返回 403 PERMISSION_DENIED；
      *     staff（教师/助教/管理员）可显式查询 PENDING/REJECTED/ARCHIVED；不传 status 时按 PUBLISHED 处理。
      *     category=HONOR 一律 400 INVALID_ARGUMENT：HONOR 只作荣誉墙条目的关联长文，不进普通文章列表（08 §2.13-7）。
+     *
+     *     收藏过滤（08 §2.13、附录 J P12）：favorited=me 只返回**当前用户已收藏的已发布文章**，其他取值 400 INVALID_ARGUMENT；
+     *     排序键保持 pinned / published_at 不变（**不按收藏时间排序**），游标语义同无过滤时的列表。
      */
     get: operations["getCultureArticles"]
     put?: never
@@ -2479,8 +2495,11 @@ export interface components {
       status: components["schemas"]["UserStatus"]
       /** @description 10 位学号；未绑定为 null。 */
       student_id?: string | null
-      /** @description 邮箱；仅 ADMIN 可见，其余角色恒为 null。 */
-      email?: string | null
+      /**
+       * @description 当前只读：提交 email 返回 422（平台以 username/学号识别，无邮件登录/通知）。
+       *     仅 ADMIN 可见，其余角色恒为 null。
+       */
+      readonly email?: string | null
       /** @description 头像地址；空串表示未设置。 */
       avatar_url?: string
       /**
@@ -2514,8 +2533,11 @@ export interface components {
     UserPatchRequest: {
       /** @description 姓名/昵称（1..64）。 */
       name?: string
-      /** @description 邮箱；null 表示清空。 */
-      email?: string | null
+      /**
+       * @description 当前只读：提交任意非 null 值返回 422 UNPROCESSABLE（平台以 username/学号识别，无邮件登录/通知）。
+       *     属性保留以备将来开放；null 等同未提供。
+       */
+      readonly email?: string | null
       role?: components["schemas"]["UserRole"]
       status?: components["schemas"]["UserStatus"]
       /** @description 禁止修改；出现非 null 值即 422（学号纠正走删号重建 + 名单重导）。 */
@@ -2610,8 +2632,9 @@ export interface components {
      */
     RosterBatchKind: "ADMIN" | "ELECTIVE"
     /**
-     * @description 名单批次状态（org.roster_batches.status CHECK）。PREVIEWED=已解析待确认；COMMITTED=已提交（唯一终态）；
-     *     FAILED=解析/校验失败。状态机见 08 §3（CAS PREVIEWED→COMMITTED，无回退）。
+     * @description 名单批次状态（org.roster_batches.status CHECK）。PREVIEWED=已解析待确认；COMMITTED=已提交；
+     *     **COMMITTED / FAILED 均为终态**（FAILED=解析/校验失败，只保留文件元数据与审计，见 08 §2.4-1）。
+     *     状态机见 08 §3（CAS PREVIEWED→COMMITTED 或 →FAILED，终态无回退）。
      * @example PREVIEWED
      * @enum {string}
      */
@@ -3172,9 +3195,13 @@ export interface components {
       next?: string | null
       last: string
     }
-    /** @description 题目解析请求：urls 或 text 至少给一个（都为空返回 400）。 */
+    /**
+     * @description 题目解析请求：urls 与 text 至少给一个（都为空返回 400 INVALID_ARGUMENT）。
+     *     两者拼接后（text 按行拆分）的条目合计**最多 50 条**，超出返回 400 INVALID_ARGUMENT；
+     *     服务端**不静默截断**，以保证响应 items 与输入顺序一一对应。
+     */
     ProblemResolveRequest: {
-      urls: string[]
+      urls?: string[]
       text?: string | null
     }
     /** @description 单条解析结果；未识别时 recognized=false 且其余字段为 null。 */
@@ -3887,10 +3914,56 @@ export interface components {
       tags?: string[]
     }
     /**
-     * @description 文章详情 = 列表项 + 正文 + **当前用户视角**的互动状态（liked/favorited 只在详情返回，08 §2.13）。
+     * @description 文章详情 = 列表项全部字段 + 正文 + **当前用户视角**的互动状态（liked/favorited 只在详情返回，08 §2.13）。
+     *     字段集合与 CultureArticleListItem 完全一致（列表项字段逐条复制，required 再叠加 content_md/liked/favorited），
+     *     因而与 allOf 展开前的 JSON 字段集合等价。
      *     非 PUBLISHED 文章仅作者与 staff 可读到，其他人 404（不返回 403，避免泄露存在性）。
      */
-    CultureArticleDetail: components["schemas"]["CultureArticleListItem"] & {
+    CultureArticleDetail: {
+      /**
+       * Format: uuid
+       * @description 文章 UUIDv7。
+       */
+      id: string
+      category: components["schemas"]["CultureArticleCategory"]
+      status: components["schemas"]["CultureArticleStatus"]
+      /** @description 标题（1..200）。 */
+      title: string
+      /** @description 摘要（≤500）；null 表示未填写。 */
+      summary: string | null
+      /**
+       * Format: uuid
+       * @description 封面图片资产 ID（culture.assets）；null 表示无封面。
+       */
+      cover_asset_id: string | null
+      /**
+       * Format: uuid
+       * @description 作者用户 ID。
+       */
+      author_id: string
+      /** @description 作者姓名快照（删号/改名后仍按写入时的值展示，08 §2.13-5）。 */
+      author_name: string
+      /** @description 是否置顶；全局置顶 ≤3 篇（08 §2.13-2）。 */
+      pinned: boolean
+      /**
+       * Format: date-time
+       * @description 发布时间（RFC 3339 UTC）；未发布为 null。
+       */
+      published_at: string | null
+      /** @description 驳回理由；仅 REJECTED 有值，其余状态为 null。 */
+      reject_reason: string | null
+      /** @description 阅读数（服务端维护，恒 ≥0）。 */
+      view_count: number
+      /** @description 点赞总数（服务端维护，恒 ≥0）。 */
+      like_count: number
+      /** @description 收藏总数（服务端维护，恒 ≥0）。 */
+      favorite_count: number
+      /** @description 标签（原样保存，不做大小写归一）。 */
+      tags: string[]
+      /** Format: date-time */
+      created_at: string
+      /** Format: date-time */
+      updated_at: string
       /** @description Markdown 源（服务端只存源、不渲染；前端 marked + DOMPurify）。 */
       content_md: string
       /** @description 当前用户是否已点赞。 */
@@ -3914,13 +3987,14 @@ export interface components {
     CultureArticlePatchRequest: {
       /** @description 标题。 */
       title?: string
-      /** @description 摘要；null 表示清空。 */
+      /** @description 摘要；null 等同未提供（保留原值）；清空请传空串 ""。 */
       summary?: string | null
       /** @description Markdown 正文源。 */
       content_md?: string
       /**
        * Format: uuid
-       * @description 封面图片资产 ID；null 表示清空封面。
+       * @description 封面图片资产 ID；null 等同未提供（保留原值）；**当前不支持清空封面**
+       *     （UUID 字段传空串会在请求解码阶段被拒，服务端不会收到）。
        */
       cover_asset_id?: string | null
       /** @description 标签列表；出现即整体替换。 */
@@ -5111,6 +5185,34 @@ export interface operations {
       404: components["responses"]["NotFound"]
     }
   }
+  deleteUser: {
+    parameters: {
+      query?: never
+      header: {
+        /** @description CSRF 双提交令牌；值来自 GET /api/auth/session 返回的 csrf_token，Cookie 认证的不安全方法必填。 */
+        "X-CSRF-Token": components["parameters"]["CsrfToken"]
+      }
+      path: {
+        /** @description 用户 UUIDv7。 */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 已删除（无响应体）；对同一账号重复删除仍为 204。 */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      400: components["responses"]["BadRequest"]
+      401: components["responses"]["Unauthenticated"]
+      403: components["responses"]["Forbidden"]
+      404: components["responses"]["NotFound"]
+    }
+  }
   patchUser: {
     parameters: {
       query?: never
@@ -5549,7 +5651,7 @@ export interface operations {
       401: components["responses"]["Unauthenticated"]
       403: components["responses"]["Forbidden"]
       404: components["responses"]["NotFound"]
-      409: components["responses"]["Conflict"]
+      409: components["responses"]["FailedPrecondition"]
       422: components["responses"]["Unprocessable"]
     }
   }
@@ -5559,7 +5661,10 @@ export interface operations {
         /** @description 模板类型。 */
         kind: components["schemas"]["RosterBatchKind"]
       }
-      header?: never
+      header?: {
+        /** @description 可选条件请求：与当前模板校验器一致 → 304（无响应体）；缺失或不匹配 → 200 完整文件。 */
+        "If-None-Match"?: string
+      }
       path?: never
       cookie?: never
     }
@@ -5578,6 +5683,13 @@ export interface operations {
         content: {
           "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string
         }
+      }
+      /** @description 资源未变化（If-None-Match 命中当前模板校验器）；无响应体，客户端复用本地副本。 */
+      304: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
       }
       400: components["responses"]["BadRequest"]
       401: components["responses"]["Unauthenticated"]
@@ -7126,6 +7238,8 @@ export interface operations {
         status?: components["schemas"]["CultureArticleListStatus"]
         /** @description 置顶过滤；true 只返回置顶文章，false 只返回非置顶，省略不区分。 */
         pinned?: boolean
+        /** @description 仅返回当前用户已收藏的已发布文章；只接受 me，其他取值 400 INVALID_ARGUMENT。排序仍按 pinned / published_at。 */
+        favorited?: "me"
       }
       header?: never
       path?: never
@@ -8253,6 +8367,12 @@ export interface operations {
          * @example bytes=0-1023
          */
         Range?: string
+        /**
+         * @description 可选条件请求：与上一次 200/206 下发的 ETag 相同 → 返回 304（无响应体），客户端可复用本地副本；
+         *     缺失或不匹配 → 正常返回 200/206。
+         * @example "sha256-5f3c9a7d"
+         */
+        "If-None-Match"?: string
       }
       path: {
         /** @description 导出作业 UUIDv7。 */
@@ -8335,6 +8455,13 @@ export interface operations {
           "text/plain; charset=utf-8": string
           "application/zip": string
         }
+      }
+      /** @description 资源未变化（If-None-Match 命中当前 ETag）；无响应体，客户端直接复用本地副本。 */
+      304: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
       }
       400: components["responses"]["BadRequest"]
       401: components["responses"]["Unauthenticated"]

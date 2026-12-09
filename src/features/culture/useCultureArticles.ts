@@ -3,6 +3,9 @@
  *
  * 契约：排序由服务端固定 pinned DESC, published_at DESC；next 为 null 即末页。
  * 本 composable 只把 next 链接里的 cursor 原样回传（shared/utils/cursor），不猜 total。
+ *
+ * favorited="me" 是服务端收藏过滤（W7-R35）：只返回当前用户收藏的**已发布**文章，
+ * 排序与游标语义同普通列表（不按收藏时间排序），不新增端点。
  */
 import { computed, ref } from "vue"
 import {
@@ -20,13 +23,20 @@ export interface UseCultureArticlesOptions {
   category?: CultureArticleCategory | ""
   status?: CultureArticleListStatus | ""
   limit?: number
+  /** 传 "me" 即 GET /api/culture/articles?favorited=me（我的收藏；服务端过滤） */
+  favorited?: "me"
 }
 
 const PAGE_SIZE = 20
 
+/** 我的收藏（服务端 favorited=me；返回结构与其他列表完全一致，页面只需处理五态） */
+export const useFavoriteArticles = (limit?: number) =>
+  useCultureArticles({ favorited: "me", limit })
+
 export const useCultureArticles = (options: UseCultureArticlesOptions = {}) => {
   const category = ref<CultureArticleCategory | "">(options.category ?? "")
   const status = ref<CultureArticleListStatus | "">(options.status ?? "")
+  const favorited = options.favorited
   const limit = Math.min(100, Math.max(1, options.limit ?? PAGE_SIZE))
 
   const items = ref<CultureArticle[]>([])
@@ -47,6 +57,7 @@ export const useCultureArticles = (options: UseCultureArticlesOptions = {}) => {
     const query: CultureArticlesQuery = { limit }
     if (category.value) query.category = category.value
     if (status.value) query.status = status.value
+    if (favorited) query.favorited = favorited
     if (cursor) query.cursor = cursor
     return query
   }

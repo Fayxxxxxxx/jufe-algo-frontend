@@ -37,7 +37,6 @@ vi.mock("vue-router", async (importOriginal) => {
 import TrainingPage from "@/pages/training/TrainingPage.vue"
 import UserProfilePage from "@/pages/user-profile/UserProfilePage.vue"
 import MySubmissionsPage from "@/pages/me/submissions/MySubmissionsPage.vue"
-import FavoritesPage from "@/pages/favorites/FavoritesPage.vue"
 import UserscriptHelpPage from "@/pages/userscript-help/UserscriptHelpPage.vue"
 import CoachOverviewPage from "@/pages/coach-overview/CoachOverviewPage.vue"
 import AdminHomePage from "@/pages/admin/home/AdminHomePage.vue"
@@ -283,45 +282,6 @@ describe("P10 我的提交 /me/submissions", () => {
     const forbidden = mountPage(MySubmissionsPage)
     await vi.waitFor(() => expect(forbidden.text()).toContain("没有访问权限"))
     forbidden.unmount()
-  })
-})
-
-describe("P12 我的收藏 /me/favorites", () => {
-  beforeEach(() => {
-    setActivePinia(createPinia())
-    localStorage.clear()
-  })
-
-  it("本机快照：写入后渲染收藏卡片，并明示服务端接口缺口", async () => {
-    seed()
-    localStorage.setItem(
-      "jufe.favorites.v1.01930000-0000-7000-8000-000000000101",
-      JSON.stringify([
-        {
-          id: CULTURE_ITEM.id,
-          category: "NOTE",
-          title: "收藏的文章标题",
-          summary: "摘要",
-          cover_asset_id: null,
-          author_name: "张三",
-          tags: [],
-          published_at: "2026-12-08T08:00:00Z",
-          favorited_at: "2026-12-08T09:00:00Z",
-        },
-      ]),
-    )
-    const wrapper = mountPage(FavoritesPage)
-    await vi.waitFor(() => expect(wrapper.text()).toContain("收藏的文章标题"))
-    expect(wrapper.text()).toContain("服务端尚未提供「我的收藏」列表接口")
-    wrapper.unmount()
-  })
-
-  it("空态：没有快照 → EmptyState + 去文化天地", async () => {
-    seed()
-    const wrapper = mountPage(FavoritesPage)
-    await vi.waitFor(() => expect(wrapper.text()).toContain("还没有收藏任何文章"))
-    expect(wrapper.find('[data-testid="favorites-empty-action"]').exists()).toBe(true)
-    wrapper.unmount()
   })
 })
 
