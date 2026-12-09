@@ -1,6 +1,14 @@
 import { fileURLToPath } from "node:url"
-import type { Page } from "@playwright/test"
-import { test, expect, apiLogin, csrfHeaders, newIsolatedPage, STACK } from "./fixtures"
+import type { BrowserContext, Page } from "@playwright/test"
+import {
+  test,
+  expect,
+  apiLogin,
+  csrfHeaders,
+  loginAdminUI,
+  newIsolatedPage,
+  STACK,
+} from "./fixtures"
 import type { ServerErrorLog } from "./fixtures"
 
 /**
@@ -25,9 +33,9 @@ const STUDENT = {
 const rosterFixture = fileURLToPath(new URL("./fixtures/roster-admin.xlsx", import.meta.url))
 
 let studentSession: {
+  context: BrowserContext
   page: Page
   serverErrors: ServerErrorLog
-  close: () => Promise<void>
 } | null = null
 
 test.describe.configure({ mode: "serial" })
@@ -77,7 +85,8 @@ test("② UI：管理员在后台名单页上传→预览 diff→提交，后端
   api,
   serverErrors,
 }) => {
-  await uiLogin(page, STACK.adminUser, ADMIN_NEW_PASS)
+  // ② 不再假设口令一定是 ① 里的新口令：统一走 loginAdminUI（兼容 fresh 栈与已改密栈）。
+  const adminPassword = await loginAdminUI(page)
   await page.goto("/dashboard/roster")
   await expect(page.getByRole("heading", { name: "名单导入" })).toBeVisible()
 
@@ -88,14 +97,16 @@ test("② UI：管理员在后台名单页上传→预览 diff→提交，后端
   // 预览：出现「确认并提交」，且 diff 摘要里有新增行
   const commitButton = page.locator('[data-testid="commit-roster"]')
   await expect(commitButton).toBeVisible({ timeout: 30_000 })
-  await expect(page.getByText(/新增\s*2/)).toBeVisible()
+  // 只认预览面板里的 diff 摘要（页面上「新增」类文案有多处，不能全页 getByText）
+  const previewPanel = page.locator(".card").filter({ has: commitButton })
+  await expect(previewPanel).toContainText(/新增\s*2/)
 
   // 提交（PATCH status=COMMITTED，CAS）
   await commitButton.click()
   await expect(page.getByText(/该批次已提交/)).toBeVisible({ timeout: 30_000 })
 
   // ★ 后端状态真的变了（不是只有 UI 变了）：用管理员会话查批次列表
-  const csrf = await apiLogin(api, STACK.adminUser, ADMIN_NEW_PASS)
+  const csrf = await apiLogin(api, STACK.adminUser, adminPassword)
   expect(csrf).toBeTruthy()
   const list = await api.get("/api/roster-imports?kind=ADMIN")
   expect(list.status(), await list.text()).toBe(200)
@@ -140,7 +151,7 @@ test("④ UI：管理员在后台用户页点按禁用 → 后端 status=DISABLE
   api,
   serverErrors,
 }) => {
-  await uiLogin(page, STACK.adminUser, ADMIN_NEW_PASS)
+  const adminPassword = await loginAdminUI(page)
 
   // UI：用户管理 → 搜索学生 → 设置 → 状态改「已禁用」→ 保存
   await page.goto("/dashboard/users")
@@ -159,7 +170,7 @@ test("④ UI：管理员在后台用户页点按禁用 → 后端 status=DISABLE
   await expect(statusSelect).toHaveCount(0, { timeout: 20_000 })
 
   // ★ 后端状态真的变了：查用户列表确认 status=DISABLED
-  await apiLogin(api, STACK.adminUser, ADMIN_NEW_PASS)
+  await apiLogin(api, STACK.adminUser, adminPassword)
   const list = await api.get("/api/users?keyword=" + encodeURIComponent(STUDENT.username))
   expect(list.status(), await list.text()).toBe(200)
   const body = (await list.json()) as { items: Array<{ username: string; status: string }> }
@@ -188,7 +199,7 @@ test("⑤ 全程无 5xx：管理员与学生两侧汇总", async ({ serverErrors
   expect(serverErrors.entries, "管理员侧不应出现任何 5xx").toEqual([])
   if (studentSession) {
     expect(studentSession.serverErrors.entries, "学生侧不应出现任何 5xx").toEqual([])
-    await studentSession.close()
+    await studentSession.context.close()
     studentSession = null
   }
   void csrfHeaders

@@ -1,0 +1,184 @@
+# Frontend e2e — 真栈（Playwright + 真后端二进制 + 真 PostgreSQL 16 + 真 River worker）
+#
+# 依据：docs/架构重构/04 §6/§9（e2e 归 nightly / 发布前，不进 PR 档）、00 §7.3、附录 H §8。
+# 为什么单独一个 workflow：本 job 需要 PostgreSQL service + Go 后端二进制 + Chromium，
+# 放进 ci.yml 的 PR 档会让每次推送都跑分钟级真栈；按 04 §9 归 nightly + 手动触发。
+#
+# 覆盖：e2e/chain.spec.ts（W2/W3 主链路）、e2e/w4-task-team.spec.ts（W4 任务/团队）、
+#       e2e/w5-content-export.spec.ts（W5 文化 / 群发 / 导出）。
+# 这不是 mock 验收：浏览器真登录、真写 PG、真走 River 异步作业；任何一步红了就是红了。
+#
+# 约定：action 精确 tag；禁止 continue-on-error / || true / 放宽断言（04 §9）。
+# 前端 webServer 由 playwright.config.ts 在当前进程里托管（E2E_WEB_SERVER=1），
+# 端口与 E2E_BASE_URL 同源（http://127.0.0.1:4173），测试结束后自行回收。
+
+name: Frontend E2E (real stack)
+
+on:
+  workflow_dispatch:
+  schedule:
+    # nightly：UTC 19:00 = Asia/Shanghai 次日 03:00，错开后端 nightly(18:00Z) / 前端 nightly(18:30Z)。
+    - cron: "0 19 * * *"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    name: e2e
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: algo
+        ports:
+          - 5432:5432
+        # 官方镜像自带 pg_isready；服务容器不会自动等 ready，后面还有一次显式探测。
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+          --health-start-period 10s
+    env:
+      # 后端（APP_ENV=dev：DATA_DIR 可用临时目录；prod 才强制绝对路径/权限）。
+      DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/algo?sslmode=disable
+      APP_ENV: dev
+      HTTP_ADDR: 127.0.0.1:8000
+      # 前端 e2e 契约（playwright.config.ts / e2e/fixtures.ts 读取）。
+      E2E_BASE_URL: http://127.0.0.1:4173
+      E2E_BACKEND_URL: http://127.0.0.1:8000
+      E2E_WEB_SERVER: "1"
+      E2E_ADMIN_USER: jufe_admin
+      E2E_ADMIN_PASS: "e2eAdminPass123!"
+    steps:
+      - name: Checkout frontend
+        uses: actions/checkout@v4
+
+      # 真栈的另一半：后端仓长期分支（含 W5 文化/群发/导出 API 与 River worker）。
+      # 两仓同属一个 owner 且为公开仓，默认 GITHUB_TOKEN 即可，无需 PAT。
+      - name: Checkout backend (e2e target)
+        uses: actions/checkout@v4
+        with:
+          repository: Mrldr184/jufe-algo-backend
+          ref: refactor/greenfield
+          path: _backend
+          fetch-depth: 1
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.26.11"
+          cache: true
+          cache-dependency-path: _backend/go.sum
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Assert toolchain versions
+        run: |
+          set -euo pipefail
+          node -v
+          go version
+          case "$(node -v)" in
+            v22.*) echo "OK: Node 22.x" ;;
+            *) echo "ERROR: 期望 Node v22.x（.nvmrc），实际 $(node -v)" >&2; exit 1 ;;
+          esac
+
+      # 二进制与数据目录都放 runner 临时目录：不进仓、job 结束随 runner 清理。
+      - name: Build backend binary
+        working-directory: _backend
+        run: go build -o "$RUNNER_TEMP/jufe-algo" ./cmd/server
+
+      # service 容器不会阻塞 job 启动，必须显式等它接受连接。
+      - name: Wait for PostgreSQL
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 30); do
+            if pg_isready -h 127.0.0.1 -p 5432 -U postgres; then
+              echo "postgres ready after ${attempt}s"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "postgres did not become ready" >&2
+          exit 1
+
+      # 空库 → goose + River migrate（12 schema）→ seed 初始管理员（密码只在 seed 读一次）。
+      # serve 启动不迁移，所以顺序必须是 build → migrate → seed → serve（附录 H §7）。
+      - name: Migrate and seed e2e database
+        working-directory: _backend
+        env:
+          BOOTSTRAP_ADMIN_USERNAME: jufe_admin
+          BOOTSTRAP_ADMIN_PASSWORD: "e2eAdminPass123!"
+          BOOTSTRAP_ADMIN_NAME: E2E 管理员
+        run: |
+          set -euo pipefail
+          DATA_DIR="$RUNNER_TEMP/jufe-e2e-data"
+          mkdir -p "$DATA_DIR"
+          DATA_DIR="$DATA_DIR" "$RUNNER_TEMP/jufe-algo" migrate -migrations ./migrations
+          DATA_DIR="$DATA_DIR" "$RUNNER_TEMP/jufe-algo" seed
+
+      - name: Start backend and wait for /healthz
+        working-directory: _backend
+        run: |
+          set -euo pipefail
+          DATA_DIR="$RUNNER_TEMP/jufe-e2e-data"
+          mkdir -p "$DATA_DIR"
+          nohup env DATA_DIR="$DATA_DIR" "$RUNNER_TEMP/jufe-algo" serve > "$RUNNER_TEMP/backend.log" 2>&1 &
+          echo "backend pid: $!"
+          for attempt in $(seq 1 60); do
+            if body=$(curl -fsS --max-time 2 http://127.0.0.1:8000/healthz); then
+              if printf '%s' "$body" | jq -e '.status == "ok"' >/dev/null; then
+                echo "healthz ready after ${attempt}s: $body"
+                exit 0
+              fi
+            fi
+            sleep 1
+          done
+          echo "backend did not become healthy within 60s" >&2
+          cat "$RUNNER_TEMP/backend.log"
+          exit 1
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      # 三份 spec 共用同一个栈（串行：workers=1）。前端由 playwright.config.ts 的
+      # webServer 起在 127.0.0.1:4173（E2E_WEB_SERVER=1），测试结束由 Playwright 回收。
+      - name: Run e2e against the real stack
+        run: npx playwright test e2e/chain.spec.ts e2e/w4-task-team.spec.ts e2e/w5-content-export.spec.ts
+
+      # 失败现场：trace / 截图 / HTML report 全部保留（trace=retain-on-failure）。
+      - name: Upload Playwright report and traces
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Upload backend log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-log
+          path: ${{ runner.temp }}/backend.log
+          if-no-files-found: ignore
+          retention-days: 7

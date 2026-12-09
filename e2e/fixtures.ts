@@ -2,6 +2,7 @@ import {
   test as base,
   expect,
   type APIRequestContext,
+  type APIResponse,
   type Browser,
   type BrowserContext,
   type Page,
@@ -81,14 +82,21 @@ export async function apiLogin(
   username: string,
   password: string,
 ): Promise<string> {
-  const response = await api.post("/api/auth/session", { data: { username, password } })
-  expect(
-    response.status(),
-    `login ${username} 应 200，实际 ${response.status()}: ${await response.text()}`,
-  ).toBe(200)
-  const body = (await response.json()) as { csrf_token: string }
-  expect(body.csrf_token).toBeTruthy()
-  return body.csrf_token
+  let response = await api.post("/api/auth/session", { data: { username, password } })
+  if (response.status() === 429) {
+    // 多个 spec 串行共用一个栈时会撞 08 §2.1-5 的 5/min 登录限流：按 Retry-After 等一次再试。
+    const raw = Number(response.headers()["retry-after"] ?? "")
+    const seconds = Number.isFinite(raw) && raw > 0 ? raw : 60
+    await new Promise((resolve) => setTimeout(resolve, Math.min(120, Math.max(5, seconds)) * 1000))
+    response = await api.post("/api/auth/session", { data: { username, password } })
+  }
+  const body = await response.text()
+  expect(response.status(), `login ${username} 应 200，实际 ${response.status()}: ${body}`).toBe(
+    200,
+  )
+  const parsed = JSON.parse(body) as { csrf_token: string }
+  expect(parsed.csrf_token).toBeTruthy()
+  return parsed.csrf_token
 }
 
 /** 目前后端 CSRF 是双提交：非安全方法必须带 X-CSRF-Token。 */
@@ -97,6 +105,160 @@ export function csrfHeaders(csrf: string): Record<string, string> {
 }
 
 export { BACKEND, FRONTEND, ADMIN_USER, ADMIN_PASS }
+
+/* ---------------- 管理员登录（多 spec 串行共用一个栈） ---------------- */
+
+/**
+ * 管理员口令候选（按 CI 实际执行顺序排列，减少登录限流 5/min 的消耗）：
+ *   1. chain.spec ① 一定会把 seed 口令改成它（CI 里 chain.spec 先跑）；
+ *   2. fresh 栈的 seed 口令（首次登录会被强制改密）；
+ *   3. w4-task-team.spec 单独跑时可能留下的口令。
+ */
+export const ADMIN_PASS_CANDIDATES = ["e2eAdminPass456!", ADMIN_PASS, "w4E2eAdminPass456!"]
+
+/** 强制改密时统一改成这个口令，后续 spec 命中候选列表第一条即可。 */
+export const ADMIN_TARGET_PASS = "e2eAdminPass456!"
+
+const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
+
+/** 登录限流（08 §2.1-5：5/min per IP+账号）的等待时长；无 Retry-After 时保守等 60s。 */
+function retryAfterMs(response: APIResponse | null): number {
+  const raw = Number(response?.headers()["retry-after"] ?? "")
+  const seconds = Number.isFinite(raw) && raw > 0 ? raw : 60
+  return Math.min(120, Math.max(5, seconds)) * 1000
+}
+
+export type LoginOutcome = "ok" | "unauthorized" | "throttled"
+
+/**
+ * 一次 UI 登录尝试，返回结果三态（区分「被限流」和「口令错」——前者要等 Retry-After 再试）。
+ * 失败时不停在 /login 干等 15s：先看登录响应状态码，再等守卫跳转。
+ */
+export async function loginOnce(
+  page: Page,
+  username: string,
+  password: string,
+): Promise<LoginOutcome> {
+  await page.goto("/login")
+  const loginResponse = page
+    .waitForResponse(
+      (response) =>
+        response.url().includes("/api/auth/session") && response.request().method() === "POST",
+      { timeout: 20_000 },
+    )
+    .catch(() => null)
+  await page.locator('input[name="username"]').fill(username)
+  await page.locator('input[name="password"]').fill(password)
+  await page.getByRole("button", { name: "登录" }).click()
+  const response = await loginResponse
+  const status = response?.status() ?? 0
+  if (status !== 200) return status === 429 ? "throttled" : "unauthorized"
+  await page
+    .waitForURL((url) => !url.pathname.startsWith("/login"), { timeout: 20_000 })
+    .catch(() => {})
+  return new URL(page.url()).pathname.startsWith("/login") ? "unauthorized" : "ok"
+}
+
+/** UI 登录尝试（布尔版，供只需要「能不能登录」的用例使用）。 */
+export async function attemptLogin(
+  page: Page,
+  username: string,
+  password: string,
+): Promise<boolean> {
+  return (await loginOnce(page, username, password)) === "ok"
+}
+
+/**
+ * 管理员 UI 登录：兼容「fresh 栈首次登录强制改密」与「前面的 spec 已改密」两种状态。
+ * 返回最终可用的口令（供 APIRequestContext 复用）。
+ */
+export async function loginAdminUI(page: Page): Promise<string> {
+  for (const candidate of ADMIN_PASS_CANDIDATES) {
+    let outcome = await loginOnce(page, ADMIN_USER, candidate)
+    if (outcome === "throttled") {
+      // 多个 spec 串行共用一个栈时管理员登录会撞 5/min 限流：按 Retry-After 等一次再试。
+      await sleep(retryAfterMs(null))
+      outcome = await loginOnce(page, ADMIN_USER, candidate)
+    }
+    if (outcome !== "ok") continue
+    if (!page.url().includes("/me/profile")) return candidate
+    // 强制改密页（08 §2.1-6）：改成统一目标口令，再回登录页用新口令登录。
+    await page.locator('input[name="current_password"]').fill(candidate)
+    await page.locator('input[name="new_password"]').fill(ADMIN_TARGET_PASS)
+    await page.locator('input[name="confirm_password"]').fill(ADMIN_TARGET_PASS)
+    await page.getByRole("button", { name: "修改密码" }).click()
+    await expect(page).toHaveURL(/\/login/, { timeout: 20_000 })
+    let relogin = await loginOnce(page, ADMIN_USER, ADMIN_TARGET_PASS)
+    if (relogin === "throttled") {
+      await sleep(retryAfterMs(null))
+      relogin = await loginOnce(page, ADMIN_USER, ADMIN_TARGET_PASS)
+    }
+    if (relogin === "ok") return ADMIN_TARGET_PASS
+    throw new Error("管理员改密后仍无法登录（e2e 栈状态异常）")
+  }
+  throw new Error(
+    `管理员 ${ADMIN_USER} 的候选口令全部被拒绝（${ADMIN_PASS_CANDIDATES.join(" / ")}）：` +
+      "本 spec 需要 fresh e2e 栈，或用 E2E_ADMIN_PASS 覆盖 seed 口令",
+  )
+}
+
+/**
+ * 管理员 API 会话：返回可写私有接口的 CSRF token。
+ * 与 loginAdminUI 同口径：候选口令 → 强制改密 → 重新登录拿新 token。
+ */
+export async function loginAdminApi(request: APIRequestContext): Promise<string> {
+  for (const candidate of ADMIN_PASS_CANDIDATES) {
+    let response = await request.post("/api/auth/session", {
+      data: { username: ADMIN_USER, password: candidate },
+    })
+    if (response.status() === 429) {
+      // 多 spec 串行共用一个栈：管理员登录撞 5/min 限流时按 Retry-After 等一次再试。
+      await sleep(retryAfterMs(response))
+      response = await request.post("/api/auth/session", {
+        data: { username: ADMIN_USER, password: candidate },
+      })
+    }
+    if (response.status() === 401) continue
+    const body = await response.text()
+    expect(
+      response.status(),
+      `管理员 ${ADMIN_USER} API 登录 → ${response.status()}：${body.slice(0, 300)}`,
+    ).toBe(200)
+    const session = JSON.parse(body) as { csrf_token: string; must_change_password: boolean }
+    if (!session.must_change_password) return session.csrf_token
+
+    const changed = await request.patch("/api/auth/password", {
+      headers: csrfHeaders(session.csrf_token),
+      data: { current_password: candidate, new_password: ADMIN_TARGET_PASS },
+    })
+    const changedBody = await changed.text()
+    expect(
+      changed.status(),
+      `PATCH /api/auth/password（解除强制改密）→ ${changed.status()}：${changedBody.slice(0, 300)}`,
+    ).toBe(204)
+    const logout = await request.delete("/api/auth/session", {
+      headers: csrfHeaders(session.csrf_token),
+    })
+    expect(logout.status(), "改密后登出旧会话应 204").toBe(204)
+    const relogin = await request.post("/api/auth/session", {
+      data: { username: ADMIN_USER, password: ADMIN_TARGET_PASS },
+    })
+    const reloginBody = await relogin.text()
+    expect(
+      relogin.status(),
+      `改密后重新登录 → ${relogin.status()}：${reloginBody.slice(0, 300)}`,
+    ).toBe(200)
+    const again = JSON.parse(reloginBody) as {
+      csrf_token: string
+      must_change_password: boolean
+    }
+    expect(again.must_change_password).toBe(false)
+    return again.csrf_token
+  }
+  throw new Error(
+    `管理员 ${ADMIN_USER} 的候选口令全部被拒绝（${ADMIN_PASS_CANDIDATES.join(" / ")}）`,
+  )
+}
 
 /**
  * 把浏览器里的 /api/** 转发到 e2e 后端（随机端口）。
@@ -117,6 +279,28 @@ export async function installApiProxy(page: Page): Promise<void> {
       const headers = { ...request.headers() }
       delete headers.host
       headers.origin = BACKEND
+      // 文件上传（multipart/form-data）有三条死路与一条正路（W7 e2e 三轮 run 实测）：
+      //  · route.fetch 重放：CDP 的请求体快照里没有文件字节（只有 multipart 头），
+      //    重放后 file part 为空 → 后端 400「缺少文件。」；
+      //  · route.continue({url: 后端}) ：URL 跨源后 Chromium 把 Sec-Fetch-Site 改成 same-site，
+      //    后端 CrossOriginProtection 判成跨站 → 403「跨站请求已被拒绝。」；
+      //  · 覆盖 headers 同样不行（Origin 覆盖被忽略，且丢掉 Sec-Fetch-Site）。
+      // 正路：route.continue() 保持同源 URL，让前端 dev server 的 /api 代理原样转发
+      // （vite.config.ts server.proxy 指向 127.0.0.1:8000，changeOrigin 只改 Host）。
+      // 浏览器侧是真正的同源请求（Sec-Fetch-Site: same-origin），后端放行，文件字节完整。
+      // 代价：该分支要求后端就在 127.0.0.1:8000（CI 满足；本地 e2e-stack.sh 的随机端口
+      // 栈不支持 UI 文件上传，直接报清晰错误而不是伪造成功）。
+      const contentType = String(headers["content-type"] ?? "")
+      if (contentType.startsWith("multipart/form-data")) {
+        if (BACKEND.replace(/\/$/, "") !== "http://127.0.0.1:8000") {
+          throw new Error(
+            "e2e 文件上传需要后端在 127.0.0.1:8000（借前端 dev server 的 /api 代理转发），" +
+              `当前 E2E_BACKEND_URL=${BACKEND}；e2e-stack.sh 的随机端口栈请改用 API 级上传`,
+          )
+        }
+        await route.continue()
+        return
+      }
       // route.fetch 保留 method/body，并把后端的真实状态码/响应头原样带回来（不吞 4xx/5xx）。
       const response = await route.fetch({ url: upstream, headers })
       await route.fulfill({ response })
