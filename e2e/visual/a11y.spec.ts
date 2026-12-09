@@ -10,10 +10,10 @@ import { VISUAL_ROUTES, VISUAL_THEMES, openVisualRoute, type VisualTheme } from 
  * 阈值：serious / critical 违规 == 0。JSON 报告写到 test-results/axe/，
  * 同时 attach 到 Playwright 报告，CI artifact 里可直接查看。
  *
- * 已知例外（color-contrast）：
- * 设计 token 的对比度问题（--ink-3 在 light/jufe 下约 3.2/2.3:1）属于设计系统改动，
- * 不在 W6（只加测试）的写域内；因此默认只「报告」不「阻断」，并把命中条数写入
- * 测试注解。token 修好后在 CI 加 AXE_STRICT=1 即可把 color-contrast 纳入阻断。
+ * color-contrast 口径（W6-05 已修 token）：
+ * - CI 的 visual-regression.yml 固定 AXE_STRICT=1：serious/critical（含 color-contrast）全部阻断；
+ * - 本地默认不阻断（AXE_STRICT!==1 时排除 color-contrast），便于在无浏览器环境只想枚举时排障；
+ * - token 值另有 src/shared/ui/__tests__/theme-contrast.test.ts 的单测护栏（AA ≥4.5:1）。
  */
 const STRICT = process.env.AXE_STRICT === "1"
 const EXCLUDED_RULES: string[] = STRICT ? [] : ["color-contrast"]

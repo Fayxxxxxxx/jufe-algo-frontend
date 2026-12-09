@@ -47,7 +47,11 @@ jobs:
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
 
+      # W6-05：AXE_STRICT=1 把 color-contrast 纳入 serious/critical 阻断；
+      # token 已按 WCAG AA 调整，并由 src/shared/ui/__tests__/theme-contrast.test.ts 兜底。
       - name: Run visual + a11y regression
+        env:
+          AXE_STRICT: "1"
         run: npx playwright test -c playwright.visual.config.ts
 
       # 截图（含首次生成的基线）单独上传：基线需要在本地/CI 产物里取回后提交进仓。

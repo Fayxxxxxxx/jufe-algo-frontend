@@ -58,9 +58,10 @@ html[data-theme="light"] {
   --line-soft: oklch(94% 0 0);
 
   /* 文字 */
+  /* W6-05：小字在 card/card-2 上达到 WCAG AA（≥4.5:1），层级保持 ink < ink-2 < ink-3 */
   --ink: oklch(14.5% 0 0);
-  --ink-2: oklch(55.6% 0 0);
-  --ink-3: oklch(65% 0 0);
+  --ink-2: oklch(48% 0 0);
+  --ink-3: oklch(54% 0 0);
 
   /* 主题色 / 主按钮 */
   --accent: oklch(48.8% 0.243 264.376);
@@ -71,8 +72,8 @@ html[data-theme="light"] {
   /* 语义色 */
   --ok: oklch(45% 0.14 152);
   --ok-soft: oklch(45% 0.14 152 / 0.1);
-  --bad: oklch(57.7% 0.245 27.325);
-  --bad-soft: oklch(57.7% 0.245 27.325 / 0.1);
+  --bad: oklch(55% 0.245 27.325);
+  --bad-soft: oklch(55% 0.245 27.325 / 0.1);
   --warn: oklch(48% 0.12 85);
 
   --shadow: 0 1px 2px oklch(0% 0 0 / 0.05);
@@ -103,8 +104,9 @@ html[data-theme="dark"] {
   --ink-2: oklch(75% 0 0);
   --ink-3: oklch(67% 0 0);
 
-  --accent: oklch(48.8% 0.243 264.376);
-  --accent-soft: oklch(48.8% 0.243 264.376 / 0.16);
+  /* W6-05：dark 下链接/选中文字要 ≥4.5:1，48.8% 蓝在 card-2 只有 2.0:1 → 提亮到 72% */
+  --accent: oklch(72% 0.16 264.376);
+  --accent-soft: oklch(72% 0.16 264.376 / 0.16);
   --primary: oklch(92.2% 0 0);
   --primary-ink: oklch(22% 0 0);
 
