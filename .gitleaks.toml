@@ -6,6 +6,13 @@
 # `temporary_password: "Temp-Passw0rd-2026"` 这一行，属误报。
 #
 # 只允许这一个 mock 文件 + 这一个字面量，禁止把整个仓库/其他目录加入白名单。
+#
+# 为什么必须写 [extend] useDefault：gitleaks 发现 .gitleaks.toml 时会用本文件**替代**
+# 默认规则集；不写 useDefault = true 就等于拿一份只有 allowlist 的空规则集扫描
+# （全绿但什么都没扫），是假门禁。这里显式扩展默认规则。
+[extend]
+  useDefault = true
+
 [allowlist]
   description = "W6 视觉回归 mock 的假口令（测试夹具，非真实凭据）"
   paths = ['''e2e/visual/mocks\.ts''']
