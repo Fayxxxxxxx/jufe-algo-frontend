@@ -35,7 +35,7 @@ JUFE Algo（枫零社算法训练数据平台）的 Vue 3 前端：展示 6 个 
 ```text
 src/
 ├── app/                 # 入口与壳：router/index.ts（路由 + 守卫）、nav.ts、layout/、ErrorBoundary.vue
-├── pages/               # 路由级页面（按目录懒加载；53 条路由记录 / 附录 J 43 页，以 router 为准）
+├── pages/               # 路由级页面（按目录懒加载；53 条路由记录 / 42 个页面，以 router 为准）
 ├── features/            # 目标 13 个域（附录 J）：auth users org team oj stats rank contest task culture content exports admin
 │   └── <domain>/        # api.ts（传输转换）/ use<X>.ts（composable：ref/computed + 轮询）/ components/ / index.ts
 ├── shared/
@@ -81,7 +81,7 @@ docs/screenshots/        # README 预览截图（不参与打包）
 
 ### 3. UI / 视觉（v11 基线）
 
-- **唯一视觉权威**：[DESIGN_SYSTEM.md](./DESIGN_SYSTEM.md)（v11 基线）。原 v11 评审 demo（`layout-v11.html`）已删除，token / 间距 / 断点全部收敛在本文件，不再引用外部原型。
+- **唯一视觉权威**：[DESIGN_SYSTEM.md](./DESIGN_SYSTEM.md)（v11 基线）：token / 间距 / 断点全部收敛在该文件，不要引用外部原型。
 - 按钮一律用 [`src/shared/ui/AppButton.vue`](./src/shared/ui/AppButton.vue)（`variant` = default / primary / danger / ghost；`size` = sm / md / lg / icon）；不要在页面里新造按钮视觉。
 - **颜色只走 `theme.css` 的主题变量**（`--bg/--card/--ink/--accent/--primary/--ok/--bad/--warn/--oj-*`…）；禁止写死新色值；旧变量名（`--background-color-*`、`--neon-cyan` 等）只给未重画页面兜底，新代码禁用。
 - 字体继承全局 `--font` / `--mono`；不要局部改成 Arial / 微软雅黑。
@@ -229,5 +229,5 @@ refactor(web): W1-F04 按讨论结论删 subtitle（第 3 轮）
 | [README.md](./README.md)                          | 项目功能、本地开发、目录、协议                                  |
 | [DEPLOYMENT.md](./DEPLOYMENT.md)                  | 前端部署速览（随后端发布脚本；Nginx 由后端模板渲染）            |
 | [CHANGELOG.md](./CHANGELOG.md)                    | 版本变更历史                                                    |
-| 后端仓 `docs/架构重构/附录/J-前端信息架构清单.md` | 43 路由页 / 13 feature / 守卫 / 权限 / API 对齐（目标口径）     |
+| 后端仓 `docs/架构重构/附录/J-前端信息架构清单.md` | 42 个页面 / 16 feature / 守卫 / 权限 / API 对齐（目标口径）     |
 | 后端仓 `docs/架构重构/08-业务规则与流程规格.md`   | 权限矩阵 / 指标 / 流程 / API 资源                               |

@@ -1,7 +1,7 @@
 /*
  * JUFE Algo 主题 token（v11 基线，2026-12-04）
  *
- * 规格来源：docs/前端ui重构与后端小改/prototype/layout-v11.html
+ * 规格来源：DESIGN_SYSTEM.md（v11 基线）
  * 三套主题：白天 light / 夜间 dark / 酱菜红 jufe（暖白 + 江财红强调）。
  * 换肤由 <html data-theme> 控制；默认跟随系统，由 src/utils/theme.ts 解析。
  *
