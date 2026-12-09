@@ -37,7 +37,7 @@ greenfield 全量重构收口中：旧 v1 的 `views/`、`stores/`、`utils/api.
 - ECharts + vue-echarts；Markdown 用 `marked` + `DOMPurify`
 - **纯 CSS 变量**（无 Tailwind、无预处理器、无第三方 UI 组件库）；三主题：白天 / 夜间 / 酱菜红
 - **Node 22.12+**（`engines >=22.12 <23`，`.nvmrc` = 22.23.5，`packageManager` = npm 10.9.9）
-- Axios / crypto-js 是 v1 遗留依赖（新代码不使用，W7-08 清理）
+- 运行期依赖全部声明在 `dependencies`（含 `@tanstack/vue-query`、`openapi-fetch`、`@fortawesome/fontawesome-svg-core`）；v1 遗留的 Axios / crypto-js 与未引用的字体包已移除，`npm audit --omit=dev --audit-level=high` 是 CI 门禁
 
 ## 目录
 

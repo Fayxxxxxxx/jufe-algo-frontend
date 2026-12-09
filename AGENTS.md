@@ -22,7 +22,7 @@ JUFE Algo（枫零社算法训练数据平台）的 Vue 3 前端：展示 6 个 
 | 图表 / 内容 | ECharts + vue-echarts；Markdown 用 `marked` + `DOMPurify`                                               |
 | 样式        | **纯 CSS 变量**（无 Tailwind、无预处理器、无第三方 UI 组件库）；三主题（白天 / 夜间 / 酱菜红）          |
 | 脚本        | `packages/userscript/` 独立 package，esbuild 出单文件 IIFE                                              |
-| 明确没有    | 新代码使用 Axios / crypto-js（v1 依赖，W7-08 清理）；UI 组件库；前端成就阈值 / 团队规则计算             |
+| 明确没有    | Axios / crypto-js（已从依赖移除）；UI 组件库；前端成就阈值 / 团队规则计算                               |
 
 > 接口契约以后端仓 OpenAPI 为准；前端只消费生成类型，不手写接口 DTO。
 
@@ -125,7 +125,7 @@ node packages/userscript/scripts/simulate.mjs           # 模拟全链路
 node node_modules/typescript/bin/tsc -p packages/userscript/tsconfig.json
 ```
 
-**CI 门禁**（`.github/workflows/ci.yml`）：gitleaks → `npm ci` → `lint` → `format:check` → `test` → `build` → `gen:api` diff（`src/api/gen` 必须与后端契约一致）→ 上传 dist。PR 必须全绿。
+**CI 门禁**（`.github/workflows/ci.yml`）：gitleaks → `npm ci` → `npm audit --omit=dev --audit-level=high`（生产依赖 0 high / critical）→ `lint` → `format:check` → `test` → `build` → `gen:api` diff（`src/api/gen` 必须与后端契约一致）→ 上传 dist。PR 必须全绿。
 
 **本机沙箱注意**：
 
