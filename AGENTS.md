@@ -2,7 +2,7 @@
 
 > **这是前端仓对 AI 和协作者的唯一权威说明。** 改代码前先读完；其他文档各司其职，别在别处重复抄一份导致内容漂移。
 >
-> **状态（2026-12-09）**：greenfield 全量重构**已完成**（预发布，尚未上生产）。页面 / 路由 / 守卫 / feature / 权限的**目标口径**见后端仓 `docs/架构重构/附录/J-前端信息架构清单.md`；**路由以 [`src/app/router/index.ts`](./src/app/router/index.ts) 为准**，两者冲突时按 router 的实际行为开发，并回写 J / 06。
+> **状态（2026-12-09）**：greenfield 全量重构**已完成**（预发布，尚未上生产）。页面 / 路由 / 守卫 / feature / 权限的**目标口径**见后端仓 `docs/架构重构/附录/J-前端信息架构清单.md`；**路由以 [`src/app/router/index.ts`](./src/app/router/index.ts) 为准**，两者冲突时按 router 的实际行为开发，并回写 J。
 >
 > 旧 v1 的 `views/`、`stores/`、`utils/api.ts`、`utils/http.ts`、旧 `/dashboard/*` 后台描述**已删除 / 作废**；不要从旧分支、旧文档或 `legacy-before-greenfield` tag 抄写法。
 
@@ -81,7 +81,7 @@ docs/screenshots/        # README 预览截图（不参与打包）
 
 ### 3. UI / 视觉（v11 基线）
 
-- **唯一视觉权威**：[DESIGN_SYSTEM.md](./DESIGN_SYSTEM.md)（v11 基线）。规格 demo 在后端仓 `docs/前端ui重构与后端小改/prototype/layout-v11.html`（不在本仓，不要写成 Markdown 相对链接）。
+- **唯一视觉权威**：[DESIGN_SYSTEM.md](./DESIGN_SYSTEM.md)（v11 基线）。原 v11 评审 demo（`layout-v11.html`）已删除，token / 间距 / 断点全部收敛在本文件，不再引用外部原型。
 - 按钮一律用 [`src/shared/ui/AppButton.vue`](./src/shared/ui/AppButton.vue)（`variant` = default / primary / danger / ghost；`size` = sm / md / lg / icon）；不要在页面里新造按钮视觉。
 - **颜色只走 `theme.css` 的主题变量**（`--bg/--card/--ink/--accent/--primary/--ok/--bad/--warn/--oj-*`…）；禁止写死新色值；旧变量名（`--background-color-*`、`--neon-cyan` 等）只给未重画页面兜底，新代码禁用。
 - 字体继承全局 `--font` / `--mono`；不要局部改成 Arial / 微软雅黑。
@@ -165,10 +165,58 @@ node node_modules/typescript/bin/tsc -p packages/userscript/tsconfig.json
 
 1. 走 PR：分支 → CI 全绿 → squash 合并 → 删远端分支；greenfield 基线是 `refactor/greenfield`，**负责人批准前不提 PR、不推 `main`**。
 2. **CI 必须绿**；禁止 `|| true` / `continue-on-error` / 删检查项 / 放宽断言。
-3. 提交信息写「做了什么、为什么」；`git add` 用显式路径，不要 `git add -A`。
+3. **提交信息按下方「提交信息规范」**；`git add` 用显式路径，不要 `git add -A`。
 4. 不改生成物（`src/api/gen/types.ts`）；契约变更由后端先改 OpenAPI，前端再 `npm run gen:api`。
 5. 不提交密钥 / Token / Cookie / 个人数据；gitleaks 会拦。
 6. 视觉改动必须过三主题两宽度；不引入 UI 库或新依赖「顺手美化」。
+
+### 提交信息规范
+
+提交信息是写给后来的人看的记录。读者没有参与过任何决策，他手上只有 commit 和 diff。
+
+格式：
+
+```
+type(scope): 一句话摘要
+
+为什么改、边界在哪。有行为或契约变化时必写；纯机械改动可以只留标题。
+```
+
+- `type`：feat / fix / refactor / perf / docs / test / build / ci / chore
+- `scope`：受影响的模块（web、api、oji、org、deploy…），不确定可省
+- 摘要：中文，50 字以内，动词开头，不加句号，只回答「改了什么」
+- 正文：回答「为什么」和「影响哪里」；一件事一行，3~5 行为宜——写不下说明该拆 PR
+- 正文不复述 diff：标题加 diff 就能看懂的，不写
+
+不要出现：
+
+- 内部编号与阶段名（W1、M2、D21、R59 之类）——读者没参与过那些决策
+- 讨论过程、需求转述、「按负责人要求」
+- 「优化了体验」「提升健壮性」这类没有信息量的话
+- AI 生成的痕迹与自我描述
+
+好：
+
+```
+refactor(web): 去掉顶栏，标题下沉到内容区
+
+顶栏标题与页面 h1 重复，副标题多在讲实现（OJD、游标、分页偏移）。
+改为面包屑承载层级，页面头只留标题与右侧操作。
+```
+
+差：
+
+```
+refactor(web): W1-F04 按讨论结论删 subtitle（第 3 轮）
+```
+
+需要时再加页脚：`Refs: #123`、`BREAKING CHANGE: <影响与迁移方式>`。
+
+### 文档只写现状
+
+仓库里只保留描述**当前状态**的文档：架构、契约、规则、设计基线。
+计划、进度、决策记录、踩坑过程不进仓库——过程材料放工作区 `worknotes/`（不在任何 git 仓内），
+稳定结论回写到本文档或对应设计文档，**变更的理由写进 commit 正文**。
 
 ---
 

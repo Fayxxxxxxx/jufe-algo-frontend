@@ -26,7 +26,7 @@
 
 ## 当前状态
 
-greenfield 全量重构已完成（预发布，尚未上生产）：旧 v1 的 `views/`、`stores/`、`utils/api.ts`、`utils/http.ts` 已删除；新代码按 `app / pages / features / shared` 四层组织，接口只走生成客户端。**进度唯一权威是后端仓 `docs/架构重构/06-全量重构清单.md`**；页面 / 路由的目标口径见后端仓 `docs/架构重构/附录/J-前端信息架构清单.md`，现实现以 [`src/app/router/index.ts`](./src/app/router/index.ts) 为准。
+greenfield 全量重构已完成（预发布，尚未上生产）：旧 v1 的 `views/`、`stores/`、`utils/api.ts`、`utils/http.ts` 已删除；新代码按 `app / pages / features / shared` 四层组织，接口只走生成客户端。**进度表不随仓库维护**；页面 / 路由的目标口径见后端仓 `docs/架构重构/附录/J-前端信息架构清单.md`，现实现以 [`src/app/router/index.ts`](./src/app/router/index.ts) 为准。
 
 ## 技术栈
 
@@ -59,7 +59,7 @@ greenfield 全量重构已完成（预发布，尚未上生产）：旧 v1 的 `
 ### 环境要求
 
 - **Node.js 22.12+**（`.nvmrc` = 22.23.5；npm 10.9.9）。本机可用工作区 `.tmp/w0-smoke/node22`。
-- 联调真实接口时，本地先起后端 `jufe-algo` 在 `http://127.0.0.1:8000`（见后端仓 `README.md` / `docs/架构重构/附录/H-W0执行手册.md`）。
+- 联调真实接口时，本地先起后端 `jufe-algo` 在 `http://127.0.0.1:8000`（见后端仓 `README.md` / `docs/架构重构/附录/` 下的执行手册）。
 
 ### 本地开发
 
