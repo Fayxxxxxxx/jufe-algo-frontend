@@ -36,7 +36,7 @@ JUFE Algo（枫零社算法训练数据平台）的 Vue 3 前端：展示 6 个 
 src/
 ├── app/                 # 入口与壳：router/index.ts（路由 + 守卫）、nav.ts、layout/、ErrorBoundary.vue
 ├── pages/               # 路由级页面（按目录懒加载；53 条路由记录 / 42 个页面，以 router 为准）
-├── features/            # 目标 13 个域（附录 J）：auth users org team oj stats rank contest task culture content exports admin
+├── features/            # 16 个域（附录 J）：auth users home org team oj stats rank contest task culture content exports admin-*
 │   └── <domain>/        # api.ts（传输转换）/ use<X>.ts（composable：ref/computed + 轮询）/ components/ / index.ts
 ├── shared/
 │   ├── api/             # client.ts（openapi-fetch 唯一实现）；problem / CSRF / 401 拦截都在这里
@@ -54,7 +54,7 @@ deploy/                  # 前端部署脚本（Nginx 模板由后端仓统一�
 docs/screenshots/        # README 预览截图（不参与打包）
 ```
 
-- **当前实现把 `admin` 拆成了 `features/admin-*`（admin-users / admin-roster / admin-classes / admin-ops），`org` 能力落在 `users` / `admin-classes`，导出目录名是 `exports`**；这是收口期的过渡，目标 13 域见附录 J，新增代码不要再扩大拆分。
+- **当前实现把 `admin` 拆成了 `features/admin-*`（admin-users / admin-roster / admin-classes / admin-ops），`org` 能力落在 `users` / `admin-classes`，导出目录名是 `exports`**；这是收口期的过渡，域清单见附录 J，新增代码不要再扩大拆分。
 - 页面目录名与 J 可能有细微差异（例如 `pages/me` 承载多个「我的」页面）；**以 router 为准**，不要为了对齐文档去改路由。
 
 ---
