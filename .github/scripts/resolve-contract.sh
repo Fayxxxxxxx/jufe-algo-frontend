@@ -182,7 +182,8 @@ git -C "${probe_dir}" archive --format=tar FETCH_HEAD -- api/openapi | tar -x -C
 # 先清空目标再落盘：上一次运行留下的旧契约绝不能被当成这次的结果。
 rm -rf "${dest}"
 mkdir -p "${dest}"
-cp -a "${extract_dir}/api/openapi" "${dest}/api/openapi"
+# 复制 api/ 整棵子树（cp 的目标父目录必须存在；直接写 .../api/openapi 会因缺少 api/ 失败）。
+cp -a "${extract_dir}/api" "${dest}/"
 
 bundle="${dest}/root.bundle.yaml"
 echo "[contract] bundle ${dest}/${CONTRACT_FILE} -> ${bundle} (${REDOCLY_CLI})"
