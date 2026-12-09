@@ -3,7 +3,7 @@
 # 依据：docs/架构重构/04 §9（PR-frontend：lint/type-check/vitest/build）、00 §7.3、附录 H §8。
 # 范围（W0-16 只做既有质量门禁，不含生成物 diff）：
 #   secrets  : gitleaks 密钥扫描（全历史；统一成 gitleaks-action@v2，替换旧的 docker://...:latest）
-#   frontend : npm ci → lint → format:check → test → build
+#   frontend : npm ci → 生产依赖审计 → lint → format:check → test → build
 #   docs     : shellcheck + 文档防回潮门禁
 #
 # 后续接入（不在本任务）：npm run gen:api && git diff --exit-code（生成物 diff）→ W0-17。
@@ -81,6 +81,15 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+
+      # 生产依赖漏洞门禁：只审真正进产物的依赖树。
+      # 为什么 --omit=dev：dev 链（@vue/test-utils → js-beautify → glob/editorconfig → minimatch）
+      #   现存 5 个 moderate 且上游无 fix，混审会永久红；prod 树必须 0 漏洞。
+      # 为什么 --audit-level=high：high / critical 才阻断（exit 1），moderate / low 只打印清单。
+      # 前提：运行期依赖必须声明在 dependencies 里，否则 --omit=dev 会漏审（本轮已把
+      #   @tanstack/vue-query / openapi-fetch 从 devDependencies 移到 dependencies）。
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=high
 
       - name: Lint
         run: npm run lint
