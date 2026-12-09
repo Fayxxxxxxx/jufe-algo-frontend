@@ -23,7 +23,7 @@ bash deploy/scripts/deploy-release.sh
 ```
 
 - 发布脚本：构建后端二进制 → `migrate`（幂等）→ 构建前端 `dist` → 渲染 Nginx（后端仓库 `deploy/nginx/` 模板）→ 重启服务 → 探活 `/healthz`（200 + status=ok）。
-- Nginx 站点与 `/api/` 规则由后端模板渲染，**不要上服务器手改 `/etc/nginx`**；前端仓库 `deploy/` 只保留构建辅助脚本。
+- Nginx 站点与 `/api/` 规则由后端模板渲染，**不要上服务器手改 `/etc/nginx`**；前端仓库 `deploy/` 只保留 `scripts/build-frontend.sh`（只构建 `dist`，不安装 Nginx、不碰 `deploy/.env`）。
 - `dist/` 与上一版 Nginx 配置由 `deploy-release.sh` 备份；发布失败自动恢复文件级备份（不承诺回滚数据库/旧版本）。
 
 ## 环境与构建
@@ -41,5 +41,5 @@ bash deploy/scripts/deploy-release.sh
 ## 硬提醒
 
 - 别上服务器手改 `/etc/nginx`、部署脚本或 systemd，一切改仓库模板再发布。
-- `deploy/.env` / `conf/.env` 没进 git，千万别 `rm -rf` 服务器上的代码目录。
+- 后端 `deploy/.env` / `conf/.env` 没进 git，千万别 `rm -rf` 服务器上的代码目录。
 - 安全组只留 22/80/443；后端、数据库、metrics 只监听 `127.0.0.1`。

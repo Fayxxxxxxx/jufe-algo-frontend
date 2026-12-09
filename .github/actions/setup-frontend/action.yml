@@ -1,0 +1,29 @@
+# 前端工具链唯一入口：Node 22（.nvmrc）+ npm ci。
+#
+# 为什么是复合 action：ci / visual / e2e / nightly / release 五处原本各抄一遍
+# setup-node + 版本断言 + npm ci，版本与断言一改就漂移。这里是唯一实现。
+name: Setup frontend toolchain
+description: Node 22（.nvmrc）+ 版本断言 + npm ci；前端各 workflow 共用。
+
+runs:
+  using: composite
+  steps:
+    - name: Setup Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version-file: .nvmrc
+        cache: npm
+
+    # .nvmrc 是 22.23.5；runner 默认 Node 可能漂移，显式断言防止「本机 22 / CI 24」假绿。
+    - name: Assert Node version
+      shell: bash
+      run: |
+        node -v
+        case "$(node -v)" in
+          v22.*) echo "OK: Node 22.x" ;;
+          *) echo "ERROR: 期望 Node v22.x（.nvmrc），实际 $(node -v)" >&2; exit 1 ;;
+        esac
+
+    - name: Install dependencies
+      shell: bash
+      run: npm ci

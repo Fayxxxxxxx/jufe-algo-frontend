@@ -5,9 +5,28 @@
 # 不参与认证）。gitleaks 的 generic-api-key 规则按关键字 + 熵命中
 # `temporary_password: "Temp-Passw0rd-2026"` 这一行，属误报。
 #
-# 只允许这一个 mock 文件 + 这一个字面量，禁止把整个仓库/其他目录加入白名单。
+# 只允许下面这些测试夹具文件 + 对应字面量，禁止把整个仓库/其他目录加入白名单。
+# 全历史扫描额外命中 3 条同类误报（历史 commit 里还没有 inline gitleaks:allow）：
+#   - favoriteCache.ts 的 localStorage key 前缀 "jufe.favorites.v1."（命名空间，不是凭据）
+#   - msw handlers / AdminUsersPage 测试里的 temporary_password "changeme"（测试替身）
+#
+# 为什么必须写 [extend] useDefault：gitleaks 发现 .gitleaks.toml 时会用本文件**替代**
+# 默认规则集；不写 useDefault = true 就等于拿一份只有 allowlist 的空规则集扫描
+# （全绿但什么都没扫），是假门禁。这里显式扩展默认规则。
+[extend]
+  useDefault = true
+
 [allowlist]
-  description = "W6 视觉回归 mock 的假口令（测试夹具，非真实凭据）"
-  paths = ['''e2e/visual/mocks\.ts''']
+  description = "测试夹具 / 浏览器存储命名空间，非真实凭据（全历史扫描的 3 条误报）"
+  paths = [
+    '''e2e/visual/mocks\.ts''',
+    '''src/features/culture/favoriteCache\.ts''',
+    '''src/test/msw/handlers\.ts''',
+    '''src/pages/admin/__tests__/AdminUsersPage\.test\.ts'''
+  ]
   regexTarget = "match"
-  regexes = ['''Temp-Passw0rd-2026''']
+  regexes = [
+    '''Temp-Passw0rd-2026''',
+    '''jufe\.favorites\.v1\.''',
+    '''changeme'''
+  ]

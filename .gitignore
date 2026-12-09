@@ -9,9 +9,9 @@
 !.nvmrc
 !.npmrc
 !.gitleaks.toml
-!deploy/.env.example
 
-deploy/.env
+# resolve-contract.sh 的本地/CI 产物（跨仓契约副本 + bundle）
+.contract/
 .ssh/
 id_rsa*
 id_ed25519*
