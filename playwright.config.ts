@@ -11,6 +11,10 @@ import { defineConfig, devices } from "@playwright/test"
  *
  * 为什么不用 config.webServer 起后端：后端需要一次性库 + migrate + seed，逻辑都在壳脚本；
  * 前端 prompt 也不需要 preview（vite dev 更接近开发态，且无需 build 产物）。
+ *
+ * CI（.github/workflows/e2e.yml）里没有 e2e-stack.sh 的前置条件，但前端仍要有人起：
+ * 设 E2E_WEB_SERVER=1 时由 Playwright 托管前端 dev server（端口取自 E2E_BASE_URL）。本地不设
+ * 该开关时行为与之前完全一致（外部栈先起好，本配置只连它）。
  */
 const baseURL = process.env.E2E_BASE_URL
 const backendURL = process.env.E2E_BACKEND_URL
@@ -21,6 +25,10 @@ if (!baseURL || !backendURL) {
   )
 }
 
+/** E2E_WEB_SERVER=1：Playwright 自己起前端 dev server（CI 用）；未设置时沿用外部栈。 */
+const startWebServer = process.env.E2E_WEB_SERVER === "1"
+const frontendPort = new URL(baseURL).port || "80"
+
 export default defineConfig({
   testDir: "./e2e",
   // 链路必须串行：同一个库里 a→b→c→d 有严格先后依赖（管理员改密 → 名单 → 认领 → 禁用）。
@@ -30,12 +38,24 @@ export default defineConfig({
   retries: 0,
   timeout: 120_000,
   expect: { timeout: 15_000 },
-  reporter: [["list"]],
+  // CI 额外产出 HTML 报告（失败时随 test-results 一起作为 artifact 上传）；本地仍只看 list。
+  reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : [["list"]],
   use: {
     baseURL,
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
     video: "off",
   },
+  // vite dev server 托管（与 e2e-stack.sh 本地口径一致：dev 更接近开发态，无需先 build）。
+  webServer: startWebServer
+    ? {
+        command: `npm run dev -- --host 127.0.0.1 --port ${frontendPort} --strictPort`,
+        url: baseURL,
+        reuseExistingServer: false,
+        timeout: 180_000,
+        stdout: "pipe",
+        stderr: "pipe",
+      }
+    : undefined,
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
 })
