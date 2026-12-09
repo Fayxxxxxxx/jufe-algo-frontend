@@ -31,7 +31,7 @@ const TEAM_PASSWORD = process.env.E2E_TEAM_PASSWORD ?? ""
 
 test.describe.configure({ mode: "serial" })
 
-test("① 任务链路：表单+粘贴解析 → 保存 → 详情人工确认 → 统计 1/1", async ({
+test("① 任务链路：表单+粘贴解析 → 保存 → 详情人工确认 → 成员进度 1/2", async ({
   page,
   api,
   serverErrors,
@@ -66,17 +66,46 @@ test("① 任务链路：表单+粘贴解析 → 保存 → 详情人工确认 �
   await expect(page).toHaveURL(/\/tasks\/[0-9a-f-]{36}$/, { timeout: 20_000 })
   await expect(page.locator('[data-testid="task-detail-title"]')).toHaveText("W4 E2E · 页面任务")
 
-  // 详情页（08 §2.11-2/4）：统计卡实时判定；人工确认后进度 1/1。
+  // 详情页（08 §2.11-2/4）：统计卡实时判定。
+  // 任务有 2 个题项（1 人工 + 1 粘贴的指定题），勾选人工题后：该成员完成度 1/2、50%；
+  // 整任务「完成人数」仍是 0/1 —— 完成成员的口径是「全部题项完成」，不是一个题项。
   await expect(page.locator('[data-testid="task-stats"]')).toBeVisible()
   await expect(page.locator('[data-testid="task-stats-source"]')).toContainText("实时判定")
   const manualCheck = page.locator('[data-testid="task-check"]').first()
   await expect(manualCheck).toBeVisible()
   await manualCheck.check()
-  await expect(page.locator('[data-testid="task-progress"]').getByText("1/1")).toBeVisible()
+  const progress = page.locator('[data-testid="task-progress"]')
+  await expect(progress).toContainText("1/2 · 50.0%")
+  await expect(progress).toContainText("实时判定")
 
-  // ★ 后端事实复核（不是只有 UI 变了）：API 读 statistics 必须 1/1 且实时判定。
+  // ★ 后端事实复核（不是只有 UI 变了）：逐题项进度 + 统计口径都来自真实 API。
   const taskId = new URL(page.url()).pathname.split("/").pop() ?? ""
   await apiLogin(api, ADMIN_USER, adminPassword)
+  const progressResponse = await api.get(`/api/tasks/${taskId}/progress`)
+  expect(progressResponse.status(), await progressResponse.text()).toBe(200)
+  const progressBody = (await progressResponse.json()) as {
+    from_snapshot: boolean
+    totals: { done: number; total: number }
+    members: Array<{
+      done: number
+      total: number
+      percent: number
+      completed: boolean
+      items: Array<{ done: boolean; checked: boolean | null }>
+    }>
+  }
+  expect(progressBody.from_snapshot).toBe(false)
+  expect(progressBody.totals).toMatchObject({ done: 0, total: 1 })
+  expect(progressBody.members).toHaveLength(1)
+  const member = progressBody.members[0]
+  expect(member).toMatchObject({ done: 1, total: 2, percent: 50, completed: false })
+  expect(member.items).toHaveLength(2)
+  expect(member.items.filter((item) => item.done)).toHaveLength(1)
+  expect(
+    member.items.some((item) => item.checked === true),
+    "人工确认必须真的写进题项 checked",
+  ).toBe(true)
+
   const statistics = await api.get(`/api/tasks/${taskId}/statistics`)
   expect(statistics.status(), await statistics.text()).toBe(200)
   const body = (await statistics.json()) as {
@@ -84,7 +113,7 @@ test("① 任务链路：表单+粘贴解析 → 保存 → 详情人工确认 �
     total_members: number
     from_snapshot: boolean
   }
-  expect(body).toMatchObject({ done_members: 1, total_members: 1, from_snapshot: false })
+  expect(body).toMatchObject({ done_members: 0, total_members: 1, from_snapshot: false })
 
   expect(serverErrors.clean, serverErrors.entries.join("\n")).toBe(true)
 })

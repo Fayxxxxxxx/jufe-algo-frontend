@@ -223,10 +223,13 @@ export async function installApiProxy(page: Page): Promise<void> {
       // 文件上传（multipart/form-data）不能用 route.fetch 重放：浏览器提供给 CDP 的请求体
       // 快照里没有文件字节（只有 multipart 头），重放后 file part 变成空文件，后端返回
       // 400「缺少文件。」（W7 e2e run 实测）。改用 route.continue + URL 重写：浏览器原生
-      // 发出原始请求（文件字节完整），只替换目标地址与 Origin。
+      // 发出原始请求（文件字节完整），只替换目标地址。
+      // ⚠️ 不要在这里覆盖 headers：Chromium 会忽略 continue 的 Origin 覆盖，而显式 headers
+      // 会丢掉浏览器原始的 Sec-Fetch-Site: same-origin，后端 CrossOriginProtection 反而
+      // 判成跨站（403，实测）。保留原始请求头，靠 Sec-Fetch-Site 通过同源校验。
       const contentType = String(headers["content-type"] ?? "")
       if (contentType.startsWith("multipart/form-data")) {
-        await route.continue({ url: upstream, headers })
+        await route.continue({ url: upstream })
         return
       }
       // route.fetch 保留 method/body，并把后端的真实状态码/响应头原样带回来（不吞 4xx/5xx）。

@@ -28,7 +28,11 @@ import {
  * 账号策略（08 §2.2/§2.3：栈只 seed 管理员，没有预置学生/教师）：
  *   beforeAll 里用**真实接口**造数据 —— 管理员 API 登录 → 写教师邀请码配置 →
  *   roster-imports 上传 CSV 并 COMMITTED → claim-registrations 认领学生 →
- *   teacher-registrations 邀请码注册教师。之后所有业务动作都走 UI。
+ *   teacher-registrations 邀请码注册教师。
+ *   ⚠️ 自注册账号的 iam.users.password_changed_at 仍为 NULL，首次登录处于强制改密态
+ *   （08 §2.1-6：私有接口 403 FAILED_PRECONDITION）。所以再用真实的
+ *   PATCH /api/auth/password 完成一次改密，测试里的 UI 登录用改后口令。
+ *   之后所有业务动作都走 UI。
  */
 
 const RUN = `${Date.now().toString(36)}${Math.floor(Math.random() * 1000).toString(36)}`
@@ -40,12 +44,15 @@ const STUDENT = {
   studentId: `220${String(Date.now()).slice(-2)}0${String(Date.now()).slice(-4)}`,
   name: `W5学生${SUFFIX}`,
   username: `w5_student_${RUN}`,
+  // 认领时设的口令（首次登录会被强制改密）→ 改密后的最终口令（UI 登录用）。
   password: "w5StudentPass123!",
+  finalPassword: "w5StudentPass456!",
 }
 const TEACHER = {
   username: `w5_teacher_${RUN}`,
   name: `W5真栈教师${SUFFIX}`,
   password: "w5TeacherPass123!",
+  finalPassword: "w5TeacherPass456!",
 }
 const INVITE_CODE = `w5-e2e-invite-${RUN}`
 const CLASS_NAME = `W5真栈${RUN}`
@@ -88,6 +95,28 @@ async function uiLogin(page: Page, username: string, password: string): Promise<
     /\/login/,
     { timeout: 20_000 },
   )
+}
+
+/**
+ * 自注册账号（学生认领 / 教师邀请码）的 password_changed_at 为 NULL，首次登录必须先改密
+ * （08 §2.1-6：私有接口一律 403 FAILED_PRECONDITION）。这里用真实 API 完成一次改密，
+ * 返回改后用 finalPassword 重新登录的 CSRF（给后续 API 复核用）。
+ */
+async function settleInitialPassword(
+  request: APIRequestContext,
+  username: string,
+  initial: string,
+  finalPassword: string,
+): Promise<string> {
+  const csrf = await apiLogin(request, username, initial)
+  const changed = await request.patch("/api/auth/password", {
+    headers: csrfHeaders(csrf),
+    data: { current_password: initial, new_password: finalPassword },
+  })
+  await expectStatus(changed, 204, `PATCH /api/auth/password（${username} 首次改密）`)
+  const logout = await request.delete("/api/auth/session", { headers: csrfHeaders(csrf) })
+  await expectStatus(logout, 204, `DELETE /api/auth/session（${username} 改密后重登）`)
+  return apiLogin(request, username, finalPassword)
 }
 
 /** 管理员写教师邀请码配置（值 = {salt, hash}，hash = SHA-256(saltBytes ‖ 邀请码)，08 §2.3）。 */
@@ -176,9 +205,28 @@ test.beforeAll(async ({ playwright }) => {
   }
 
   // 学生 API 会话：只用于「后端事实」复核（页面断言之外的第二条证据）。
+  // 自注册账号首次登录处于强制改密态：先用真实 PATCH /api/auth/password 完成改密。
   const studentApi = await playwright.request.newContext({ baseURL: BACKEND })
-  const studentCsrf = await apiLogin(studentApi, STUDENT.username, STUDENT.password)
+  const studentCsrf = await settleInitialPassword(
+    studentApi,
+    STUDENT.username,
+    STUDENT.password,
+    STUDENT.finalPassword,
+  )
   student = { id: STUDENT.id, api: studentApi, csrf: studentCsrf }
+
+  // 教师没有 API 复核，但同样要先脱离强制改密态，UI 才能进 staff 页面。
+  const teacherApi = await playwright.request.newContext({ baseURL: BACKEND })
+  try {
+    await settleInitialPassword(
+      teacherApi,
+      TEACHER.username,
+      TEACHER.password,
+      TEACHER.finalPassword,
+    )
+  } finally {
+    await teacherApi.dispose()
+  }
 })
 
 test.afterAll(async () => {
@@ -194,12 +242,12 @@ test("① 文化：学生编辑器投稿 → 教师审核台通过 → 详情页
   const studentSession = await newIsolatedPage(browser)
   const studentErrors = studentSession.serverErrors
   try {
-    await uiLogin(page, TEACHER.username, TEACHER.password)
-    await uiLogin(studentSession.page, STUDENT.username, STUDENT.password)
+    await uiLogin(page, TEACHER.username, TEACHER.finalPassword)
+    await uiLogin(studentSession.page, STUDENT.username, STUDENT.finalPassword)
 
     // ---- 段 1：学生投稿（UI 编辑器，落库后 201 + PENDING） ----
     await studentSession.page.goto("/culture/new")
-    await expect(studentSession.page.getByRole("heading", { name: "投稿" })).toBeVisible()
+    await expect(studentSession.page.getByTestId("editor-form")).toBeVisible()
     await studentSession.page.getByTestId("editor-category").selectOption("NOTE")
     await studentSession.page.getByTestId("editor-title").fill(ARTICLE_TITLE)
     await studentSession.page.getByTestId("editor-summary").fill(ARTICLE_SUMMARY)
@@ -268,7 +316,7 @@ test("② 群发：教师 /broadcasts/new 发送 → 学生消息中心看到未
   const studentErrors = studentSession.serverErrors
   try {
     // ---- 段 1：教师发送群发（UI，202 入队 + 轮询 sent 投递） ----
-    await uiLogin(page, TEACHER.username, TEACHER.password)
+    await uiLogin(page, TEACHER.username, TEACHER.finalPassword)
     await page.goto("/broadcasts/new")
     await expect(page.getByRole("heading", { name: "发送群发消息" })).toBeVisible()
     await page.getByTestId("broadcast-title").fill(BROADCAST_TITLE)
@@ -304,7 +352,7 @@ test("② 群发：教师 /broadcasts/new 发送 → 学生消息中心看到未
     expect((await beforeRead.json()) as { broadcasts: number }).toMatchObject({ broadcasts: 1 })
 
     // ---- 段 3：学生消息中心看到未读并点开（UI 自动 PATCH 已读） ----
-    await uiLogin(studentSession.page, STUDENT.username, STUDENT.password)
+    await uiLogin(studentSession.page, STUDENT.username, STUDENT.finalPassword)
     await studentSession.page.goto("/messages/notifications")
     await expect(studentSession.page.getByRole("heading", { name: "消息中心" })).toBeVisible()
     const inboxRow = studentSession.page.getByTestId("bc-item").filter({ hasText: BROADCAST_TITLE })
@@ -347,7 +395,7 @@ test("③ 导出：学生 /me/exports 创建 USER/CSV → 轮询 SUCCEEDED → �
   page,
   serverErrors,
 }) => {
-  await uiLogin(page, STUDENT.username, STUDENT.password)
+  await uiLogin(page, STUDENT.username, STUDENT.finalPassword)
   await page.goto("/me/exports")
   await expect(page.getByRole("heading", { name: "我的导出" })).toBeVisible()
 
