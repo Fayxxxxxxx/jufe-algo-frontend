@@ -220,16 +220,26 @@ export async function installApiProxy(page: Page): Promise<void> {
       const headers = { ...request.headers() }
       delete headers.host
       headers.origin = BACKEND
-      // 文件上传（multipart/form-data）不能用 route.fetch 重放：浏览器提供给 CDP 的请求体
-      // 快照里没有文件字节（只有 multipart 头），重放后 file part 变成空文件，后端返回
-      // 400「缺少文件。」（W7 e2e run 实测）。改用 route.continue + URL 重写：浏览器原生
-      // 发出原始请求（文件字节完整），只替换目标地址。
-      // ⚠️ 不要在这里覆盖 headers：Chromium 会忽略 continue 的 Origin 覆盖，而显式 headers
-      // 会丢掉浏览器原始的 Sec-Fetch-Site: same-origin，后端 CrossOriginProtection 反而
-      // 判成跨站（403，实测）。保留原始请求头，靠 Sec-Fetch-Site 通过同源校验。
+      // 文件上传（multipart/form-data）有三条死路与一条正路（W7 e2e 三轮 run 实测）：
+      //  · route.fetch 重放：CDP 的请求体快照里没有文件字节（只有 multipart 头），
+      //    重放后 file part 为空 → 后端 400「缺少文件。」；
+      //  · route.continue({url: 后端}) ：URL 跨源后 Chromium 把 Sec-Fetch-Site 改成 same-site，
+      //    后端 CrossOriginProtection 判成跨站 → 403「跨站请求已被拒绝。」；
+      //  · 覆盖 headers 同样不行（Origin 覆盖被忽略，且丢掉 Sec-Fetch-Site）。
+      // 正路：route.continue() 保持同源 URL，让前端 dev server 的 /api 代理原样转发
+      // （vite.config.ts server.proxy 指向 127.0.0.1:8000，changeOrigin 只改 Host）。
+      // 浏览器侧是真正的同源请求（Sec-Fetch-Site: same-origin），后端放行，文件字节完整。
+      // 代价：该分支要求后端就在 127.0.0.1:8000（CI 满足；本地 e2e-stack.sh 的随机端口
+      // 栈不支持 UI 文件上传，直接报清晰错误而不是伪造成功）。
       const contentType = String(headers["content-type"] ?? "")
       if (contentType.startsWith("multipart/form-data")) {
-        await route.continue({ url: upstream })
+        if (BACKEND.replace(/\/$/, "") !== "http://127.0.0.1:8000") {
+          throw new Error(
+            "e2e 文件上传需要后端在 127.0.0.1:8000（借前端 dev server 的 /api 代理转发），" +
+              `当前 E2E_BACKEND_URL=${BACKEND}；e2e-stack.sh 的随机端口栈请改用 API 级上传`,
+          )
+        }
+        await route.continue()
         return
       }
       // route.fetch 保留 method/body，并把后端的真实状态码/响应头原样带回来（不吞 4xx/5xx）。
