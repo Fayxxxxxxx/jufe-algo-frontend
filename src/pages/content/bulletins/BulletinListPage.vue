@@ -94,7 +94,7 @@
               @click="loadMore"
               >{{ loadingMore ? "加载中…" : "加载更多" }}</AppButton
             >
-            <span v-else class="muted">已经到底了（游标分页，不显示总数）</span>
+            <span v-else class="muted">已经到底了</span>
           </div>
         </template>
       </div>

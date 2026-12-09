@@ -29,7 +29,7 @@
 
     <p v-if="teacher" class="notice">教师账号只读：不能申请入队，也不能审批团队申请。</p>
     <p v-else-if="scope === 'REVIEW'" class="notice">
-      仅展示待你审批的申请：组长看本队，管理员看全部。通过时后端会锁队行重新数人数（满员 409）。
+      仅展示待你审批的申请：组长看本队，管理员看全部。队伍满员时无法再通过申请。
     </p>
     <p v-else class="notice">
       申请被通过 / 拒绝后，红点按「已处理未读」计数；打开本页会自动标记已读。
@@ -40,7 +40,7 @@
     <div v-else class="card">
       <div class="card-h">
         <div class="card-t">{{ scope === "REVIEW" ? "待我审批" : "我的申请" }}</div>
-        <div class="card-s">按申请时间倒序 · 游标分页</div>
+        <div class="card-s">按申请时间倒序</div>
       </div>
       <div class="card-b">
         <TeamApplicationsTable

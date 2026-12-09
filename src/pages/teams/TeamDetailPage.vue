@@ -129,7 +129,7 @@
       <div v-if="canReview" class="card">
         <div class="card-h">
           <div class="card-t">待审批申请</div>
-          <div class="card-s">通过时后端会锁队行重新数人数，满员返回 409</div>
+          <div class="card-s">队伍满员时无法再通过申请</div>
         </div>
         <div class="card-b">
           <TeamApplicationsTable

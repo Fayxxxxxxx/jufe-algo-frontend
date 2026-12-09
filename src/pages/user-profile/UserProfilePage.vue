@@ -96,7 +96,7 @@
       <section class="card" data-testid="user-class-card">
         <div class="card-h">
           <div class="card-t">班级统计</div>
-          <div class="card-s">来自 /api/classes/{id}/statistics（不存在或已归档仍可查历史）</div>
+          <div class="card-s">班级不存在或已归档时，仍可查看历史统计</div>
         </div>
         <div class="card-b">
           <p v-if="!user.admin_class_id" class="muted" data-testid="user-class-empty">

@@ -149,10 +149,6 @@
         <p v-if="actionError" class="bad action-error" data-testid="detail-action-error">
           {{ actionError }}
         </p>
-        <p class="foot muted">
-          封面/正文图片走登录态读取：GET /api/culture/assets/{id}（私有缓存 1
-          天，禁止浏览器嗅探类型）。
-        </p>
       </div>
     </template>
 
@@ -436,12 +432,6 @@ onMounted(async () => {
 }
 
 .action-error {
-  margin: 0;
-  padding: 0 16px 12px;
-  font-size: 12px;
-}
-
-.foot {
   margin: 0;
   padding: 0 16px 12px;
   font-size: 12px;

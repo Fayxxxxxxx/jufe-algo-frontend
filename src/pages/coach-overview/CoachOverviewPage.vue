@@ -107,7 +107,7 @@
           <section class="card" data-testid="coach-class-ranking">
             <div class="card-h">
               <div class="card-t">班内榜</div>
-              <div class="card-s">GET /api/rankings?scope=CLASS（游标分页）</div>
+              <div class="card-s">本班成员按生涯总分排名</div>
             </div>
             <div class="card-b">
               <RankingTable

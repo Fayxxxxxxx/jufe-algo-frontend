@@ -25,7 +25,7 @@
       <div class="card">
         <div class="card-h">
           <div class="card-t">待审核</div>
-          <div class="card-s">共 {{ items.length }} 篇（游标分页，不显示总数）</div>
+          <div class="card-s">共 {{ items.length }} 篇</div>
         </div>
         <div class="list" data-testid="review-list">
           <article v-for="item in items" :key="item.id" class="review-row" data-testid="review-row">
