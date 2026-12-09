@@ -41,18 +41,18 @@ greenfield 全量重构收口中：旧 v1 的 `views/`、`stores/`、`utils/api.
 
 ## 目录
 
-| 目录 | 放什么 |
-| --- | --- |
-| `src/app/` | 入口与壳：`router/index.ts`（路由 + 守卫）、`nav.ts`、`layout/`、`ErrorBoundary.vue` |
-| `src/pages/` | 路由级页面（按目录懒加载；只做编排，不写 HTTP） |
-| `src/features/` | 13 个域：auth / users / org / team / oj / stats / rank / contest / task / culture / content / export / admin（后台现拆为 `admin-*`，收口过渡） |
-| `src/shared/` | `api/`（openapi-fetch client + problem/CSRF/401）、`stores/`、`ui/`（AppButton / 五态）、`utils/` |
-| `src/api/gen/` | openapi-typescript 生成类型（禁止手改） |
-| `src/assets/css/` | `theme.css`（唯一调色板）、`design-system.css`、`table.css`、`navagation.css`、`fontsize.css` |
-| `packages/userscript/` | 洛谷 / QOJ 油猴脚本源码、构建与模拟（独立 package） |
-| `e2e/` | Playwright：真栈链路 + `visual/` 视觉 / a11y |
-| `deploy/` | 前端部署脚本（Nginx 模板由后端仓统一渲染） |
-| `docs/screenshots/` | README 预览截图（不参与打包） |
+| 目录                   | 放什么                                                                                                                                         |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/app/`             | 入口与壳：`router/index.ts`（路由 + 守卫）、`nav.ts`、`layout/`、`ErrorBoundary.vue`                                                           |
+| `src/pages/`           | 路由级页面（按目录懒加载；只做编排，不写 HTTP）                                                                                                |
+| `src/features/`        | 13 个域：auth / users / org / team / oj / stats / rank / contest / task / culture / content / export / admin（后台现拆为 `admin-*`，收口过渡） |
+| `src/shared/`          | `api/`（openapi-fetch client + problem/CSRF/401）、`stores/`、`ui/`（AppButton / 五态）、`utils/`                                              |
+| `src/api/gen/`         | openapi-typescript 生成类型（禁止手改）                                                                                                        |
+| `src/assets/css/`      | `theme.css`（唯一调色板）、`design-system.css`、`table.css`、`navagation.css`、`fontsize.css`                                                  |
+| `packages/userscript/` | 洛谷 / QOJ 油猴脚本源码、构建与模拟（独立 package）                                                                                            |
+| `e2e/`                 | Playwright：真栈链路 + `visual/` 视觉 / a11y                                                                                                   |
+| `deploy/`              | 前端部署脚本（Nginx 模板由后端仓统一渲染）                                                                                                     |
+| `docs/screenshots/`    | README 预览截图（不参与打包）                                                                                                                  |
 
 ## 快速开始
 
@@ -72,19 +72,19 @@ npm run dev     # http://127.0.0.1:3000
 
 ### 常用命令
 
-| 命令 | 作用 |
-| --- | --- |
-| `npm run dev` | 本地开发服务（端口 / 代理见 `vite.config.ts`） |
-| `npm run build` | `vue-tsc` 类型检查 + 生产打包到 `dist/`（CI 用这个） |
-| `npm run build-only` | 只打包，不做类型检查 |
-| `npm run type-check` | 只做 TypeScript / Vue 类型检查 |
-| `npm run lint` | ESLint（含 features / pages 边界规则） |
-| `npm run test` | Vitest 单元 / 组件测试 |
-| `npm run format:check` | Prettier 只检查（CI 必跑） |
-| `npm run gen:api` | 从后端 OpenAPI 重新生成 `src/api/gen/types.ts` |
-| `npm run e2e` | Playwright 真栈链路（需先起栈并设置 `E2E_BASE_URL` / `E2E_BACKEND_URL`） |
-| `npm run e2e:stack -- up` | 起一次性 e2e 栈（`migrate` + `seed` + `serve` + `vite dev`；`-- down` 清理） |
-| `npx playwright test -c playwright.visual.config.ts --list` | 视觉 / a11y 用例清单（无浏览器时用） |
+| 命令                                                        | 作用                                                                         |
+| ----------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `npm run dev`                                               | 本地开发服务（端口 / 代理见 `vite.config.ts`）                               |
+| `npm run build`                                             | `vue-tsc` 类型检查 + 生产打包到 `dist/`（CI 用这个）                         |
+| `npm run build-only`                                        | 只打包，不做类型检查                                                         |
+| `npm run type-check`                                        | 只做 TypeScript / Vue 类型检查                                               |
+| `npm run lint`                                              | ESLint（含 features / pages 边界规则）                                       |
+| `npm run test`                                              | Vitest 单元 / 组件测试                                                       |
+| `npm run format:check`                                      | Prettier 只检查（CI 必跑）                                                   |
+| `npm run gen:api`                                           | 从后端 OpenAPI 重新生成 `src/api/gen/types.ts`                               |
+| `npm run e2e`                                               | Playwright 真栈链路（需先起栈并设置 `E2E_BASE_URL` / `E2E_BACKEND_URL`）     |
+| `npm run e2e:stack -- up`                                   | 起一次性 e2e 栈（`migrate` + `seed` + `serve` + `vite dev`；`-- down` 清理） |
+| `npx playwright test -c playwright.visual.config.ts --list` | 视觉 / a11y 用例清单（无浏览器时用）                                         |
 
 ### 测试
 

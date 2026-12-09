@@ -12,17 +12,17 @@
 
 JUFE Algo（枫零社算法训练数据平台）的 Vue 3 前端：展示 6 个 OJ 的刷题统计 / 热力图 / 排行榜 / 班级与团队 / 任务 / 比赛 / 文化 / 公告与后台管理，并负责洛谷 / QOJ 插件授权页；**前端不直接抓任何 OJ**。
 
-| 层 | 选型 |
-| --- | --- |
-| 框架 | Vue 3（`<script setup lang="ts">`）+ TypeScript 5.9 |
-| 构建 | Vite 8（rolldown）+ `vue-tsc`；Node **22.12+**（`engines >=22.12 <23`，`.nvmrc` = 22.23.5，npm 10.9.9） |
-| 状态 / 路由 | Pinia + `vue-router`（history） |
-| 服务端状态 | `@tanstack/vue-query`（query key / 游标 `useInfiniteQuery` / 轮询） |
-| HTTP | `openapi-fetch` + **生成类型**（`src/api/gen/types.ts`） |
-| 图表 / 内容 | ECharts + vue-echarts；Markdown 用 `marked` + `DOMPurify` |
-| 样式 | **纯 CSS 变量**（无 Tailwind、无预处理器、无第三方 UI 组件库）；三主题（白天 / 夜间 / 酱菜红） |
-| 脚本 | `packages/userscript/` 独立 package，esbuild 出单文件 IIFE |
-| 明确没有 | 新代码使用 Axios / crypto-js（v1 依赖，W7-08 清理）；UI 组件库；前端成就阈值 / 团队规则计算 |
+| 层          | 选型                                                                                                    |
+| ----------- | ------------------------------------------------------------------------------------------------------- |
+| 框架        | Vue 3（`<script setup lang="ts">`）+ TypeScript 5.9                                                     |
+| 构建        | Vite 8（rolldown）+ `vue-tsc`；Node **22.12+**（`engines >=22.12 <23`，`.nvmrc` = 22.23.5，npm 10.9.9） |
+| 状态 / 路由 | Pinia + `vue-router`（history）                                                                         |
+| 服务端状态  | `@tanstack/vue-query`（query key / 游标 `useInfiniteQuery` / 轮询）                                     |
+| HTTP        | `openapi-fetch` + **生成类型**（`src/api/gen/types.ts`）                                                |
+| 图表 / 内容 | ECharts + vue-echarts；Markdown 用 `marked` + `DOMPurify`                                               |
+| 样式        | **纯 CSS 变量**（无 Tailwind、无预处理器、无第三方 UI 组件库）；三主题（白天 / 夜间 / 酱菜红）          |
+| 脚本        | `packages/userscript/` 独立 package，esbuild 出单文件 IIFE                                              |
+| 明确没有    | 新代码使用 Axios / crypto-js（v1 依赖，W7-08 清理）；UI 组件库；前端成就阈值 / 团队规则计算             |
 
 > 接口契约以后端仓 OpenAPI 为准；前端只消费生成类型，不手写接口 DTO。
 
@@ -171,12 +171,12 @@ node node_modules/typescript/bin/tsc -p packages/userscript/tsconfig.json
 
 ## 八、本仓库文档索引
 
-| 文档 | 内容 |
-| --- | --- |
-| [AGENTS.md](./AGENTS.md)（本篇） | 目录、边界、命令、测试、部署、红线 |
-| [DESIGN_SYSTEM.md](./DESIGN_SYSTEM.md) | v11 视觉基线：token / 间距 / 断点 / 卡片 / 表格 / 五态 / 长文本 |
-| [README.md](./README.md) | 项目功能、本地开发、目录、协议 |
-| [DEPLOYMENT.md](./DEPLOYMENT.md) | 前端 / Nginx 部署速览（v1 稿，greenfield 以 H §9 为准） |
-| [CHANGELOG.md](./CHANGELOG.md) | 版本变更历史 |
-| 后端仓 `docs/架构重构/附录/J-前端信息架构清单.md` | 43 路由页 / 13 feature / 守卫 / 权限 / API 对齐（目标口径） |
-| 后端仓 `docs/架构重构/08-业务规则与流程规格.md` | 权限矩阵 / 指标 / 流程 / API 资源 |
+| 文档                                              | 内容                                                            |
+| ------------------------------------------------- | --------------------------------------------------------------- |
+| [AGENTS.md](./AGENTS.md)（本篇）                  | 目录、边界、命令、测试、部署、红线                              |
+| [DESIGN_SYSTEM.md](./DESIGN_SYSTEM.md)            | v11 视觉基线：token / 间距 / 断点 / 卡片 / 表格 / 五态 / 长文本 |
+| [README.md](./README.md)                          | 项目功能、本地开发、目录、协议                                  |
+| [DEPLOYMENT.md](./DEPLOYMENT.md)                  | 前端 / Nginx 部署速览（v1 稿，greenfield 以 H §9 为准）         |
+| [CHANGELOG.md](./CHANGELOG.md)                    | 版本变更历史                                                    |
+| 后端仓 `docs/架构重构/附录/J-前端信息架构清单.md` | 43 路由页 / 13 feature / 守卫 / 权限 / API 对齐（目标口径）     |
+| 后端仓 `docs/架构重构/08-业务规则与流程规格.md`   | 权限矩阵 / 指标 / 流程 / API 资源                               |
