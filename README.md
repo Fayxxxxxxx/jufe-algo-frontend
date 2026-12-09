@@ -32,12 +32,12 @@ greenfield 全量重构已完成（预发布，尚未上生产）：旧 v1 的 `
 
 - **Vue 3.5**（`<script setup lang="ts">`）+ **TypeScript 5.9** + **Vite 8**
 - **Pinia**（登录态 / 主题）+ **vue-router**（history + 守卫）
-- **@tanstack/vue-query**（服务端状态 / 游标 / 轮询）+ **openapi-fetch**（生成客户端）
+- **openapi-fetch**（生成客户端）+ feature composable（`use<X>.ts`：`ref`/`computed` 持有服务端状态，游标分页与轮询手写在 composable 里）；**当前没有 vue-query**
 - **openapi-typescript** 生成类型（`src/api/gen/types.ts`，禁止手改）
 - ECharts + vue-echarts；Markdown 用 `marked` + `DOMPurify`
 - **纯 CSS 变量**（无 Tailwind、无预处理器、无第三方 UI 组件库）；三主题：白天 / 夜间 / 酱菜红
 - **Node 22.12+**（`engines >=22.12 <23`，`.nvmrc` = 22.23.5，`packageManager` = npm 10.9.9）
-- 运行期依赖全部声明在 `dependencies`（含 `@tanstack/vue-query`、`openapi-fetch`、`@fortawesome/fontawesome-svg-core`）；v1 遗留的 Axios / crypto-js 与未引用的字体包已移除，`npm audit --omit=dev --audit-level=high` 是 CI 门禁
+- 运行期依赖全部声明在 `dependencies`（含 `openapi-fetch`、`@fortawesome/fontawesome-svg-core`；`@tanstack/vue-query` 已按代码事实移除 —— 全仓 0 引用，详见 [AGENTS.md](./AGENTS.md) §一 口径声明）；v1 遗留的 Axios / crypto-js 与未引用的字体包已移除，`npm audit --omit=dev --audit-level=high` 是 CI 门禁
 
 ## 目录
 
@@ -122,4 +122,4 @@ npm run dev     # http://127.0.0.1:3000
 
 ### 主要依赖
 
-Vue 3、vue-router、Pinia、Vite、TypeScript、ECharts + vue-echarts、`@tanstack/vue-query`、`openapi-fetch` / `openapi-typescript`、marked、DOMPurify、Vitest、Playwright、MSW、esbuild（userscript 构建）等；精确版本见 [package.json](./package.json) / `package-lock.json`，各依赖 SPDX 协议以包自带 `LICENSE` 为准。
+Vue 3、vue-router、Pinia、Vite、TypeScript、ECharts + vue-echarts、`openapi-fetch` / `openapi-typescript`、marked、DOMPurify、Vitest、Playwright、MSW、esbuild（userscript 构建）等；精确版本见 [package.json](./package.json) / `package-lock.json`，各依赖 SPDX 协议以包自带 `LICENSE` 为准。

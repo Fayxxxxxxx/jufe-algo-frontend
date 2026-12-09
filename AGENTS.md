@@ -12,19 +12,21 @@
 
 JUFE Algo（枫零社算法训练数据平台）的 Vue 3 前端：展示 6 个 OJ 的刷题统计 / 热力图 / 排行榜 / 班级与团队 / 任务 / 比赛 / 文化 / 公告与后台管理，并负责洛谷 / QOJ 插件授权页；**前端不直接抓任何 OJ**。
 
-| 层          | 选型                                                                                                    |
-| ----------- | ------------------------------------------------------------------------------------------------------- |
-| 框架        | Vue 3（`<script setup lang="ts">`）+ TypeScript 5.9                                                     |
-| 构建        | Vite 8（rolldown）+ `vue-tsc`；Node **22.12+**（`engines >=22.12 <23`，`.nvmrc` = 22.23.5，npm 10.9.9） |
-| 状态 / 路由 | Pinia + `vue-router`（history）                                                                         |
-| 服务端状态  | `@tanstack/vue-query`（query key / 游标 `useInfiniteQuery` / 轮询）                                     |
-| HTTP        | `openapi-fetch` + **生成类型**（`src/api/gen/types.ts`）                                                |
-| 图表 / 内容 | ECharts + vue-echarts；Markdown 用 `marked` + `DOMPurify`                                               |
-| 样式        | **纯 CSS 变量**（无 Tailwind、无预处理器、无第三方 UI 组件库）；三主题（白天 / 夜间 / 酱菜红）          |
-| 脚本        | `packages/userscript/` 独立 package，esbuild 出单文件 IIFE                                              |
-| 明确没有    | Axios / crypto-js（已从依赖移除）；UI 组件库；前端成就阈值 / 团队规则计算                               |
+| 层          | 选型                                                                                                                                      |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| 框架        | Vue 3（`<script setup lang="ts">`）+ TypeScript 5.9                                                                                       |
+| 构建        | Vite 8（rolldown）+ `vue-tsc`；Node **22.12+**（`engines >=22.12 <23`，`.nvmrc` = 22.23.5，npm 10.9.9）                                   |
+| 状态 / 路由 | Pinia + `vue-router`（history）                                                                                                           |
+| 服务端状态  | **feature composable（`use<X>.ts`）+ `ref`/`computed` + 显式轮询**（`setTimeout` 递归）；**当前没有 vue-query**（见下方口径声明与 §三.4） |
+| HTTP        | `openapi-fetch` + **生成类型**（`src/api/gen/types.ts`）                                                                                  |
+| 图表 / 内容 | ECharts + vue-echarts；Markdown 用 `marked` + `DOMPurify`                                                                                 |
+| 样式        | **纯 CSS 变量**（无 Tailwind、无预处理器、无第三方 UI 组件库）；三主题（白天 / 夜间 / 酱菜红）                                            |
+| 脚本        | `packages/userscript/` 独立 package，esbuild 出单文件 IIFE                                                                                |
+| 明确没有    | Axios / crypto-js（已从依赖移除）；UI 组件库；前端成就阈值 / 团队规则计算                                                                 |
 
 > 接口契约以后端仓 OpenAPI 为准；前端只消费生成类型，不手写接口 DTO。
+>
+> **口径声明（2026-12-09，按代码事实）**：`@tanstack/vue-query` 曾写在设计口径里，但代码从未用过 —— 全站服务端状态都是 feature composable + `ref`/`computed` + 手写游标与轮询。该依赖与 `src/main.ts` 的 `VueQueryPlugin` 注册已移除（`git grep` 0 引用）。**读代码按事实读，不要假设存在 query key / `useInfiniteQuery` / `refetchInterval`。**
 
 ---
 
@@ -35,7 +37,7 @@ src/
 ├── app/                 # 入口与壳：router/index.ts（路由 + 守卫）、nav.ts、layout/、ErrorBoundary.vue
 ├── pages/               # 路由级页面（按目录懒加载；53 条路由记录 / 附录 J 43 页，以 router 为准）
 ├── features/            # 目标 13 个域（附录 J）：auth users org team oj stats rank contest task culture content exports admin
-│   └── <domain>/        # api.ts（传输转换）/ queries.ts（vue-query）/ components/ / index.ts
+│   └── <domain>/        # api.ts（传输转换）/ use<X>.ts（composable：ref/computed + 轮询）/ components/ / index.ts
 ├── shared/
 │   ├── api/             # client.ts（openapi-fetch 唯一实现）；problem / CSRF / 401 拦截都在这里
 │   ├── stores/          # auth（用户 / 角色 / 登录态）
@@ -62,7 +64,7 @@ docs/screenshots/        # README 预览截图（不参与打包）
 ### 1. 数据层：页面不碰 HTTP
 
 - 页面（`src/pages/**`）**只能 import feature 的 `index.ts`**，不直接 `fetch` / `axios` / `openapi-fetch`，也不直接 import `@/api/gen/types`。
-- 所有请求集中在 `features/<domain>/api.ts`：用 `@/shared/api/client` 的 `client`，负责「生成类型 → 领域模型」的传输转换（RFC3339 → Date、problem、cursor）；`queries.ts` 再用 vue-query 包一层。
+- 所有请求集中在 `features/<domain>/api.ts`：用 `@/shared/api/client` 的 `client`，负责「生成类型 → 领域模型」的传输转换（RFC3339 → Date、problem、cursor）；feature 的 `use<X>.ts` composable 再用 `ref`/`computed` 持有状态并显式调用 api（游标分页、轮询都写在 composable 里，**没有 vue-query**）。
 - **features 之间禁止横向 import**（ESLint 边界）；需要跨域组合时在 `pages/` 编排。
 - **生成物禁改**：`src/api/gen/types.ts` 只能由 `npm run gen:api` 重生成；契约变了却忘记生成，CI 会红。
 - 错误统一 problem+json：401 由 client 清 store 并跳 `/login?redirect=`；接口 403 由页面用 `NoPermission` / 错误态呈现（只有路由守卫不满足才跳 `/403`）；4xx/5xx 用页面错误态或 Toast，不要弹裸「操作失败」。
@@ -92,7 +94,9 @@ docs/screenshots/        # README 预览截图（不参与打包）
 
 ### 4. 状态 / 交互
 
-- 服务端状态放 vue-query：每个数据块一个 query key；游标用 `useInfiniteQuery`；轮询（导出 / 同步进度 / 未读）用 `refetchInterval`，页面隐藏时暂停。
+- **服务端状态（当前事实）**：放在 feature 的 `use<X>.ts` composable —— `ref` / `computed` 持有数据、加载态与错误态；`onMounted` 触发首次加载；keyset 游标分页手写（`nextCursorOf` + 「加载更多」追加）。
+- **轮询（当前事实）**：`setTimeout` 递归自调度，按固定间隔（未读 60s）或响应头 `Retry-After` / 作业状态（导出 3s，超 2 分钟停止并提示）；`document.hidden` 时暂停、可见时立即刷新，`onBeforeUnmount` 清理定时器。
+- **没有 vue-query**：不要按「设计口径」写 `useQuery` / `useInfiniteQuery` / `refetchInterval`；要加缓存层得先经负责人批准并重新引入依赖。
 - 全局客户端状态（登录用户、主题）放 Pinia；不要用事件总线传业务数据。
 - 主题切换逻辑在 `shared/utils/theme.ts`，落在 `<html data-theme="light|dark|jufe">`；不要在页面里改 `data-theme`。
 - 删除 / 解散 / 归档等危险操作要二次确认（后端也会二次校验）。

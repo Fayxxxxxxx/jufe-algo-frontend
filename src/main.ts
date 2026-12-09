@@ -2,7 +2,7 @@
  * 应用入口（F01/F03/F04/F07）：组合根。
  *
  * 顺序（与后端 cmd/server 一致的思路：显式构造，不用 init/全局单例）：
- *   pinia → query provider → 主题引导 → 路由守卫（内部用 auth store）→ 挂载
+ *   pinia → 主题引导 → 路由守卫（内部用 auth store）→ 挂载
  * 图标：共享五态组件（Empty/Error/NoPermission）沿用 FontAwesome 图标，
  * 这里只按需注册用到的 5 个 solid 图标（不做 v1 的全量注册）。
  */
@@ -17,7 +17,6 @@ import {
   faTrophy,
 } from "@fortawesome/free-solid-svg-icons"
 import { createPinia } from "pinia"
-import { VueQueryPlugin } from "@tanstack/vue-query"
 
 import App from "./App.vue"
 import router from "@/app/router"
@@ -36,23 +35,6 @@ const app = createApp(App)
 
 app.component("font-awesome-icon", FontAwesomeIcon)
 app.use(pinia)
-
-// 服务端状态（vue-query）：默认不重试 401/4xx，窗口重新聚焦时刷新
-app.use(VueQueryPlugin, {
-  queryClientConfig: {
-    defaultOptions: {
-      queries: {
-        retry: (failureCount, error) => {
-          const status = (error as { status?: number } | null)?.status ?? 0
-          if (status >= 400 && status < 500) return false
-          return failureCount < 2
-        },
-        staleTime: 30_000,
-        refetchOnWindowFocus: true,
-      },
-    },
-  },
-})
 
 // 把 401 → /login 的行为接到 client 上（必须早于首次请求）
 installAuthClientHooks((problem) => {
