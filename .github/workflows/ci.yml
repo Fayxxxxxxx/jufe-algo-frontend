@@ -3,7 +3,7 @@
 # 门禁（job 名 secrets/frontend/docs 是 required checks，定死后不要改）：
 #   secrets  : gitleaks 全历史密钥扫描
 #   frontend : setup-frontend（Node 22 + npm ci）→ 生产依赖审计 → lint → format
-#              → test → build → 性能预算 → 后端契约类型生成物 diff
+#              → test → build → 油猴产物 --check → 性能预算 → 后端契约类型生成物 diff
 #   docs     : shellcheck（deploy/scripts + .github/scripts）+ 文档防回潮
 #
 # 跨仓契约：唯一实现 .github/scripts/resolve-contract.sh。
@@ -93,6 +93,12 @@ jobs:
 
       - name: Build
         run: npm run build
+
+      # 油猴脚本产物必须能从源码重建：改了 packages/userscript/src 却忘记 --release 时，
+      # 单测仍可能绿、public 产物却是旧的（本轮已发生一次），所以在 build 后单独断言。
+      # --check 只构建到临时文件并跑产物断言，不写 public、不留产物。
+      - name: Check userscript build
+        run: node packages/userscript/build.mjs --check
 
       # W6-04：首屏性能预算（入口 JS gzip、路由 chunk 懒加载、异步 chunk、首屏不含图表/Markdown 库）。
       # 依赖上一步的 dist/ 产物；阈值与理由见 scripts/check-perf-budget.mjs 头注。
