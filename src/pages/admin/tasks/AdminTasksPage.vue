@@ -32,7 +32,7 @@
 
       <div class="card">
         <div class="card-b toolbar">
-          <div class="seg-tabs" role="tablist" aria-label="任务状态">
+          <div class="seg-tabs" role="group" aria-label="任务状态筛选">
             <button
               class="t"
               :class="{ on: status === 'ALL' }"

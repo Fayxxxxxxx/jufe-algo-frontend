@@ -146,7 +146,7 @@ export const VISUAL_ROUTES: VisualRoute[] = [
     path: "/dashboard/teams",
     session: "admin",
     note: "后台团队管理 A07：全部团队 + 强制解散/移出成员",
-    landmark: byHeading("团队管理"),
+    landmark: byHeading("团队治理"),
   },
   {
     name: "admin-sync-jobs",
@@ -202,7 +202,8 @@ export const VISUAL_ROUTES: VisualRoute[] = [
     path: "/messages/0192f0c4-0000-7000-8000-000000000901",
     session: "student",
     note: "私信深链 /messages/:conversationId（找不到时给提示，不 404）",
-    landmark: byHeading("私信"),
+    // 页面里还有「还没有私信」空态标题，getByRole 的名称是子串匹配，必须 exact 才能唯一
+    landmark: (page) => page.getByRole("heading", { name: "私信", exact: true }),
   },
   {
     name: "dashboard-home",

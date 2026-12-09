@@ -103,6 +103,11 @@ jobs:
       - name: Build
         run: npm run build
 
+      # W6-04：首屏性能预算（入口 JS gzip、路由 chunk 懒加载、异步 chunk、首屏不含图表/Markdown 库）。
+      # 依赖上一步的 dist/ 产物；阈值与理由见 scripts/check-perf-budget.mjs 头注。
+      - name: Check performance budget
+        run: node scripts/check-perf-budget.mjs
+
       # ── 以下为 W0-17 生成物门禁 ──────────────────────────────────────────
       # 前端类型是**生成物**（openapi-typescript 从后端 OpenAPI 生成），提交进仓。
       # 门禁目的：改了后端契约却忘了重新生成前端类型时，这里必须红。

@@ -72,9 +72,11 @@ html[data-theme="light"] {
   /* 语义色 */
   --ok: oklch(45% 0.14 152);
   --ok-soft: oklch(45% 0.14 152 / 0.1);
-  --bad: oklch(55% 0.245 27.325);
-  --bad-soft: oklch(55% 0.245 27.325 / 0.1);
+  /* W6-05：--bad 同时用于 .badge.wa/.st.bad 的浅色底文字，需在 card-2 上也 ≥4.5 */
+  --bad: oklch(50% 0.245 27.325);
+  --bad-soft: oklch(50% 0.245 27.325 / 0.1);
   --warn: oklch(48% 0.12 85);
+  --warn-soft: oklch(48% 0.12 85 / 0.14);
 
   --shadow: 0 1px 2px oklch(0% 0 0 / 0.05);
   --focus-ring: 0 0 0 3px color-mix(in srgb, var(--accent) 24%, transparent);
@@ -112,9 +114,10 @@ html[data-theme="dark"] {
 
   --ok: oklch(72% 0.17 152);
   --ok-soft: oklch(72% 0.17 152 / 0.14);
-  --bad: oklch(70.4% 0.191 22.216);
-  --bad-soft: oklch(70.4% 0.191 22.216 / 0.14);
+  --bad: oklch(78% 0.191 22.216);
+  --bad-soft: oklch(78% 0.191 22.216 / 0.1);
   --warn: oklch(80% 0.13 85);
+  --warn-soft: oklch(80% 0.13 85 / 0.14);
 
   --shadow: none;
 }
@@ -142,12 +145,14 @@ html[data-theme="jufe"] {
   --primary: #c8102e;
   --primary-ink: #fff8f6;
 
-  --ok: #1e7a4c;
-  --ok-soft: rgba(30, 122, 76, 0.1);
+  /* W6-05：语义色同时是 .st/.badge 的文字色，浅色底（ok-soft/bad-soft/warn 14%）上也要 AA */
+  --ok: #176b42;
+  --ok-soft: rgba(23, 107, 66, 0.1);
   /* --bad 用玫红，与 --accent 正红拉开色相，WA/错误态不与链接、选中态撞色 */
-  --bad: #bc1d5c;
-  --bad-soft: rgba(188, 29, 92, 0.1);
-  --warn: #8a5a00;
+  --bad: #a81850;
+  --bad-soft: rgba(168, 24, 80, 0.1);
+  --warn: #7a4f00;
+  --warn-soft: rgba(122, 79, 0, 0.14);
 
   --shadow: 0 1px 2px rgba(70, 20, 20, 0.06);
 }

@@ -10,7 +10,7 @@
       </AppButton>
     </header>
 
-    <div v-if="!teacher" class="seg-tabs" role="tablist" aria-label="申请范围">
+    <div v-if="!teacher" class="seg-tabs" role="group" aria-label="申请范围筛选">
       <button
         type="button"
         class="t"

@@ -506,7 +506,7 @@ select {
   color: var(--ok);
 }
 .st.wait {
-  background: color-mix(in srgb, var(--warn) 14%, transparent);
+  background: var(--warn-soft);
   color: var(--warn);
 }
 .st.none {
