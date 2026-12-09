@@ -77,12 +77,9 @@
       :meta="syncMeta"
       :state="syncState.state.value"
       :loading="syncState.loading.value"
-      :polling="syncState.polling.value"
-      :paused-by-hidden="syncState.pausedByHidden.value"
       :error-text="syncState.errorText.value"
       @close="closeSync"
       @refresh="syncState.refresh"
-      @stop="syncState.stop"
     />
   </section>
 </template>
@@ -92,7 +89,7 @@
  * OJ 绑定与同步进度（W3e-01/02，P08 /me/oj）。
  *
  * - 绑定/换绑/解绑都二次确认（解绑会清该平台历史数据，必须显式确认）。
- * - 同步进度来自 OJI sync-state 轮询；离开 QUEUED/RUNNING 自动停，页面隐藏暂停。
+ * - 同步进度来自 OJI sync-state 轮询；面板只展示状态、上次成功与失败原因。
  * - 插件授权：不假设插件已装；claim_code 只展示一次。
  */
 import { computed, onMounted, ref } from "vue"

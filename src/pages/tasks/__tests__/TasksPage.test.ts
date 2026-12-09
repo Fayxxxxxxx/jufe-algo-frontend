@@ -41,14 +41,14 @@ const mountPage = () =>
     },
   })
 
-const seed = (): void => {
+const seed = (role: "STUDENT" | "ASSISTANT" | "TEACHER" | "ADMIN" = "STUDENT"): void => {
   const auth = useAuthStore()
   auth.setSession({
     user: {
       id: TASK_SESSION_USER_ID,
       username: "dev_user",
       name: "开发用户",
-      role: "STUDENT",
+      role,
       student_id: null,
       avatar_url: "",
     },
@@ -73,6 +73,25 @@ describe("任务列表（W4-10）", () => {
     await wrapper.find('[data-testid="tab-archived"]').trigger("click")
     await vi.waitFor(() => expect(wrapper.text()).toContain(TASK_ARCHIVED.title))
     wrapper.unmount()
+  })
+
+  it("学生：不渲染「新建任务」入口（路由守卫同样拦 403）", async () => {
+    seed("STUDENT")
+    const wrapper = mountPage()
+    await vi.waitFor(() => expect(wrapper.text()).toContain(TASK_ACTIVE.title))
+    expect(wrapper.find('[data-testid="task-new"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it("助教 / 教师 / 管理员：保留「新建任务」入口（staff 能力不变）", async () => {
+    for (const role of ["ASSISTANT", "TEACHER", "ADMIN"] as const) {
+      setActivePinia(createPinia())
+      seed(role)
+      const wrapper = mountPage()
+      await vi.waitFor(() => expect(wrapper.text()).toContain(TASK_ACTIVE.title))
+      expect(wrapper.find('[data-testid="task-new"]').exists()).toBe(true)
+      wrapper.unmount()
+    }
   })
 
   it("筛选：个人 = target_type=USER & target_id=当前用户", async () => {

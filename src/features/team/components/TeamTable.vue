@@ -9,6 +9,16 @@
     empty-description="换个关键词试试，或创建一个新团队"
     @retry="$emit('refresh')"
   >
+    <template v-if="canCreate" #empty>
+      <AppButton
+        size="sm"
+        variant="primary"
+        data-testid="empty-create-team"
+        @click="$emit('create')"
+      >
+        创建团队
+      </AppButton>
+    </template>
     <template #cell-name="{ row }">
       <div class="name-cell">
         <LongText :text="String(row.name ?? '')" />
@@ -68,7 +78,8 @@
  *
  * - 只展示契约字段：队名 / 组长 / 成员数（含队长 ≤10）/ 状态 / 创建时间；
  * - 我的团队用 me-tag + 队内角色高亮（列表排序由 useTeamList 负责置顶）；
- * - 申请/撤回按钮只由页面传 canApply（教师只读时 false）控制，不做权限推断。
+ * - 申请/撤回按钮只由页面传 canApply（教师只读时 false）控制，不做权限推断；
+ * - 空态只在 canCreate（页面传入）时给「创建团队」动作，点击派发 create 由页面开弹窗。
  */
 import { computed } from "vue"
 import AppButton from "@/shared/ui/AppButton.vue"
@@ -90,12 +101,14 @@ const props = withDefaults(
     error?: string
     pendingByTeam?: Record<string, TeamApplication>
     canApply?: boolean
+    canCreate?: boolean
   }>(),
   {
     loading: false,
     error: "",
     pendingByTeam: () => ({}),
     canApply: false,
+    canCreate: false,
   },
 )
 
@@ -104,6 +117,7 @@ defineEmits<{
   view: [team: Team]
   apply: [team: Team]
   withdraw: [team: Team]
+  create: []
 }>()
 
 const columns: TableColumn[] = [

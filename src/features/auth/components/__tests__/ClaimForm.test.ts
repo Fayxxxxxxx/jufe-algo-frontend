@@ -57,7 +57,7 @@ describe("学生认领表单（W2-16）", () => {
     expect(replace.mock.calls[0]?.[0]).toMatchObject({ path: "/login" })
   })
 
-  it("失败：名单无记录 → 提示后端 detail（404 NOT_FOUND）", async () => {
+  it("失败：名单无记录 → 人话提示 + 保留后端 detail（404 NOT_FOUND）", async () => {
     server.use(
       http.post("/api/auth/claim-registrations", () =>
         problemResponse(404, "NOT_FOUND", "名单中未找到该学号。"),
@@ -66,8 +66,21 @@ describe("学生认领表单（W2-16）", () => {
     const wrapper = mountForm()
     await fill(wrapper, VALID)
     await wrapper.find("form").trigger("submit")
-    await vi.waitFor(() => expect(wrapper.text()).toContain("名单中未找到该学号"))
+    await vi.waitFor(() =>
+      expect(wrapper.text()).toContain("没在名单里找到，请联系班助核对学号与姓名"),
+    )
+    expect(wrapper.text()).toContain("名单中未找到该学号")
+    expect(wrapper.text()).not.toContain("名单中没有这条记录")
     expect(replace).not.toHaveBeenCalled()
+  })
+
+  it("文案：学号口径只说 7/10 位都可以，密码给出「至少 10 位」规则", () => {
+    const wrapper = mountForm()
+    const text = wrapper.text()
+    expect(text).toContain("学号（7 位或 10 位都可以）")
+    expect(text).not.toContain("驱动自动归一")
+    expect(text).not.toContain("10..128")
+    expect(text).toContain("至少 10 位")
   })
 
   it("校验：密码短于 10 位 / 两次不一致 / 学号非法 都就地拦截", async () => {

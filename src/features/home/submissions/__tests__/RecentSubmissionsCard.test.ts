@@ -1,0 +1,106 @@
+/**
+ * 首页「我的提交」卡：加载 / 失败 / 空态 / 有数据。
+ * 最近 5 条（limit=5）按后端提交时间倒序；底部「查看全部」跳 /me/submissions。
+ */
+import { describe, expect, it, vi } from "vitest"
+import { mount } from "@vue/test-utils"
+import { http, HttpResponse } from "msw"
+import { server } from "@/test/msw/server"
+import { problemResponse } from "@/test/msw/handlers"
+import RecentSubmissionsCard from "../RecentSubmissionsCard.vue"
+
+const USER_ID = "01930000-0000-7000-8000-000000000101"
+
+const submission = (index: number, verdict: string) => ({
+  id: "01930000-0000-7000-8000-000000001" + String(100 + index),
+  user_id: USER_ID,
+  platform: "CODEFORCES",
+  problem_key: "190" + String(index) + "A",
+  problem_name: "测试题 " + String(index),
+  verdict,
+  language: "GNU C++17",
+  submitted_at: "2026-12-08T0" + String(index) + ":00:00Z",
+})
+
+const page = (items: Record<string, unknown>[], excluded: string[] = []) => ({
+  items,
+  availability: { history_available: excluded.length === 0, excluded_platforms: excluded },
+  self: "/api/submissions?limit=5",
+  first: "/api/submissions?limit=5",
+  prev: null,
+  next: null,
+  last: "/api/submissions?limit=5",
+})
+
+const stubs = {
+  RouterLink: { props: ["to"], template: '<a :href="String(to)" v-bind="$attrs"><slot /></a>' },
+}
+
+const items = [
+  submission(1, "AC"),
+  submission(2, "WRONG_ANSWER"),
+  submission(3, "TIME_LIMIT_EXCEEDED"),
+  submission(4, "AC"),
+  submission(5, "RUNTIME_ERROR"),
+]
+
+describe("首页我的提交卡", () => {
+  it("加载中显示加载态", async () => {
+    server.use(http.get("/api/submissions", () => HttpResponse.json(page([]))))
+    const wrapper = mount(RecentSubmissionsCard, { global: { stubs } })
+    expect(wrapper.text()).toContain("正在读取提交记录")
+    // 等请求落地再卸载，避免未完成的请求串到下一个用例的 handler
+    await vi.waitFor(() => expect(wrapper.text()).toContain("还没有提交记录"))
+    wrapper.unmount()
+  })
+
+  it("有数据：最近 5 条按返回顺序渲染，limit=5，底部查看全部跳 /me/submissions", async () => {
+    const requests: string[] = []
+    server.use(
+      http.get("/api/submissions", ({ request }) => {
+        requests.push(request.url)
+        return HttpResponse.json(page(items))
+      }),
+    )
+    const wrapper = mount(RecentSubmissionsCard, { global: { stubs } })
+    await vi.waitFor(() =>
+      expect(wrapper.findAll("[data-testid='home-submission-row']").length).toBe(5),
+    )
+    const rows = wrapper.findAll("[data-testid='home-submission-row']")
+    expect(rows[0]!.text()).toContain("1901A")
+    expect(rows[4]!.text()).toContain("1905A")
+    expect(rows[0]!.find("[data-testid='home-submission-verdict']").text()).toBe("AC")
+    expect(rows[1]!.find("[data-testid='home-submission-verdict']").text()).toBe("WA")
+    expect(new URL(requests[0]!).searchParams.get("limit")).toBe("5")
+    expect(wrapper.find('a[href="/me/submissions"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it("空态：还没有提交记录，底部仍可查看全部", async () => {
+    server.use(http.get("/api/submissions", () => HttpResponse.json(page([]))))
+    const wrapper = mount(RecentSubmissionsCard, { global: { stubs } })
+    await vi.waitFor(() => expect(wrapper.text()).toContain("还没有提交记录"))
+    expect(wrapper.find('a[href="/me/submissions"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it("失败：错误条可重试", async () => {
+    let calls = 0
+    server.use(
+      http.get("/api/submissions", () => {
+        calls += 1
+        if (calls === 1) return problemResponse(500, "INTERNAL", "提交服务暂时不可用")
+        return HttpResponse.json(page(items.slice(0, 1)))
+      }),
+    )
+    const wrapper = mount(RecentSubmissionsCard, { global: { stubs } })
+    await vi.waitFor(() => expect(wrapper.text()).toContain("提交服务暂时不可用"))
+    const retry = wrapper.findAll("button").find((button) => button.text().includes("重试"))
+    await retry!.trigger("click")
+    await vi.waitFor(() =>
+      expect(wrapper.findAll("[data-testid='home-submission-row']").length).toBe(1),
+    )
+    expect(calls).toBe(2)
+    wrapper.unmount()
+  })
+})

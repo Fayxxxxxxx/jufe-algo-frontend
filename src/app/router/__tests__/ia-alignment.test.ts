@@ -2,9 +2,10 @@
  * 附录 J 路由/菜单全量对齐（W6-01）。
  *
  * 结构断言（不起页面）：
- * - J §1/§2 的 43 个页面 + 全部路由（含 /messages/:conversationId、/dashboard/roster/:batchId）
+ * - J §1/§2 的 42 个页面 + 全部路由（含 /messages/:conversationId、/dashboard/roster/:batchId）
  *   都能被 router.resolve 命中，且不是 404 兜底；
  * - 每个页面路由都是 () => import(...) 懒加载，且没有重定向冒充页面；
+ * - 已合并的页面（/contest-calendar）保留永久 redirect，不留死链；
  * - 角色守卫统一 meta.requiresRole（staff/admin），后台 A01~A11 全部 = admin；
  * - 旧 /admin/* 全部 redirect 到 /dashboard/*（无死链）；
  * - nav.ts 的每个菜单目标都能 resolve（无死链）。
@@ -20,7 +21,7 @@ interface JPage {
   requiresRole?: "staff" | "admin"
 }
 
-/** 附录 J §1 的 43 个页面（P19/P25 各两条路由；A08 复用 P26 组件但仍是独立路由） */
+/** 附录 J §1 的页面（P19/P25 各两条路由；A08 复用 P26 组件但仍是独立路由） */
 const J_PAGES: JPage[] = [
   { id: "P01", path: "/login" },
   { id: "P02", path: "/register" },
@@ -44,7 +45,6 @@ const J_PAGES: JPage[] = [
   { id: "P19b", path: "/tasks/:id/edit" },
   { id: "P20", path: "/contests" },
   { id: "P21", path: "/contests/:id" },
-  { id: "P22", path: "/contest-calendar" },
   { id: "P23", path: "/culture" },
   { id: "P24", path: "/culture/:id" },
   { id: "P25a", path: "/culture/new" },
@@ -120,7 +120,7 @@ const ALL_ROLES: NavContext[] = [
 ]
 
 describe("附录 J 路由全量对齐（W6-01）", () => {
-  it("J 的 43 个页面路由全部存在且可 resolve 到非 404", () => {
+  it("J 的页面路由全部存在且可 resolve 到非 404", () => {
     const router = createAppRouter(createMemoryHistory())
     for (const page of J_PAGES) {
       const resolved = router.resolve(materialize(page.path))
@@ -185,6 +185,12 @@ describe("附录 J 路由全量对齐（W6-01）", () => {
       expect(target.startsWith(legacy.to.split("?")[0]), legacy.from + " → " + target).toBe(true)
     }
     expect(byPath.get("/admin/roster/:batchId")?.redirect).toBe("/dashboard/roster/:batchId")
+  })
+
+  it("已合并的页面保留永久 redirect（比赛赛历 → 比赛页赛历 tab）", () => {
+    const record = byPath.get("/contest-calendar")
+    expect(record, "/contest-calendar 缺少兼容 redirect").toBeTruthy()
+    expect(record?.redirect).toEqual({ path: "/contests", query: { tab: "calendar" } })
   })
 
   it("导航菜单的每个目标都能 resolve（无死链）", () => {

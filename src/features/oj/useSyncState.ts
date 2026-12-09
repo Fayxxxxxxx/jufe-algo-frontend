@@ -4,7 +4,7 @@
  * 数据源：GET /api/oj-accounts/{id}/sync-state（OJI），**不是 OJD 统计**。
  *
  * 三条硬要求：
- * 1) 能停：状态离开 QUEUED/RUNNING 自动停；用户点「停止轮询」也停；超过 maxAttempts 兜底停。
+ * 1) 能停：状态离开 QUEUED/RUNNING 自动停；关闭面板时 stop()；超过 maxAttempts 兜底停。
  * 2) 页面隐藏暂停、回到前台继续（不后台狂刷）。
  * 3) 失败给人话：用 problemMessage（后端 detail 优先），不吞错误。
  */
@@ -30,7 +30,7 @@ export const useSyncState = (options: SyncPollingOptions = {}) => {
   const polling = ref(false)
   const attempts = ref(0)
   const errorText = ref("")
-  /** 隐藏期间是否被挂起（UI 可提示「页面不可见时已暂停」） */
+  /** 隐藏期间是否被挂起（只影响轮询节奏，不在界面解释） */
   const pausedByHidden = ref(false)
 
   let timer: ReturnType<typeof setTimeout> | null = null
@@ -68,7 +68,7 @@ export const useSyncState = (options: SyncPollingOptions = {}) => {
     if (!polling.value || !accountId.value) return
     if (attempts.value >= maxAttempts) {
       stop()
-      errorText.value = "同步时间较长，已停止自动刷新；可稍后手动刷新查看结果。"
+      errorText.value = "同步耗时较长，可稍后点「立即刷新」查看结果。"
       return
     }
     attempts.value += 1

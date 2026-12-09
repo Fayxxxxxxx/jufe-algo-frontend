@@ -57,10 +57,12 @@
             :error="errorText"
             :pending-by-team="pendingByTeam"
             :can-apply="canApply"
+            :can-create="canCreate"
             @refresh="refresh"
             @view="viewTeam"
             @apply="openApply"
             @withdraw="openWithdraw"
+            @create="createOpen = true"
           />
           <CursorPager
             :has-prev="hasPrev"

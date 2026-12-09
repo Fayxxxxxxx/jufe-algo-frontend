@@ -25,7 +25,6 @@
     <section class="card" data-testid="training-trend">
       <div class="card-h">
         <div class="card-t">近 12 个月提交趋势</div>
-        <div class="card-s">按热力图日数据按月汇总（展示用，不改统计口径）</div>
       </div>
       <div class="card-b">
         <ErrorState
@@ -59,44 +58,67 @@
         </template>
       </div>
     </section>
+
+    <PlatformStatsCard
+      :platforms="platforms"
+      :loading="platformsLoading"
+      :error-text="platformsError"
+      @retry="loadPlatforms"
+      @bind="goBind"
+    />
   </section>
 </template>
 
 <script setup lang="ts">
 /**
- * 训练页（P05）：热力图与趋势。
+ * 训练页（P05）：战报、热力图、趋势、平台维度竖排一页。
  *
- * - 数据只来自 OJD 的 statistics / heatmap；趋势是「同一份 heatmap days 的按月展示」，
- *   不引入第二套统计口径（力扣日 AC 不可用时只按提交数汇总，并在注脚说明）。
- * - 五态：加载（各卡内）、错误（卡内重试）、空（空态 + 出口）、无权限（接口 403 由卡内错误态给提示）、
- *   长文本（标题/说明 title）。
+ * - 数据只来自 OJD 的 statistics / heatmap / platforms；趋势是「同一份 heatmap days 的按月展示」，
+ *   不引入第二套统计口径。
+ * - 各块保留自己的五态与刷新入口：加载/错误（卡内重试）/空（空态 + 出口）/无权限
+ *   （接口 403 由卡内错误态给提示）/长文本（标题/说明 title）。
  */
 import { computed, onMounted } from "vue"
+import { useRouter } from "vue-router"
 import { useAuthStore } from "@/shared/stores/auth"
 import AppButton from "@/shared/ui/AppButton.vue"
 import EmptyState from "@/shared/ui/states/EmptyState.vue"
 import ErrorState from "@/shared/ui/states/ErrorState.vue"
 import LoadingState from "@/shared/ui/states/LoadingState.vue"
 import PageHeader from "@/shared/ui/PageHeader.vue"
-import { StatsHeatmapCard, StatsSummaryCard, useUserStats } from "@/features/stats"
-import { heatmapAcUnavailable } from "@/features/stats"
+import {
+  PlatformStatsCard,
+  StatsHeatmapCard,
+  StatsSummaryCard,
+  useUserStats,
+} from "@/features/stats"
 
 const auth = useAuthStore()
+const router = useRouter()
 const {
   statistics,
   statisticsLoading,
   statisticsError,
+  platforms,
+  platformsLoading,
+  platformsError,
   heatmap,
   heatmapLoading,
   heatmapError,
   heatmapMode,
   loadStatistics,
+  loadPlatforms,
   loadHeatmap,
   loadAll,
 } = useUserStats(() => auth.user?.id ?? null)
 
 const crumbs = [{ label: "训练" }]
-const loadingAll = computed(() => statisticsLoading.value || heatmapLoading.value)
+const loadingAll = computed(
+  () => statisticsLoading.value || platformsLoading.value || heatmapLoading.value,
+)
+const goBind = (): void => {
+  void router.push("/me/oj")
+}
 
 interface TrendMonth {
   key: string
@@ -134,15 +156,7 @@ const barHeight = (submits: number): string => {
 }
 const totalSubmits = computed(() => trend.value.reduce((sum, item) => sum + item.submits, 0))
 const trendSummary = computed(
-  () =>
-    "近 " +
-    trend.value.length +
-    " 个月合计提交 " +
-    totalSubmits.value +
-    " 次" +
-    (heatmapAcUnavailable(heatmap.value?.availability)
-      ? "；力扣每日 AC 明细不可用，趋势按提交数展示"
-      : ""),
+  () => "近 " + trend.value.length + " 个月合计提交 " + totalSubmits.value + " 次",
 )
 
 const reload = (): void => {

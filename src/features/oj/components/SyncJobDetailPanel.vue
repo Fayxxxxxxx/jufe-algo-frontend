@@ -8,7 +8,7 @@
     <div class="body">
       <ErrorState
         v-if="pollError"
-        title="轮询失败"
+        title="同步作业读取失败"
         :message="pollError"
         @retry="$emit('refresh')"
       />
@@ -21,10 +21,6 @@
             syncJobStatusText(job.status)
           }}</span>
           <span class="muted">{{ job.platform ? platformLabelOf(job.platform) : "全部平台" }}</span>
-          <span v-if="polling" class="muted" data-testid="polling-hint">
-            每 {{ pollIntervalSeconds }} 秒自动刷新
-            <template v-if="pausedByHidden">（页面不可见已暂停）</template>
-          </span>
         </div>
 
         <dl class="rows">
@@ -46,35 +42,29 @@
           </div>
         </dl>
 
-        <p v-if="job.error_message || job.error_code" class="bad" data-testid="job-error">
-          {{ job.error_message || job.error_code }}
-        </p>
+        <p v-if="failureText" class="bad" data-testid="job-error">{{ failureText }}</p>
       </template>
     </div>
     <template #footer>
       <AppButton size="sm" :disabled="polling" @click="$emit('refresh')">立即刷新</AppButton>
-      <AppButton
-        v-if="polling"
-        size="sm"
-        variant="ghost"
-        data-testid="stop-polling"
-        @click="$emit('stop')"
-      >
-        停止轮询
-      </AppButton>
       <AppButton size="sm" variant="primary" @click="$emit('close')">关闭</AppButton>
     </template>
   </AppModal>
 </template>
 
 <script setup lang="ts">
-/** 同步作业详情/轮询面板（W3e-06）：耗时与错误码统一口径，未完成显示「—」 */
+/**
+ * 同步作业详情面板（W3e-06）：耗时与失败原因统一口径，未完成显示「—」；
+ * 只呈现作业状态与失败原因，不在界面上解释轮询/自动刷新。
+ */
+import { computed } from "vue"
 import AppButton from "@/shared/ui/AppButton.vue"
 import AppModal from "@/shared/ui/AppModal.vue"
 import ErrorState from "@/shared/ui/states/ErrorState.vue"
 import LoadingState from "@/shared/ui/states/LoadingState.vue"
 import { formatMonthDayTime } from "@/shared/utils/datetime"
 import { platformLabelOf } from "@/shared/utils/platform"
+import { syncFailureText } from "../constants"
 import {
   syncJobDurationText,
   syncJobKindText,
@@ -83,7 +73,7 @@ import {
 } from "../useSyncJobs"
 import type { SyncJob } from "../api"
 
-withDefaults(
+const props = withDefaults(
   defineProps<{
     open: boolean
     job: SyncJob | null
@@ -96,6 +86,10 @@ withDefaults(
 )
 
 defineEmits<{ close: []; refresh: []; stop: [] }>()
+
+const failureText = computed(() =>
+  syncFailureText(props.job?.error_message || props.job?.error_code),
+)
 </script>
 
 <style scoped>

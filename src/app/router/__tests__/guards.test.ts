@@ -144,6 +144,28 @@ describe("文化审核 staff 守卫（W5）", () => {
   })
 })
 
+describe("比赛赛历并入比赛页（旧链接不留死链）", () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+  })
+
+  it("/contest-calendar → /contests?tab=calendar", async () => {
+    mockSession("STUDENT")
+    const router = buildRouter()
+    await router.push("/contest-calendar")
+    expect(router.currentRoute.value.name).toBe("Contests")
+    expect(router.currentRoute.value.path).toBe("/contests")
+    expect(router.currentRoute.value.query.tab).toBe("calendar")
+  })
+
+  it("未登录访问 /contest-calendar 也先完成合并再跳登录（redirect 指回比赛页）", async () => {
+    const router = buildRouter()
+    await router.push("/contest-calendar")
+    expect(router.currentRoute.value.name).toBe("Login")
+    expect(router.currentRoute.value.query.redirect).toBe("/contests?tab=calendar")
+  })
+})
+
 describe("我的导出（W5）", () => {
   beforeEach(() => {
     setActivePinia(createPinia())
@@ -233,13 +255,7 @@ describe("任务与团队路由（W4）", () => {
     expect(teamsRouter.currentRoute.value.query.redirect).toBe("/teams")
   })
 
-  it("学生可进 /tasks/new、/teams/applications 与 /teams/:id（登录即可）", async () => {
-    mockSession("STUDENT")
-    const newTaskRouter = buildRouter()
-    await newTaskRouter.push("/tasks/new")
-    expect(newTaskRouter.currentRoute.value.name).toBe("TaskNew")
-
-    setActivePinia(createPinia())
+  it("学生可进 /teams/applications 与 /teams/:id（登录即可）", async () => {
     mockSession("STUDENT")
     const applicationsRouter = buildRouter()
     await applicationsRouter.push("/teams/applications")
@@ -250,6 +266,33 @@ describe("任务与团队路由（W4）", () => {
     const detailRouter = buildRouter()
     await detailRouter.push("/teams/0193e000-0000-7000-8000-000000000001")
     expect(detailRouter.currentRoute.value.name).toBe("TeamDetail")
+  })
+
+  it("学生访问 /tasks/new 与 /tasks/:id/edit → /403（requiresRole=staff）", async () => {
+    for (const path of ["/tasks/new", "/tasks/0193e000-0000-7000-8000-000000000001/edit"]) {
+      setActivePinia(createPinia())
+      mockSession("STUDENT")
+      const router = buildRouter()
+      await router.push(path)
+      expect(router.currentRoute.value.name).toBe("Forbidden")
+      expect(router.currentRoute.value.query.reason).toBe("staff")
+    }
+  })
+
+  it("助教 / 教师 / 管理员可进 /tasks/new 与 /tasks/:id/edit（staff 能力不变）", async () => {
+    const cases = [
+      ["/tasks/new", "TaskNew"],
+      ["/tasks/0193e000-0000-7000-8000-000000000001/edit", "TaskEdit"],
+    ] as const
+    for (const role of ["ASSISTANT", "TEACHER", "ADMIN"]) {
+      for (const [path, name] of cases) {
+        setActivePinia(createPinia())
+        mockSession(role)
+        const router = buildRouter()
+        await router.push(path)
+        expect(router.currentRoute.value.name).toBe(name)
+      }
+    }
   })
 
   it("学生 / 教师访问 /admin/tasks 与 /admin/teams → /403（后台只放管理员）", async () => {

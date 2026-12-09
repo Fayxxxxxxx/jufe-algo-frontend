@@ -2,7 +2,7 @@
  * W6-06：AppTable 单元格口径（null/对象/自定义插槽/内嵌五态/重试）。
  * 断言用户可见文本与事件，不断言内部实现。
  */
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 import { h } from "vue"
 import { mount } from "@vue/test-utils"
 import AppTable from "@/shared/ui/AppTable.vue"
@@ -65,5 +65,34 @@ describe("AppTable（W6-06）", () => {
     const empty = mount(AppTable, { props: { columns: COLUMNS, rows: [] } })
     expect(empty.text()).toContain("暂无数据")
     expect(empty.findAll("tbody tr")).toHaveLength(1)
+  })
+
+  it("默认空态保持 compact：只给标题，不渲染动作区", () => {
+    const wrapper = mount(AppTable, {
+      props: { columns: COLUMNS, rows: [], emptyTitle: "还没有数据" },
+    })
+    expect(wrapper.text()).toContain("还没有数据")
+    expect(wrapper.find(".empty").classes()).toContain("compact")
+    expect(wrapper.find(".act").exists()).toBe(false)
+  })
+
+  it("#empty 插槽：渲染非紧凑空态，标题/说明保留，动作区放调用方按钮", async () => {
+    const onCreate = vi.fn()
+    const wrapper = mount(AppTable, {
+      props: {
+        columns: COLUMNS,
+        rows: [],
+        emptyTitle: "还没有团队",
+        emptyDescription: "换个关键词试试，或创建一个新团队",
+      },
+      slots: {
+        empty: () => h("button", { class: "empty-cta", onClick: onCreate }, "创建团队"),
+      },
+    })
+    expect(wrapper.find(".empty").classes()).not.toContain("compact")
+    expect(wrapper.text()).toContain("还没有团队")
+    expect(wrapper.text()).toContain("换个关键词试试")
+    await wrapper.find("button.empty-cta").trigger("click")
+    expect(onCreate).toHaveBeenCalledTimes(1)
   })
 })

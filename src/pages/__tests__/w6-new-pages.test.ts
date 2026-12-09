@@ -10,7 +10,7 @@ import { mount, flushPromises } from "@vue/test-utils"
 import { createPinia, setActivePinia } from "pinia"
 import { http, HttpResponse } from "msw"
 import { server } from "@/test/msw/server"
-import { problemResponse, USER_STATISTICS, HEATMAP } from "@/test/msw/handlers"
+import { problemResponse, USER_STATISTICS, HEATMAP, PLATFORM_STATS } from "@/test/msw/handlers"
 import { useAuthStore } from "@/shared/stores/auth"
 
 const routerState = vi.hoisted(() => ({
@@ -147,7 +147,7 @@ const SUBMISSION = {
 describe("P05 训练页 /training", () => {
   beforeEach(() => setActivePinia(createPinia()))
 
-  it("成功：战报 + 热力图 + 月度趋势（趋势注脚说明力扣仅汇总）", async () => {
+  it("成功：战报 + 热力图 + 月度趋势 + 平台维度，竖排四块", async () => {
     seed()
     server.use(
       http.get("/api/users/:id/statistics", () => HttpResponse.json(USER_STATISTICS)),
@@ -161,27 +161,72 @@ describe("P05 训练页 /training", () => {
           ],
         }),
       ),
+      http.get("/api/users/:id/statistics/platforms", () => HttpResponse.json(PLATFORM_STATS)),
     )
     const wrapper = mountPage(TrainingPage)
     await vi.waitFor(() => expect(wrapper.findAll(".bar").length).toBe(2))
     expect(wrapper.text()).toContain("近 12 个月提交趋势")
     expect(wrapper.text()).toContain("近 2 个月合计提交 15 次")
-    expect(wrapper.text()).toContain("力扣每日 AC 明细不可用")
+    // 卡头注释已删除；趋势只留数据摘要
+    expect(wrapper.text()).not.toContain("按热力图日数据按月汇总")
+    // 四块竖排顺序：战报 → 热力图 → 趋势 → 平台维度
+    expect(wrapper.findAll(".card-t").map((node) => node.text())).toEqual([
+      "刷题战报",
+      "近 365 天热力图",
+      "近 12 个月提交趋势",
+      "平台维度",
+    ])
+    await vi.waitFor(() => expect(wrapper.text()).toContain("仅汇总"))
+    const platformCard = wrapper.find('[data-testid="stats-platforms"]')
+    expect(platformCard.findAll("th").map((th) => th.text())).toEqual([
+      "平台",
+      "绑定",
+      "AC",
+      "提交",
+    ])
+    expect(platformCard.text()).not.toContain("每日明细")
+    expect(platformCard.text()).not.toContain("力扣只有生涯汇总")
     wrapper.unmount()
   })
 
-  it("错误：统计 500 → ErrorState + 重试（热力图/趋势不受影响）", async () => {
+  it("错误：统计 500 → ErrorState + 重试（热力图/趋势/平台不受影响）", async () => {
     seed()
     server.use(
       http.get("/api/users/:id/statistics", () =>
         problemResponse(500, "INTERNAL", "统计服务暂时不可用"),
       ),
       http.get("/api/users/:id/statistics/heatmap", () => HttpResponse.json(HEATMAP)),
+      http.get("/api/users/:id/statistics/platforms", () => HttpResponse.json(PLATFORM_STATS)),
     )
     const wrapper = mountPage(TrainingPage)
     await vi.waitFor(() => expect(wrapper.text()).toContain("统计服务暂时不可用"))
     expect(wrapper.text()).toContain("重试")
     await vi.waitFor(() => expect(wrapper.text()).toContain("近 12 个月提交趋势"))
+    await vi.waitFor(() => expect(wrapper.text()).toContain("平台维度"))
+    expect(wrapper.text()).toContain("力扣")
+    wrapper.unmount()
+  })
+
+  it("平台空态：点「去绑定 OJ」跳转 OJ 绑定页", async () => {
+    seed()
+    let platformRequests = 0
+    server.use(
+      http.get("/api/users/:id/statistics", () => HttpResponse.json(USER_STATISTICS)),
+      http.get("/api/users/:id/statistics/heatmap", () => HttpResponse.json(HEATMAP)),
+      http.get("/api/users/:id/statistics/platforms", () => {
+        platformRequests += 1
+        return HttpResponse.json({ items: [] })
+      }),
+    )
+    const wrapper = mountPage(TrainingPage)
+    await vi.waitFor(() => expect(platformRequests).toBe(1))
+    const platformCard = wrapper.find('[data-testid="stats-platforms"]')
+    await vi.waitFor(() => expect(platformCard.text()).not.toContain("正在读取平台统计"))
+    expect(platformCard.text()).toContain("还没有绑定账号")
+    const bind = wrapper.findAll("button").find((button) => button.text().includes("去绑定 OJ"))
+    expect(bind).toBeTruthy()
+    await bind!.trigger("click")
+    expect(routerState.push).toHaveBeenCalledWith("/me/oj")
     wrapper.unmount()
   })
 })
@@ -287,14 +332,89 @@ describe("P10 我的提交 /me/submissions", () => {
 })
 
 describe("P09 插件安装说明 /userscript", () => {
-  it("展示版本/协议要求，且页面不写死 IP", async () => {
+  it("三步照着做：商店链接 / 脚本下载 / 回本站授权，且不再出现版本与协议细节", () => {
     const wrapper = mountPage(UserscriptHelpPage)
-    expect(wrapper.text()).toContain("插件安装说明")
-    expect(wrapper.text()).toContain("0.3.0")
-    expect(wrapper.text()).toContain("0.2.0")
-    expect(wrapper.text()).toContain("插件协议版本")
-    expect(wrapper.text()).not.toContain("47.98")
-    expect(wrapper.text()).not.toContain("https://47.")
+    const text = wrapper.text()
+    expect(text).toContain("插件安装说明")
+    expect(text).toContain("洛谷")
+    expect(text).toContain("QOJ")
+    expect(text).toContain("安装 Tampermonkey")
+    expect(text).toContain("安装同步脚本")
+    expect(text).toContain("回本站完成授权")
+    expect(text).toContain("插件不读取你的 Cookie 和密码，只上报提交记录。")
+
+    const chrome = wrapper.find('[data-testid="userscript-chrome-link"]')
+    expect(chrome.attributes("href")).toContain("chromewebstore.google.com")
+    expect(chrome.attributes("href")).toContain("dhdgffkkebhmkfjojejmpbldmpobfkfo")
+    expect(chrome.attributes("target")).toBe("_blank")
+    expect(chrome.attributes("rel")).toContain("noopener")
+    const edge = wrapper.find('[data-testid="userscript-edge-link"]')
+    expect(edge.attributes("href")).toContain("microsoftedge.microsoft.com")
+    expect(edge.attributes("href")).toContain("iikmkjmpaadaobahmlepeloendndfphd")
+
+    const download = wrapper.find('[data-testid="userscript-download-link"]')
+    expect(download.attributes("href")).toBe("/userscript/jufe-algo-sync.user.js")
+    expect(wrapper.find('[data-testid="userscript-install"]').text()).toContain("安装同步脚本")
+    expect(wrapper.find('[data-testid="userscript-oj-link"]').attributes("href")).toBe("/me/oj")
+
+    // 发布说明书内容（版本 / 协议 / 域名表 / PKCE / GM 存储 / claim code / 状态码 / 文档编号）全部下线
+    for (const removed of [
+      "0.3.0",
+      "0.1.5",
+      "0.2.0",
+      "插件协议版本",
+      "PKCE",
+      "claim",
+      "GM 存储",
+      "API 基址",
+      "426",
+      "401",
+      "429",
+      "§",
+      "luogu.com.cn",
+      "qoj.ac",
+      "47.98",
+    ]) {
+      expect(text, "页面不应再出现：" + removed).not.toContain(removed)
+    }
+    wrapper.unmount()
+  })
+
+  it("大按钮直接打开脚本安装地址（Tampermonkey 接管安装）", async () => {
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {})
+    const wrapper = mountPage(UserscriptHelpPage)
+
+    await wrapper.find('[data-testid="userscript-install"]').trigger("click")
+
+    // AppButton 在测试里是 stub：点击既走 $attrs 透传又 $emit，会触发两次；
+    // 生产组件只透传一次。这里只要求每次点击打开的地址都是脚本安装地址。
+    expect(clickSpy).toHaveBeenCalled()
+    for (const anchor of clickSpy.mock.instances) {
+      expect((anchor as unknown as HTMLAnchorElement).href).toContain(
+        "/userscript/jufe-algo-sync.user.js",
+      )
+    }
+
+    wrapper.unmount()
+  })
+
+  it("折叠区答授权失败：过期重新授权 / 版本过旧重装 / 太频繁稍后再试", async () => {
+    const wrapper = mountPage(UserscriptHelpPage)
+    const toggle = wrapper.find('[data-testid="userscript-faq-toggle"]')
+    const fold = wrapper.find('[data-testid="userscript-faq"] .fold')
+
+    expect(toggle.attributes("aria-expanded")).toBe("false")
+    expect(fold.classes()).not.toContain("open")
+
+    await toggle.trigger("click")
+    expect(toggle.attributes("aria-expanded")).toBe("true")
+    expect(fold.classes()).toContain("open")
+
+    const text = wrapper.text()
+    expect(text).toContain("授权失败怎么办")
+    expect(text).toContain("授权已过期")
+    expect(text).toContain("脚本版本过旧")
+    expect(text).toContain("操作太频繁")
     wrapper.unmount()
   })
 })
@@ -413,7 +533,7 @@ describe("A11 运维与系统 /dashboard/system", () => {
       ),
     )
     const wrapper = mountPage(AdminSystemPage)
-    await vi.waitFor(() => expect(wrapper.text()).toContain("没有拿到后端 JSON"))
+    await vi.waitFor(() => expect(wrapper.text()).toContain("暂时无法获取服务状态"))
     expect(wrapper.find('[data-testid="system-health-status"]').text()).not.toBe("正常")
     wrapper.unmount()
   })
@@ -458,12 +578,12 @@ describe("A08 后台文化审核 / A10 后台公告", () => {
     const wrapper = mountPage(AdminCulturePage)
     await vi.waitFor(() => expect(wrapper.text()).toContain(CULTURE_ITEM.title))
     expect(wrapper.text()).toContain("文化审核台")
-    expect(wrapper.text()).toContain("同一个审核组件")
+    expect(wrapper.text()).toContain("通过即发布")
     await flushPromises()
     wrapper.unmount()
   })
 
-  it("A10 复用公告列表，渲染公告与 staff 动作", async () => {
+  it("A10 公告管理：渲染公告与 staff 动作", async () => {
     seed("ADMIN")
     const bulletin = {
       id: "01930000-0000-7b00-8000-000000000001",
@@ -482,7 +602,6 @@ describe("A08 后台文化审核 / A10 后台公告", () => {
     const wrapper = mountPage(AdminBulletinsPage)
     await vi.waitFor(() => expect(wrapper.text()).toContain(bulletin.title))
     expect(wrapper.find('[data-testid="bulletin-new"]').exists()).toBe(true)
-    expect(wrapper.text()).toContain("后台公告管理复用 P28")
     wrapper.unmount()
   })
 })

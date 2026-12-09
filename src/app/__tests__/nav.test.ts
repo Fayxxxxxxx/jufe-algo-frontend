@@ -139,7 +139,6 @@ describe("菜单覆盖附录 J 的静态入口", () => {
       "/teams",
       "/tasks",
       "/contests",
-      "/contest-calendar",
       "/culture",
       "/culture/review",
       "/bulletins",
@@ -154,6 +153,12 @@ describe("菜单覆盖附录 J 的静态入口", () => {
     ]) {
       expect(all, "菜单没有覆盖 " + path).toContain(path)
     }
+  })
+
+  it("比赛赛历已并入比赛页：侧栏只留「比赛」，不再单列赛历", () => {
+    const routes = routesOf("STUDENT")
+    expect(routes).toContain("/contests")
+    expect(routes).not.toContain("/contest-calendar")
   })
 
   it("所有菜单目标都是站内绝对路径（配合路由对齐测试查死链）", () => {

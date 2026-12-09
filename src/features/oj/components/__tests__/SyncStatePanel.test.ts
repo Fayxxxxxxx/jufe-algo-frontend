@@ -1,5 +1,6 @@
 /**
- * W6-06：同步状态面板（进行中给轮询提示/停止按钮、失败给终态说明、加载与错误态）。
+ * 同步状态面板：只呈现当前状态 / 上次成功 / 失败原因（人话），
+ * 不解释轮询、自动刷新、页面隐藏暂停等实现细节。
  */
 import { beforeEach, describe, expect, it } from "vitest"
 import { nextTick } from "vue"
@@ -18,61 +19,62 @@ const mountPanel = (props: Record<string, unknown> = {}) =>
       meta,
       state: SYNC_STATE_RUNNING,
       loading: false,
-      polling: true,
-      pausedByHidden: false,
       errorText: "",
       ...props,
     },
   })
 
-describe("同步状态面板（W6-06）", () => {
+describe("同步状态面板", () => {
   beforeEach(() => {
     document.body.style.overflow = ""
   })
 
-  it("进行中：显示状态/模式/进度标记/待全量/抓取条数，并说明每 2 秒刷新", async () => {
+  it("进行中：显示状态、同步方式与上次成功，不解释轮询节奏", async () => {
     const wrapper = mountPanel()
     await nextTick()
     expect(document.body.textContent).toContain("同步中")
     expect(document.body.textContent).toContain("服务端抓取")
-    expect(document.body.textContent).toContain("page-3")
-    expect(document.body.textContent).toContain("否")
-    expect(document.body.textContent).toContain("40")
-    expect(document.body.textContent).toContain("每 2 秒自动刷新一次")
-    const stop = document.querySelector("[data-testid='stop-polling']") as HTMLButtonElement
-    expect(stop).toBeTruthy()
-    stop.dispatchEvent(new MouseEvent("click", { bubbles: true }))
-    await nextTick()
-    expect(wrapper.emitted("stop")).toHaveLength(1)
-    wrapper.unmount()
-  })
-
-  it("失败态：展示 last_error 与「不会自动重试」，不再显示自动刷新/停止按钮", async () => {
-    const wrapper = mountPanel({ state: SYNC_STATE_FAILED, polling: false })
-    await nextTick()
-    expect(document.body.textContent).toContain("同步失败")
-    expect(document.querySelector("[data-testid='sync-error']")?.textContent).toContain("人机验证")
-    expect(document.body.textContent).toContain("不会自动重试")
-    expect(document.body.textContent).not.toContain("每 2 秒自动刷新")
+    expect(document.body.textContent).toContain("上次成功")
+    expect(document.body.textContent).not.toContain("自动刷新")
+    expect(document.body.textContent).not.toContain("轮询")
+    expect(document.body.textContent).not.toContain("页面不可见")
     expect(document.querySelector("[data-testid='stop-polling']")).toBeNull()
     wrapper.unmount()
   })
 
-  it("页面隐藏时提示已暂停；加载中/错误态分别渲染占位与重试", async () => {
-    const paused = mountPanel({ pausedByHidden: true })
+  it("失败态：失败原因给人话，不出现「自动重试」与 HTTP 码", async () => {
+    const wrapper = mountPanel({
+      state: { ...SYNC_STATE_FAILED, last_error: "上游返回 HTTP 502，已停止自动重试。" },
+    })
     await nextTick()
-    expect(document.querySelector("[data-testid='paused-hint']")?.textContent).toContain(
-      "已暂停自动刷新",
-    )
-    paused.unmount()
+    expect(document.body.textContent).toContain("同步失败")
+    const reason = document.querySelector("[data-testid='sync-error']")
+    expect(reason?.textContent).toContain("失败原因")
+    expect(reason?.textContent).toContain("请稍后重试")
+    expect(reason?.textContent).not.toContain("HTTP")
+    expect(reason?.textContent).not.toContain("502")
+    expect(reason?.textContent).not.toContain("自动重试")
+    expect(document.querySelector("[data-testid='stop-polling']")).toBeNull()
+    wrapper.unmount()
+  })
 
+  it("失败态：插件同步的机器码转成中文，不直接露码", async () => {
+    const wrapper = mountPanel({
+      state: { ...SYNC_STATE_FAILED, last_error: "page_limit" },
+    })
+    await nextTick()
+    const reason = document.querySelector("[data-testid='sync-error']")
+    expect(reason?.textContent).toContain("页数超过上限")
+    expect(reason?.textContent).not.toContain("page_limit")
+    wrapper.unmount()
+  })
+
+  it("加载中/读取失败分别渲染占位与重试", async () => {
     const loading = mountPanel({ state: null, loading: true })
     await nextTick()
     expect(document.body.textContent).toContain("正在读取同步状态")
     loading.unmount()
-  })
 
-  it("读取失败：给错误条，重试派发 refresh", async () => {
     const wrapper = mountPanel({ state: null, loading: false, errorText: "同步状态服务不可用" })
     await nextTick()
     expect(document.body.textContent).toContain("同步状态读取失败")

@@ -2,6 +2,7 @@
  * W6-06：排行榜表格（null 周增量 → 「—」、空态、错误重试）。
  */
 import { describe, expect, it } from "vitest"
+import { h } from "vue"
 import { mount } from "@vue/test-utils"
 import RankingTable from "../RankingTable.vue"
 import { rankingsPage } from "@/test/msw/handlers"
@@ -24,11 +25,23 @@ describe("排行榜表格（W6-06）", () => {
     wrapper.unmount()
   })
 
-  it("空列表给空态；错误态给重试并派发 retry", async () => {
+  it("空列表给空态；有 #empty 插槽时由页面补动作（不传则保持 compact）", () => {
     const empty = mount(RankingTable, { props: { rows: [] } })
-    expect(empty.text()).toContain("榜单暂无数据")
+    expect(empty.text()).toContain("还没有排名数据")
+    expect(empty.find(".empty").classes()).toContain("compact")
     empty.unmount()
 
+    const withAction = mount(RankingTable, {
+      props: { rows: [] },
+      slots: { empty: () => h("button", { class: "refresh-rank" }, "刷新") },
+    })
+    expect(withAction.text()).toContain("还没有排名数据")
+    expect(withAction.find(".empty").classes()).not.toContain("compact")
+    expect(withAction.find("button.refresh-rank").exists()).toBe(true)
+    withAction.unmount()
+  })
+
+  it("错误态给重试并派发 retry", async () => {
     const failed = mount(RankingTable, { props: { rows: [], errorText: "榜单服务暂时不可用" } })
     expect(failed.text()).toContain("榜单服务暂时不可用")
     const retry = failed.findAll("button").find((button) => button.text().includes("重试"))

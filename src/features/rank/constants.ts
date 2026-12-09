@@ -12,6 +12,20 @@ export const rankScopeText = (scope?: string | null): string => {
   return RANK_SCOPE_TEXT[key] ?? (key || "—")
 }
 
+/** 范围下拉的文案：这是「我的」视角，不再让人手填 UUID */
+export const RANK_SCOPE_OPTION_TEXT: Record<RankingScope, string> = {
+  GLOBAL: "全站",
+  CLASS: "我的班级",
+  TEAM: "我的团队",
+}
+
+/** 范围下拉项：value 是接口枚举，scopeId 是选中后要带的 scope_id（全站为空串） */
+export interface RankScopeOption {
+  value: RankingScope
+  label: string
+  scopeId: string
+}
+
 export const RANK_PERIOD_TEXT: Record<string, string> = {
   CAREER: "生涯",
   WEEK: "本周",

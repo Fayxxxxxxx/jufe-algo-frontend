@@ -35,6 +35,7 @@ export {
   syncStatusText,
   syncStatusTone,
   syncModeText,
+  syncFailureText,
   isSyncing,
   authStatusText,
   authStatusTone,

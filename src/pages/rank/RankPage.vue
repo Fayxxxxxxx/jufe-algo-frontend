@@ -18,20 +18,10 @@
             data-testid="rank-scope"
             @change="onScope(($event.target as HTMLSelectElement).value)"
           >
-            <option value="GLOBAL">全站</option>
-            <option value="CLASS">班级</option>
-            <option value="TEAM">团队</option>
+            <option v-for="option in scopeOptions" :key="option.value" :value="option.value">
+              {{ option.label }}
+            </option>
           </select>
-        </label>
-
-        <label v-if="scope !== 'GLOBAL'" class="fld grow">
-          <span>{{ scope === "CLASS" ? "班级 ID" : "团队 ID" }}</span>
-          <input
-            :value="scopeId"
-            data-testid="rank-scope-id"
-            placeholder="粘贴班级/团队 UUID"
-            @change="onScopeId(($event.target as HTMLInputElement).value)"
-          />
         </label>
 
         <label class="fld">
@@ -65,7 +55,11 @@
           :loading="loading"
           :error-text="cursorError ? '' : errorText"
           @retry="refresh"
-        />
+        >
+          <template #empty>
+            <AppButton size="sm" data-testid="empty-refresh-rank" @click="refresh">刷新</AppButton>
+          </template>
+        </RankingTable>
         <CursorPager
           :has-prev="hasPrev"
           :has-next="hasNext"
@@ -88,11 +82,12 @@
 
 <script setup lang="ts">
 /**
- * 排行榜页（W3e-04，P13 /rank）。
+ * 排行榜页（P13 /rank）。
  *
+ * - 范围用下拉选：全站 / 我的班级 / 我的团队；后两项的 scope_id 取自本人资料与团队，
+ *   拿不到就不出现在下拉里（不摆点了必报错的壳），也不再有手填 UUID 的输入框；
  * - 翻页只用 cursor（游标来自上一页 next 链接，原样回传）；
- * - 非法游标 400 → 「游标已失效」人话 + 「回到第一页重试」（不静默、不自动狂重试）；
- * - scope=CLASS/TEAM 需要 scope_id，缺了就只发不带 scope_id 的请求（后端 400 → 提示补 ID）。
+ * - 非法游标 400 → 「游标已失效」人话 + 「回到第一页重试」（不静默、不自动狂重试）。
  */
 import { computed, onMounted, ref } from "vue"
 import { ExportDialog } from "@/features/exports"
@@ -118,23 +113,23 @@ const {
   loading,
   errorText,
   cursorError,
+  scopeOptions,
   hasNext,
   hasPrev,
   depth,
   load,
   refresh,
+  loadScopeOptions,
   applyFilters,
   goNext,
   goPrev,
   recover,
 } = useRankings()
 
+/** 切范围：scope_id 从下拉项里取（全站不带 scope_id） */
 const onScope = (value: string): void => {
-  void applyFilters({ scope: value as RankingScope, scopeId: "" })
-}
-
-const onScopeId = (value: string): void => {
-  void applyFilters({ scopeId: value.trim() })
+  const option = scopeOptions.value.find((item) => item.value === value)
+  void applyFilters({ scope: value as RankingScope, scopeId: option?.scopeId ?? "" })
 }
 
 const onPeriod = (value: string): void => {
@@ -143,6 +138,7 @@ const onPeriod = (value: string): void => {
 
 onMounted(() => {
   void load()
+  void loadScopeOptions()
 })
 </script>
 
@@ -175,12 +171,7 @@ onMounted(() => {
   color: var(--ink-2);
   min-width: 140px;
 }
-.fld.grow {
-  flex: 1;
-  min-width: 240px;
-}
-select,
-input {
+select {
   height: 34px;
   padding: 0 10px;
   border: 1px solid var(--line);

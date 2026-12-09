@@ -56,7 +56,6 @@ export const NAV_SECTIONS: NavSection[] = [
       { key: "tasks", label: "任务", route: "/tasks", badge: "task" },
       { key: "teams", label: "团队", route: "/teams", badge: "team" },
       { key: "contests", label: "比赛", route: "/contests" },
-      { key: "contest-calendar", label: "比赛赛历", route: "/contest-calendar" },
     ],
   },
   {

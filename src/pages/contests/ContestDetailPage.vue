@@ -9,14 +9,14 @@
         >
       </PageHeader>
 
-      <ErrorState v-if="errorText" title="站内榜加载失败" :message="errorText" @retry="load" />
+      <ErrorState v-if="errorText" title="排行榜加载失败" :message="errorText" @retry="load" />
 
       <div v-else class="card">
         <div class="card-b">
-          <LoadingState v-if="loading" title="正在读取站内榜" subtitle="" :height="120" />
+          <LoadingState v-if="loading" title="正在读取排行榜" subtitle="" :height="120" />
           <EmptyState
             v-else-if="!matrix"
-            title="还没有站内榜数据"
+            title="还没有排行榜数据"
             description="这场比赛可能还没有本站用户提交"
             icon="inbox"
           />
@@ -29,7 +29,7 @@
 
 <script setup lang="ts">
 /**
- * 比赛站内榜（W3e-05，P21 /contests/:id）。
+ * 比赛排行榜（P21 /contests/:id）。
  *
  * 契约要点：official_rank_available=false 时 official_rank 为 **null**；
  * 本页经 ContestMatrixTable 统一渲染成「—」，绝不 fallback 成 0。
@@ -45,7 +45,7 @@ import NoPermission from "@/shared/ui/states/NoPermission.vue"
 import { problemMessage } from "@/shared/api/problem"
 import PageHeader from "@/shared/ui/PageHeader.vue"
 
-const crumbs = [{ label: "比赛", to: "/contests" }, { label: "比赛站内榜" }]
+const crumbs = [{ label: "比赛", to: "/contests" }, { label: "比赛排行榜" }]
 
 const route = useRoute()
 const contestId = computed(() => String(route.params.id ?? ""))

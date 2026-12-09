@@ -24,58 +24,22 @@
         <div class="head">
           <span class="st" :class="tone">{{ statusText }}</span>
           <span class="mode">{{ syncModeText(state.mode) }}</span>
-          <span v-if="paused" class="muted" data-testid="paused-hint"
-            >页面不可见时已暂停自动刷新</span
-          >
         </div>
 
         <dl class="rows">
           <div class="row">
-            <dt>进度标记</dt>
-            <dd class="mono">{{ state.checkpoint || "—" }}</dd>
-          </div>
-          <div class="row">
-            <dt>待全量同步</dt>
-            <dd>{{ state.pending_full_sync ? "是（换绑后重跑）" : "否" }}</dd>
-          </div>
-          <div class="row">
-            <dt>上次开始</dt>
-            <dd>{{ formatMonthDayTime(state.last_started_at) }}</dd>
-          </div>
-          <div class="row">
             <dt>上次成功</dt>
             <dd>{{ formatMonthDayTime(state.last_success_at) }}</dd>
           </div>
-          <div class="row">
-            <dt>抓取条数</dt>
-            <dd class="num">{{ state.last_fetched_count ?? "—" }}</dd>
-          </div>
-          <div class="row">
-            <dt>连续失败</dt>
-            <dd class="num">{{ state.consecutive_failure }}</dd>
+          <div v-if="failureText" class="row" data-testid="sync-error">
+            <dt>失败原因</dt>
+            <dd class="bad">{{ failureText }}</dd>
           </div>
         </dl>
-
-        <p v-if="state.last_error" class="bad" data-testid="sync-error">{{ state.last_error }}</p>
-        <p v-if="isSyncing(state.status)" class="tips">
-          正在同步：每 2 秒自动刷新一次；同步结束后会自动停止。
-        </p>
-        <p v-else-if="state.status === 'FAILED'" class="tips">
-          同步失败不会自动重试（平台风控/人机验证需先在平台手动完成）。
-        </p>
       </template>
     </div>
     <template #footer>
       <AppButton size="sm" :disabled="loading" @click="emit('refresh')">立即刷新</AppButton>
-      <AppButton
-        v-if="polling"
-        size="sm"
-        variant="ghost"
-        data-testid="stop-polling"
-        @click="emit('stop')"
-      >
-        停止轮询
-      </AppButton>
       <AppButton size="sm" variant="primary" @click="$emit('close')">关闭</AppButton>
     </template>
   </AppModal>
@@ -84,7 +48,8 @@
 <script setup lang="ts">
 /**
  * 同步状态面板（W3e-02）：数据来自 OJI 的 sync-state，不是 OJD 统计。
- * 轮询由 useSyncState 驱动：状态离开 QUEUED/RUNNING 自动停，页面隐藏暂停，可手动停止。
+ * 只呈现当前状态、上次成功时间与失败原因（人话）；轮询节奏与暂停策略留在 useSyncState，
+ * 不在界面上解释实现细节。
  */
 import { computed } from "vue"
 import AppButton from "@/shared/ui/AppButton.vue"
@@ -93,7 +58,7 @@ import ErrorState from "@/shared/ui/states/ErrorState.vue"
 import LoadingState from "@/shared/ui/states/LoadingState.vue"
 import { formatMonthDayTime } from "@/shared/utils/datetime"
 import {
-  isSyncing,
+  syncFailureText,
   syncModeText,
   syncStatusText,
   syncStatusTone,
@@ -106,16 +71,18 @@ const props = defineProps<{
   meta: PlatformMeta | null
   state: SyncState | null
   loading: boolean
-  polling: boolean
-  pausedByHidden: boolean
   errorText: string
 }>()
 
-const emit = defineEmits<{ close: []; refresh: []; stop: [] }>()
+const emit = defineEmits<{ close: []; refresh: [] }>()
 
 const statusText = computed(() => syncStatusText(props.state?.status))
 const tone = computed(() => syncStatusTone(props.state?.status))
-const paused = computed(() => props.pausedByHidden && props.polling)
+const failureText = computed(() => {
+  const text = syncFailureText(props.state?.last_error)
+  if (text) return text
+  return props.state?.status === "FAILED" ? "同步失败，请稍后重试。" : ""
+})
 </script>
 
 <style scoped>
@@ -153,26 +120,9 @@ const paused = computed(() => props.pausedByHidden && props.polling)
   margin: 0;
   color: var(--ink);
 }
-.mono {
-  font-family: var(--mono);
-  font-size: 12px;
-  word-break: break-all;
-}
-.num {
-  font-variant-numeric: tabular-nums;
-}
 .bad {
   margin: 0;
   color: var(--bad);
-  font-size: 12px;
-}
-.tips {
-  margin: 0;
-  color: var(--ink-3);
-  font-size: 12px;
-}
-.muted {
-  color: var(--ink-3);
   font-size: 12px;
 }
 </style>

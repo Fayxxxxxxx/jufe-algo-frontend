@@ -18,14 +18,19 @@ export { AGGREGATE_ONLY_TEXT, nullableCountText, UNAVAILABLE_TEXT }
 
 /**
  * 平台行的「提交数」文案：
+ * - 未绑定 →「—」（没有数据，不能拿 0 或「仅汇总」冒充）
  * - 该平台无提交流水（力扣）→「仅汇总」
  * - 数值缺失 →「—」
  * - 否则数字
  */
 export const platformSubmitText = (
-  stat: Pick<PlatformStatistics, "total_submits" | "submit_history_available"> | null | undefined,
+  stat:
+    | Pick<PlatformStatistics, "bound" | "total_submits" | "submit_history_available">
+    | null
+    | undefined,
 ): string => {
   if (!stat) return UNAVAILABLE_TEXT
+  if (stat.bound === false) return UNAVAILABLE_TEXT
   if (stat.submit_history_available === false) return AGGREGATE_ONLY_TEXT
   return nullableCountText(stat.total_submits)
 }

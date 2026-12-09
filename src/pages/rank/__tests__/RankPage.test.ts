@@ -1,5 +1,5 @@
 /**
- * W3e-04：排行榜页（成功 / 失败 / 校验 / 非法游标恢复）。
+ * 排行榜页：渲染 / 游标翻页 / 非法游标恢复 / 范围下拉（拿不到的选项不显示）。
  */
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { mount } from "@vue/test-utils"
@@ -7,7 +7,9 @@ import { createPinia, setActivePinia } from "pinia"
 import { http, HttpResponse } from "msw"
 import { server } from "@/test/msw/server"
 import RankPage from "@/pages/rank/RankPage.vue"
-import { problemResponse, rankingsPage } from "@/test/msw/handlers"
+import { USER_DETAIL, problemResponse, rankingsPage } from "@/test/msw/handlers"
+import { TEAM_A, teamsPage } from "@/test/msw/teamHandlers"
+import { useAuthStore } from "@/shared/stores/auth"
 
 vi.mock("vue-router", async (importOriginal) => {
   const actual = await importOriginal<typeof import("vue-router")>()
@@ -34,12 +36,33 @@ const mountPage = () =>
     },
   })
 
+const signIn = (role: "STUDENT" | "TEACHER" | "ASSISTANT" | "ADMIN" = "STUDENT"): void => {
+  useAuthStore().setSession({
+    user: {
+      id: "01930000-0000-7000-8000-000000000001",
+      username: "s20230001",
+      name: "张三",
+      role,
+      student_id: null,
+      avatar_url: "",
+    },
+    csrf_token: "a".repeat(64),
+    must_change_password: false,
+  })
+}
+
+const scopeOptionTexts = (wrapper: ReturnType<typeof mountPage>): string[] =>
+  wrapper
+    .find('[data-testid="rank-scope"]')
+    .findAll("option")
+    .map((option) => option.text())
+
 const settle = async (): Promise<void> => {
   for (let i = 0; i < 8; i++) await Promise.resolve()
   await new Promise((resolve) => setTimeout(resolve, 20))
 }
 
-describe("排行榜页（W3e-04）", () => {
+describe("排行榜页", () => {
   beforeEach(() => {
     setActivePinia(createPinia())
   })
@@ -112,26 +135,98 @@ describe("排行榜页（W3e-04）", () => {
     wrapper.unmount()
   })
 
-  it("校验：切到 CLASS 范围会带 scope=CLASS（缺 scope_id 时由后端 400，页面展示人话）", async () => {
+  it("范围下拉只有拿得到的项：没有班级、没有团队时只剩全站", async () => {
+    signIn("STUDENT")
+    server.use(
+      http.get("/api/users/:id", () =>
+        HttpResponse.json({
+          ...USER_DETAIL,
+          admin_class_id: null,
+          admin_class_name: null,
+          elective_class_id: null,
+          elective_class_name: null,
+        }),
+      ),
+      http.get("/api/teams", () => HttpResponse.json(teamsPage([TEAM_A]))),
+    )
+    const wrapper = mountPage()
+    await vi.waitFor(() => expect(scopeOptionTexts(wrapper).length).toBe(1))
+    expect(scopeOptionTexts(wrapper)).toEqual(["全站"])
+    // 不摆一个点了必报错的壳：班级 / 团队选项、手填 UUID 输入框都不存在
+    expect(wrapper.text()).not.toContain("我的班级")
+    expect(wrapper.text()).not.toContain("我的团队")
+    expect(wrapper.find('[data-testid="rank-scope-id"]').exists()).toBe(false)
+    await settle()
+    wrapper.unmount()
+  })
+
+  it("有班级/团队时下拉出现「我的班级 / 我的团队」，选中后带各自的 scope_id", async () => {
+    signIn("STUDENT")
     const queries: string[] = []
     server.use(
       http.get("/api/rankings", ({ request }) => {
-        const url = new URL(request.url)
-        queries.push(url.search)
-        if (url.searchParams.get("scope") === "CLASS") {
-          return problemResponse(400, "INVALID_ARGUMENT", "scope=CLASS 时必须提供 scope_id。")
-        }
+        queries.push(new URL(request.url).search)
+        return HttpResponse.json(rankingsPage(false))
+      }),
+    )
+    const wrapper = mountPage()
+    await vi.waitFor(() => expect(scopeOptionTexts(wrapper).length).toBe(3))
+    expect(scopeOptionTexts(wrapper)).toEqual(["全站", "我的班级", "我的团队"])
+    expect(wrapper.find('[data-testid="rank-scope-id"]').exists()).toBe(false)
+
+    await wrapper.find('[data-testid="rank-scope"]').setValue("CLASS")
+    await vi.waitFor(() =>
+      expect(
+        queries.some(
+          (q) => q.includes("scope=CLASS") && q.includes("scope_id=" + USER_DETAIL.admin_class_id),
+        ),
+      ).toBe(true),
+    )
+
+    await wrapper.find('[data-testid="rank-scope"]').setValue("TEAM")
+    await vi.waitFor(() =>
+      expect(
+        queries.some((q) => q.includes("scope=TEAM") && q.includes("scope_id=" + TEAM_A.id)),
+      ).toBe(true),
+    )
+    await settle()
+    wrapper.unmount()
+  })
+
+  it("切换周期保留：本周会带 period=WEEK", async () => {
+    const queries: string[] = []
+    server.use(
+      http.get("/api/rankings", ({ request }) => {
+        queries.push(new URL(request.url).search)
         return HttpResponse.json(rankingsPage(false))
       }),
     )
     const wrapper = mountPage()
     await vi.waitFor(() => expect(queries.length).toBeGreaterThan(0))
-    const scopeSelect = wrapper.find('[data-testid="rank-scope"]')
-    await scopeSelect.setValue("CLASS")
-    await vi.waitFor(() => expect(queries.some((q) => q.includes("scope=CLASS"))).toBe(true))
-    await vi.waitFor(() =>
-      expect(document.body.textContent ?? "").toContain("scope=CLASS 时必须提供 scope_id"),
+    await wrapper.find('[data-testid="rank-period"]').setValue("WEEK")
+    await vi.waitFor(() => expect(queries.some((q) => q.includes("period=WEEK"))).toBe(true))
+    await settle()
+    wrapper.unmount()
+  })
+
+  it("空态：还没有排名数据 + 刷新按钮，点击重新请求", async () => {
+    let calls = 0
+    server.use(
+      http.get("/api/rankings", () => {
+        calls += 1
+        return HttpResponse.json({ ...rankingsPage(false), items: [] })
+      }),
     )
+    const wrapper = mountPage()
+    // 先等首次请求落地，避开 onMounted 前的空态闪现
+    await vi.waitFor(() => expect(calls).toBeGreaterThanOrEqual(1))
+    await vi.waitFor(() =>
+      expect(wrapper.find('[data-testid="empty-refresh-rank"]').exists()).toBe(true),
+    )
+    const emptyRefresh = wrapper.get('[data-testid="empty-refresh-rank"]')
+    const before = calls
+    await emptyRefresh.trigger("click")
+    await vi.waitFor(() => expect(calls).toBeGreaterThan(before))
     await settle()
     wrapper.unmount()
   })

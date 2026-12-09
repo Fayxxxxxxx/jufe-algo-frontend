@@ -13,6 +13,8 @@ import {
   teamHandlers,
   TEAM_A,
   TEAM_ID_A,
+  TEAM_MEMBER_LISI,
+  TEAM_MEMBER_WANGWU,
   TEAM_STATISTICS,
   teamApplicationsPage,
   teamWithRole,
@@ -46,10 +48,13 @@ const stubs = {
 
 const mountPage = () => mount(TeamDetailPage, { attachTo: document.body, global: { stubs } })
 
-const signIn = (role: "STUDENT" | "TEACHER" | "ADMIN" | "ASSISTANT") => {
+const signIn = (
+  role: "STUDENT" | "TEACHER" | "ADMIN" | "ASSISTANT",
+  id = "01930000-0000-7000-8000-000000000001",
+) => {
   useAuthStore().setSession({
     user: {
-      id: "01930000-0000-7000-8000-000000000001",
+      id,
       username: "s20230001",
       name: "张三",
       role,
@@ -111,6 +116,23 @@ describe("团队详情页（W4-11）", () => {
     wrapper.unmount()
   })
 
+  it("成员表：除自己外都能发私信（含组长）", async () => {
+    server.use(teamHandler(teamWithRole(TEAM_A, "MEMBER")))
+    // 以李四身份查看：张三=组长、王五=成员都可私信，自己不行
+    signIn("STUDENT", TEAM_MEMBER_LISI.user_id)
+    const wrapper = mountPage()
+    await vi.waitFor(() => expect(wrapper.text()).toContain("王五"))
+    const buttons = wrapper.findAll('[data-testid="message-member"]')
+    expect(buttons.length).toBe(2)
+    for (const button of buttons) await button.trigger("click")
+    const peers = mocks.push.mock.calls.map(
+      (call) => (call[0] as { query?: { peer?: string } }).query?.peer,
+    )
+    expect(peers).toContain(TEAM_MEMBER_WANGWU.user_id)
+    expect(peers).not.toContain(TEAM_MEMBER_LISI.user_id)
+    wrapper.unmount()
+  })
+
   it("教师：只读，无任何写入口", async () => {
     server.use(teamHandler(TEAM_A))
     signIn("TEACHER")
@@ -120,6 +142,9 @@ describe("团队详情页（W4-11）", () => {
     expect(wrapper.find('[data-testid="apply-team"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="edit-team"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="leave-team"]').exists()).toBe(false)
+    // 教师看学生列表：不出现私信入口
+    await vi.waitFor(() => expect(wrapper.text()).toContain("李四"))
+    expect(wrapper.findAll('[data-testid="message-member"]').length).toBe(0)
     wrapper.unmount()
   })
 

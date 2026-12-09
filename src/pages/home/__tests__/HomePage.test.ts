@@ -1,45 +1,29 @@
 /**
- * W3e-03：首页统计块（成功 / 失败 / 力扣「仅汇总」语义锁定）。
+ * 首页编排：四张卡按数组顺序渲染（仪表盘 → 公告 → 我的提交 → 近期比赛），
+ * 标题由面包屑承担；引导条按 OJ 绑定情况显隐。
  */
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { mount } from "@vue/test-utils"
 import { createPinia, setActivePinia } from "pinia"
 import { http, HttpResponse } from "msw"
 import { server } from "@/test/msw/server"
-import HomePage from "@/pages/home/HomePage.vue"
-import { HEATMAP, PLATFORM_STATS, USER_STATISTICS, problemResponse } from "@/test/msw/handlers"
 import { useAuthStore } from "@/shared/stores/auth"
+import HomePage from "@/pages/home/HomePage.vue"
+
+const { push } = vi.hoisted(() => ({ push: vi.fn() }))
 
 vi.mock("vue-router", async (importOriginal) => {
   const actual = await importOriginal<typeof import("vue-router")>()
-  return {
-    ...actual,
-    useRouter: () => ({
-      push: vi.fn(),
-      replace: vi.fn(),
-      currentRoute: { value: { name: "Home" } },
-    }),
-    RouterLink: { template: "<a><slot /></a>" },
-  }
+  return { ...actual, useRouter: () => ({ push }) }
 })
 
-const mountPage = () =>
-  mount(HomePage, {
-    attachTo: document.body,
-    global: {
-      stubs: {
-        "font-awesome-icon": true,
-        AppButton: { template: '<button v-bind="$attrs"><slot /></button>' },
-        RouterLink: { template: "<a><slot /></a>" },
-      },
-    },
-  })
+const USER_ID = "01930000-0000-7000-8000-000000000101"
+const CARD_IDS = ["home-dashboard", "home-announcements", "home-submissions", "home-contests"]
 
-const seed = () => {
-  const auth = useAuthStore()
-  auth.setSession({
+const seed = (): void => {
+  useAuthStore().setSession({
     user: {
-      id: "01930000-0000-7000-8000-000000000101",
+      id: USER_ID,
       username: "s20230001",
       name: "张三",
       role: "STUDENT",
@@ -51,104 +35,106 @@ const seed = () => {
   })
 }
 
-const settle = async (): Promise<void> => {
-  for (let i = 0; i < 8; i++) await Promise.resolve()
-  await new Promise((resolve) => setTimeout(resolve, 30))
+const bulletins = {
+  items: [
+    {
+      id: "01930000-0000-7000-8000-000000000901",
+      title: "置顶公告",
+      is_pinned: true,
+      author_id: "01930000-0000-7000-8000-000000000102",
+      author_name: "李老师",
+      created_at: "2026-12-08T02:00:00Z",
+      updated_at: "2026-12-08T02:00:00Z",
+    },
+  ],
+  self: "/api/bulletins?limit=3",
+  first: "/api/bulletins?limit=3",
+  prev: null,
+  next: null,
+  last: "/api/bulletins?limit=3",
 }
 
-describe("首页统计块（W3e-03）", () => {
+const submissions = {
+  items: [
+    {
+      id: "01930000-0000-7000-8000-000000001201",
+      user_id: USER_ID,
+      platform: "CODEFORCES",
+      problem_key: "1900A",
+      problem_name: "测试题 A",
+      verdict: "AC",
+      language: "GNU C++17",
+      submitted_at: "2026-12-08T02:00:00Z",
+    },
+  ],
+  availability: { history_available: true, excluded_platforms: [] },
+  self: "/api/submissions?limit=5",
+  first: "/api/submissions?limit=5",
+  prev: null,
+  next: null,
+  last: "/api/submissions?limit=5",
+}
+
+const homeHandlers = () => [
+  http.get("/api/bulletins", () => HttpResponse.json(bulletins)),
+  http.get("/api/submissions", () => HttpResponse.json(submissions)),
+]
+
+const mountPage = () =>
+  mount(HomePage, {
+    attachTo: document.body,
+    global: {
+      stubs: {
+        RouterLink: {
+          props: ["to"],
+          template: '<a :href="String(to)" v-bind="$attrs"><slot /></a>',
+        },
+      },
+    },
+  })
+
+describe("首页编排", () => {
   beforeEach(() => {
     setActivePinia(createPinia())
+    localStorage.clear()
+    push.mockClear()
   })
 
-  it("成功：生涯 AC / 本期 AC / 提交 与热力图都渲染", async () => {
+  it("四张卡按 仪表盘 → 公告 → 我的提交 → 近期比赛 的顺序渲染，数据各自加载", async () => {
     seed()
-    server.use(
-      http.get("/api/users/:id/statistics", () => HttpResponse.json(USER_STATISTICS)),
-      http.get("/api/users/:id/statistics/heatmap", () => HttpResponse.json(HEATMAP)),
-      http.get("/api/users/:id/statistics/platforms", () => HttpResponse.json(PLATFORM_STATS)),
-    )
+    server.use(...homeHandlers())
     const wrapper = mountPage()
+
     expect(wrapper.get("nav.breadcrumb h1").text()).toBe("主页")
-    // 面包屑即标题：同一文案只出现一次，且不再有独立标题 / 副标题区块
+    // 面包屑即标题：同一文案只出现一次
     expect(wrapper.text().split("主页").length - 1).toBe(1)
-    expect(wrapper.find('[data-testid="page-title"]').exists()).toBe(false)
-    expect(wrapper.find('[data-testid="page-subtitle"]').exists()).toBe(false)
-    expect(wrapper.text()).not.toContain("今天也来刷两题吧")
-    expect(wrapper.text()).not.toContain("OJD")
-    await vi.waitFor(() => expect(wrapper.text()).toContain("生涯 AC"))
-    const career = wrapper.find('[data-testid="stat-career-ac"]')
-    expect(career.exists()).toBe(true)
-    expect(career.text()).toBe("420")
-    expect(wrapper.find('[data-testid="stat-period-submits"]').text()).toBe("900")
-    await vi.waitFor(() => expect(wrapper.text()).toContain("近 365 天热力图"))
-    await settle()
+
+    const order = wrapper
+      .findAll("[data-testid]")
+      .map((element) => element.attributes("data-testid"))
+      .filter((id): id is string => Boolean(id) && CARD_IDS.includes(id!))
+    expect(order).toEqual(CARD_IDS)
+
+    await vi.waitFor(() => expect(wrapper.text()).toContain("置顶公告"))
+    expect(wrapper.text()).toContain("1900A")
+    expect(wrapper.text()).toContain("Codeforces Round 1900")
+    expect(wrapper.find("[data-testid='home-onboarding']").exists()).toBe(false)
     wrapper.unmount()
   })
 
-  it("力扣「无流水」显示「仅汇总」，绝不渲染成 0（关键断言）", async () => {
+  it("无绑定 OJ 时顶部显示引导条并跳 /me/oj", async () => {
     seed()
     server.use(
-      http.get("/api/users/:id/statistics", () => HttpResponse.json(USER_STATISTICS)),
-      http.get("/api/users/:id/statistics/heatmap", () => HttpResponse.json(HEATMAP)),
-      http.get("/api/users/:id/statistics/platforms", () => HttpResponse.json(PLATFORM_STATS)),
+      ...homeHandlers(),
+      http.get("/api/oj-accounts", () => HttpResponse.json({ items: [] })),
     )
     const wrapper = mountPage()
     await vi.waitFor(() =>
-      expect(wrapper.findAll('[data-testid="platform-submit"]').length).toBeGreaterThan(0),
+      expect(wrapper.find("[data-testid='home-onboarding']").exists()).toBe(true),
     )
-
-    // 力扣行的提交列必须是「仅汇总」
-    const submits = wrapper.findAll('[data-testid="platform-submit"]').map((cell) => cell.text())
-    expect(submits).toContain("仅汇总")
-
-    // 关键：找力扣那一行，断言它没有把 null 显示成 0
-    const rows = wrapper.findAll("tbody tr")
-    const leetcodeRow = rows.find((row) => row.text().includes("力扣"))
-    expect(leetcodeRow).toBeTruthy()
-    const cells = leetcodeRow!.findAll("td").map((cell) => cell.text())
-    expect(cells).toContain("仅汇总")
-    expect(cells).not.toContain("0")
-    expect(leetcodeRow!.text()).not.toMatch(/\b0\b/)
-
-    // 汇总卡也给了「仅生涯汇总」说明
-    expect(wrapper.text()).toContain("仅生涯汇总")
-    expect(wrapper.text()).toContain("时间窗与每日明细不含")
-    await settle()
-    wrapper.unmount()
-  })
-
-  it("失败：统计接口 500 → 错误态 + 可重试，其它块不受影响", async () => {
-    seed()
-    server.use(
-      http.get("/api/users/:id/statistics", () =>
-        problemResponse(500, "INTERNAL", "统计服务暂时不可用"),
-      ),
-      http.get("/api/users/:id/statistics/heatmap", () => HttpResponse.json(HEATMAP)),
-      http.get("/api/users/:id/statistics/platforms", () => HttpResponse.json(PLATFORM_STATS)),
-    )
-    const wrapper = mountPage()
-    await vi.waitFor(() => expect(wrapper.text()).toContain("统计服务暂时不可用"))
-    expect(wrapper.text()).toContain("重试")
-    // 平台卡照常渲染
-    await vi.waitFor(() => expect(wrapper.text()).toContain("力扣"))
-    await settle()
-    wrapper.unmount()
-  })
-
-  it("失败：热力图 ac_detail 不可用时给出「仅汇总」提示", async () => {
-    seed()
-    server.use(
-      http.get("/api/users/:id/statistics", () => HttpResponse.json(USER_STATISTICS)),
-      http.get("/api/users/:id/statistics/heatmap", () => HttpResponse.json(HEATMAP)),
-      http.get("/api/users/:id/statistics/platforms", () => HttpResponse.json(PLATFORM_STATS)),
-    )
-    const wrapper = mountPage()
-    await vi.waitFor(() =>
-      expect(wrapper.find('[data-testid="heatmap-aggregate-note"]').exists()).toBe(true),
-    )
-    expect(wrapper.text()).toContain("仅汇总")
-    await settle()
+    expect(wrapper.text()).toContain("绑定 OJ")
+    await wrapper.find("[data-testid='home-onboarding-bind']").trigger("click")
+    expect(push).toHaveBeenCalledWith("/me/oj")
     wrapper.unmount()
   })
 })

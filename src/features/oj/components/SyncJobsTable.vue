@@ -27,7 +27,9 @@
     </template>
     <template #cell-error="{ row }">
       <LongText
-        :text="String(row.error_message ?? '') || (row.error_code ? String(row.error_code) : '—')"
+        :text="
+          syncFailureText(String(row.error_message ?? '') || String(row.error_code ?? '')) || '—'
+        "
       />
     </template>
     <template #cell-actions="{ row }">
@@ -61,6 +63,7 @@ import AppTable, { type TableColumn } from "@/shared/ui/AppTable.vue"
 import LongText from "@/shared/ui/states/LongText.vue"
 import { formatMonthDayTime } from "@/shared/utils/datetime"
 import { platformLabelOf } from "@/shared/utils/platform"
+import { syncFailureText } from "../constants"
 import {
   isTerminalStatus,
   syncJobDurationText,

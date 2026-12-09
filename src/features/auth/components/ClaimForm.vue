@@ -4,7 +4,7 @@
     <p v-if="successText" class="ok">{{ successText }}</p>
 
     <label class="fld">
-      <span>学号（7 位或 10 位均可，驱动自动归一为 10 位）</span>
+      <span>学号（7 位或 10 位都可以）</span>
       <input
         v-model.trim="studentNo"
         name="student_no"
@@ -36,7 +36,7 @@
     </label>
 
     <label class="fld">
-      <span>密码（10..128 位）</span>
+      <span>密码</span>
       <input
         v-model="password"
         name="password"
@@ -44,6 +44,7 @@
         autocomplete="new-password"
         :disabled="submitting"
       />
+      <em class="tips">至少 10 位</em>
       <em v-if="fieldError.password" class="err">{{ fieldError.password }}</em>
     </label>
 
@@ -149,7 +150,8 @@ const submit = async (): Promise<void> => {
   })
   submitting.value = false
   if (result.problem) {
-    errorTitle.value = result.problem.code === "NOT_FOUND" ? "名单中没有这条记录" : "认领失败"
+    errorTitle.value =
+      result.problem.code === "NOT_FOUND" ? "没在名单里找到，请联系班助核对学号与姓名" : "认领失败"
     errorText.value = problemMessage(result.problem)
     return
   }

@@ -102,6 +102,28 @@ describe("团队列表页（W4-11）", () => {
     wrapper.unmount()
   })
 
+  it("空列表：空态给「还没有团队」+ 创建团队，点击打开创建弹窗", async () => {
+    let calls = 0
+    server.use(
+      http.get("/api/teams", () => {
+        calls += 1
+        return HttpResponse.json(teamsPage([]))
+      }),
+      http.get("/api/team-applications", () => HttpResponse.json(teamApplicationsPage([]))),
+    )
+    signIn("STUDENT")
+    const wrapper = mountPage()
+    // 先等列表请求落地，避开 onMounted 前的空态闪现
+    await vi.waitFor(() => expect(calls).toBeGreaterThanOrEqual(1))
+    await vi.waitFor(() =>
+      expect(wrapper.find('[data-testid="empty-create-team"]').exists()).toBe(true),
+    )
+    expect(wrapper.text()).toContain("还没有团队")
+    await wrapper.find('[data-testid="empty-create-team"]').trigger("click")
+    await vi.waitFor(() => expect(document.querySelector('[data-testid="team-name"]')).toBeTruthy())
+    wrapper.unmount()
+  })
+
   it("搜索：点击搜索后 keyword 参数传给接口", async () => {
     let seenKeyword = ""
     server.use(

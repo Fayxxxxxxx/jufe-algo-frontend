@@ -153,13 +153,13 @@ export const routes: RouteRecordRaw[] = [
     path: "/tasks/new",
     name: "TaskNew",
     component: () => import("@/pages/tasks/TaskFormPage.vue"),
-    meta: { title: "新建任务" },
+    meta: { requiresRole: "staff", title: "新建任务" },
   },
   {
     path: "/tasks/:id/edit",
     name: "TaskEdit",
     component: () => import("@/pages/tasks/TaskFormPage.vue"),
-    meta: { title: "修改任务" },
+    meta: { requiresRole: "staff", title: "修改任务" },
   },
   {
     path: "/tasks/:id",
@@ -168,7 +168,7 @@ export const routes: RouteRecordRaw[] = [
     meta: { title: "任务详情" },
   },
 
-  /* ---- 比赛（P20/P21/P22） ---- */
+  /* ---- 比赛（P20/P21）：赛历已是 /contests 的一个 tab，旧路径保留永久 redirect ---- */
   {
     path: "/contests",
     name: "Contests",
@@ -178,14 +178,13 @@ export const routes: RouteRecordRaw[] = [
   {
     path: "/contest-calendar",
     name: "ContestCalendar",
-    component: () => import("@/pages/contest-calendar/ContestCalendarPage.vue"),
-    meta: { title: "比赛赛历" },
+    redirect: { path: "/contests", query: { tab: "calendar" } },
   },
   {
     path: "/contests/:id",
     name: "ContestDetail",
     component: () => import("@/pages/contests/ContestDetailPage.vue"),
-    meta: { title: "比赛站内榜" },
+    meta: { title: "比赛排行榜" },
   },
 
   /* ---- 文化（P23~P27）：静态段在前，动态段 /culture/:id 放最后 ---- */

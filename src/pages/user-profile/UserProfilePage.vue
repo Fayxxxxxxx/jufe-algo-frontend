@@ -2,6 +2,15 @@
   <section class="page">
     <PageHeader :crumbs="crumbs">
       <AppButton
+        v-if="canMessage"
+        size="sm"
+        variant="ghost"
+        data-testid="send-message"
+        @click="goMessages"
+      >
+        发私信
+      </AppButton>
+      <AppButton
         size="sm"
         :disabled="userLoading"
         data-testid="user-profile-refresh"
@@ -214,6 +223,8 @@ const {
 } = useUserStats(() => user.value?.id ?? null)
 
 const isSelf = computed(() => Boolean(user.value) && user.value?.id === auth.user?.id)
+/** 私信入口只对他人显示：给自己发会被后端 422 拦下（08 §2.14） */
+const canMessage = computed(() => Boolean(user.value) && !isSelf.value)
 const displayName = computed(() => user.value?.name || "用户主页")
 const roleText = computed(() => userRoleLabel(user.value?.role ?? ""))
 const statusText = computed(() => userStatusLabel(user.value?.status ?? ""))
@@ -273,6 +284,11 @@ const reload = (): void => {
 
 const goMyProfile = (): void => {
   void router.push("/me/profile")
+}
+const goMessages = (): void => {
+  const userId = user.value?.id
+  if (!userId) return
+  void router.push({ path: "/messages", query: { peer: userId } })
 }
 const goTeams = (): void => {
   void router.push("/teams")

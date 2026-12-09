@@ -9,8 +9,8 @@
       :rows="rows"
       :loading="loading"
       :row-key="(row) => String(row.user_id ?? '')"
-      empty-title="这场比赛还没有站内提交"
-      empty-description="站内榜只统计已绑定的本站用户"
+      empty-title="这场比赛还没有本站提交"
+      empty-description="比赛排行榜只统计已绑定的本站用户"
     >
       <template #cell-name="{ row }">
         <LongText :text="String(row.name ?? '') || String(row.username ?? '')" />
@@ -44,7 +44,7 @@
 
 <script setup lang="ts">
 /**
- * 比赛站内榜（W3e-05）。
+ * 比赛排行榜。
  *
  * 契约：official_rank_available=false 时 official_rank 为 **null 而不是 0**；
  * 本组件统一用 shared/utils/nullable 的 officialRankText → 「—」，不会渲染成 0。

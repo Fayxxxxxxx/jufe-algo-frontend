@@ -55,22 +55,47 @@ describe("统计战报卡（W6-06）", () => {
 })
 
 describe("平台维度卡（W6-06）", () => {
-  it("力扣提交列与每日明细都是「仅汇总」，AC 仍有值；绝不出现 0 兜底", () => {
+  it("四列（平台/绑定/AC/提交）：力扣提交「仅汇总」，AC 仍有值；绝不出现 0 兜底", () => {
     const wrapper = mount(PlatformStatsCard, {
       props: { platforms: PLATFORM_STATS as never },
     })
+    expect(wrapper.findAll("th").map((th) => th.text())).toEqual(["平台", "绑定", "AC", "提交"])
     const rows = wrapper.findAll("tbody tr")
     const lc = rows.find((row) => row.text().includes("力扣"))
     expect(lc).toBeTruthy()
     const cells = lc!.findAll("td").map((cell) => cell.text())
     expect(cells).toContain("120")
-    expect(cells.filter((text) => text === "仅汇总")).toHaveLength(2)
+    expect(cells.filter((text) => text === "仅汇总")).toHaveLength(1)
     expect(cells).not.toContain("0")
-    expect(wrapper.text()).toContain("力扣只有生涯汇总")
+    expect(wrapper.text()).not.toContain("力扣只有生涯汇总")
+    expect(wrapper.text()).not.toContain("每日明细")
     wrapper.unmount()
   })
 
-  it("加载中显示占位；空列表给「先去 OJ 绑定页绑定账号」", () => {
+  it("未绑定平台显示「—」，不用 0 或「仅汇总」冒充", () => {
+    const unbound = {
+      ...PLATFORM_STATS.items[1],
+      bound: false,
+      total_ac: null,
+      total_submits: null,
+      submit_history_available: false,
+      daily_ac_available: false,
+      updated_at: null,
+    }
+    const wrapper = mount(PlatformStatsCard, {
+      props: { platforms: { items: [unbound] } as never },
+    })
+    const cells = wrapper
+      .findAll("tbody tr")[0]!
+      .findAll("td")
+      .map((cell) => cell.text())
+    expect(cells).toContain("—")
+    expect(cells).not.toContain("仅汇总")
+    expect(cells).not.toContain("0")
+    wrapper.unmount()
+  })
+
+  it("加载中显示占位；空列表给「还没有绑定账号」+ 可点的「去绑定 OJ」", async () => {
     const loading = mount(PlatformStatsCard, { props: { platforms: null, loading: true } })
     expect(loading.text()).toContain("正在读取平台统计")
     loading.unmount()
@@ -78,8 +103,11 @@ describe("平台维度卡（W6-06）", () => {
     const empty = mount(PlatformStatsCard, {
       props: { platforms: { items: [] } as never },
     })
-    expect(empty.text()).toContain("还没有绑定任何平台")
-    expect(empty.text()).toContain("先去 OJ 绑定页绑定账号")
+    expect(empty.text()).toContain("还没有绑定账号")
+    const bind = empty.findAll("button").find((button) => button.text().includes("去绑定 OJ"))
+    expect(bind).toBeTruthy()
+    await bind!.trigger("click")
+    expect(empty.emitted("bind")).toHaveLength(1)
     empty.unmount()
   })
 })

@@ -27,7 +27,15 @@
         </tr>
         <tr v-else-if="!rows.length" data-testid="table-empty">
           <td :colspan="columns.length" class="state">
-            <EmptyState :title="emptyTitle" :description="emptyDescription" compact />
+            <EmptyState
+              v-if="!$slots.empty"
+              :title="emptyTitle"
+              :description="emptyDescription"
+              compact
+            />
+            <EmptyState v-else :title="emptyTitle" :description="emptyDescription">
+              <slot name="empty" />
+            </EmptyState>
           </td>
         </tr>
         <tr v-for="(row, index) in rows" v-else :key="rowKey(row, index)">
@@ -46,6 +54,10 @@
 /**
  * 通用表格（F06；DESIGN_SYSTEM：行高 40–48、数值列右对齐 + .num、五态内嵌）。
  * 只做展示与排序前的占位；排序/分页由页面或 feature hook 负责。
+ *
+ * 空态：默认 compact 只留标题（既有调用不变）；调用方传具名插槽 #empty 时改用非紧凑空态，
+ * 插槽内容渲染在 EmptyState 的动作区（DESIGN_SYSTEM：一句原因 + 一个动作），
+ * 标题与说明仍取 empty-title / empty-description。
  */
 import LoadingState from "@/shared/ui/states/LoadingState.vue"
 import ErrorState from "@/shared/ui/states/ErrorState.vue"

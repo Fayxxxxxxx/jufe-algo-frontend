@@ -49,6 +49,20 @@ describe("力扣「无流水」→「仅汇总」（不能渲染成 0）", () =>
     expect(platformSubmitText(byPlatform("LUOGU"))).toBe(AGGREGATE_ONLY_TEXT)
   })
 
+  it("未绑定平台一律「—」，不用 0 或「仅汇总」冒充", () => {
+    const unboundLeetcode = {
+      ...byPlatform("LEETCODE"),
+      bound: false,
+      total_ac: null,
+      total_submits: null,
+    }
+    expect(platformSubmitText(unboundLeetcode)).toBe(UNAVAILABLE_TEXT)
+    expect(platformAcText(unboundLeetcode)).toBe(UNAVAILABLE_TEXT)
+
+    const unboundCf = { ...byPlatform("CODEFORCES"), bound: false, total_submits: null }
+    expect(platformSubmitText(unboundCf)).toBe(UNAVAILABLE_TEXT)
+  })
+
   it("CF 行有流水时正常显示数字", () => {
     const cf = byPlatform("CODEFORCES")
     expect(platformSubmitText(cf)).toBe("900")

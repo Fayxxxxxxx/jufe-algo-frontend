@@ -11,6 +11,7 @@
           刷新
         </AppButton>
         <AppButton
+          v-if="canCreateTask"
           size="sm"
           variant="primary"
           data-testid="task-new"
@@ -110,6 +111,7 @@
  */
 import { computed, onMounted } from "vue"
 import { useRouter } from "vue-router"
+import { useAuthStore } from "@/shared/stores/auth"
 import AppButton from "@/shared/ui/AppButton.vue"
 import CursorPager from "@/shared/ui/CursorPager.vue"
 import NoPermission from "@/shared/ui/states/NoPermission.vue"
@@ -128,6 +130,9 @@ import PageHeader from "@/shared/ui/PageHeader.vue"
 const crumbs = [{ label: "任务" }]
 
 const router = useRouter()
+const auth = useAuthStore()
+/** 新建 / 编辑任务只对 staff 开放（后端同样按 staff 校验，见 08 §0.1） */
+const canCreateTask = computed(() => auth.isStaff)
 const {
   status,
   scope,

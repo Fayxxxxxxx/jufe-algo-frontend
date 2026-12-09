@@ -61,8 +61,8 @@ export const VISUAL_ROUTES: VisualRoute[] = [
     name: "home",
     path: "/",
     session: "student",
-    note: "统计战报 / 365 天热力图 / 平台维度表",
-    landmark: byTestId("stats-summary"),
+    note: "四张可编排卡片（仪表盘 / 公告 / 我的提交 / 近期比赛）+ 新手引导",
+    landmark: byTestId("home-dashboard"),
   },
   {
     name: "rank",
@@ -82,22 +82,22 @@ export const VISUAL_ROUTES: VisualRoute[] = [
     name: "contests",
     path: "/contests",
     session: "student",
-    note: "比赛列表（12 行、长比赛名、官方名次 nullable）",
+    note: "比赛单页三 tab（我参加过的 / 全部比赛 / 赛历）· 12 行、长比赛名、官方名次 nullable",
     landmark: byTestId("contest-refresh"),
   },
   {
     name: "contest-detail",
     path: "/contests/" + MOCK_IDS.contestId,
     session: "student",
-    note: "站内榜矩阵（10 题 × 12 人）+ 官方名次不可得提示",
+    note: "比赛排行榜矩阵（10 题 × 12 人）+ 官方名次不可得提示",
     landmark: byTestId("matrix-refresh"),
   },
   {
     name: "contest-calendar",
-    path: "/contest-calendar",
+    path: "/contests?tab=calendar",
     session: "student",
-    note: "赛历表（20 行、长标题、时长列）",
-    landmark: byTestId("calendar-refresh"),
+    note: "比赛页赛历 tab（20 行、长标题、时长列）",
+    landmark: byTestId("calendar-platform"),
   },
   {
     name: "profile",
@@ -528,12 +528,13 @@ const availability = {
   excluded_platforms: ["LEETCODE"],
 }
 
-const statistics = (userId: string) => ({
+const statistics = (userId: string, period = "CAREER") => ({
   user_id: userId,
-  period: "CAREER",
+  period,
   career_ac: 1287,
-  period_ac: 1287,
-  period_submits: 2048,
+  // 首页仪表盘分别按 TODAY / WEEK 取 period_ac；其它页缺省 CAREER
+  period_ac: period === "TODAY" ? 23 : period === "WEEK" ? 168 : 1287,
+  period_submits: period === "TODAY" ? 41 : period === "WEEK" ? 386 : 2048,
   solved_problems: 642,
   active_days: 118,
   last_submit_at: TS.lastSubmit,
@@ -1533,7 +1534,10 @@ export async function installApiMocks(page: Page, session: SessionKind): Promise
 
       const userStatistics = matches(path, /^\/api\/users\/([^/]+)\/statistics$/)
       if (userStatistics) {
-        return sendJson(200, statistics(userStatistics[1]))
+        return sendJson(
+          200,
+          statistics(userStatistics[1], url.searchParams.get("period") ?? "CAREER"),
+        )
       }
 
       const heatmap = matches(path, /^\/api\/users\/([^/]+)\/statistics\/heatmap$/)

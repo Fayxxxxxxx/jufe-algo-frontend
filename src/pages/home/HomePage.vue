@@ -1,94 +1,45 @@
 <template>
   <section class="page">
-    <PageHeader :crumbs="crumbs">
-      <AppButton size="sm" :disabled="loadingAll" data-testid="home-refresh" @click="reload">
-        刷新
-      </AppButton>
-    </PageHeader>
+    <PageHeader :crumbs="crumbs" />
 
-    <div class="home-grid">
-      <div class="home-main">
-        <StatsSummaryCard
-          :statistics="statistics"
-          :loading="statisticsLoading"
-          :error-text="statisticsError"
-          @retry="loadStatistics"
-        />
+    <HomeOnboarding />
 
-        <StatsHeatmapCard
-          :heatmap="heatmap"
-          :mode="heatmapMode"
-          :loading="heatmapLoading"
-          :error-text="heatmapError"
-          @retry="loadHeatmap(heatmapMode)"
-          @mode="loadHeatmap"
-        />
-      </div>
-
-      <aside class="home-side">
-        <MyTasksCard />
-
-        <PlatformStatsCard
-          :platforms="platforms"
-          :loading="platformsLoading"
-          :error-text="platformsError"
-          @retry="loadPlatforms"
-        />
-      </aside>
+    <div class="home-cards">
+      <component :is="card.component" v-for="card in cards" :key="card.key" />
     </div>
   </section>
 </template>
 
 <script setup lang="ts">
 /**
- * 首页（W3e-03，P04）：统计战报 + 365 天热力图 + 平台维度。
+ * 首页（P04）：四张可编排卡片 + 新手引导。
  *
- * 全部数据来自 OJD；力扣「无流水」在平台卡里显示「仅汇总」而不是 0
- * （availability + null 语义，见 features/stats/availability.ts）。
+ * 卡片顺序只在 cards 数组维护：仪表盘 → 公告 → 我的提交 → 近期比赛；
+ * 以后调整顺序 = 挪一行。页面不发请求：每张卡在自己的 feature 目录取数并渲染五态。
  */
-import { computed, onMounted } from "vue"
-import { useAuthStore } from "@/shared/stores/auth"
+import type { Component } from "vue"
 import {
-  PlatformStatsCard,
-  StatsHeatmapCard,
-  StatsSummaryCard,
-  useUserStats,
-} from "@/features/stats"
-import { MyTasksCard } from "@/features/task"
-import AppButton from "@/shared/ui/AppButton.vue"
+  AnnouncementsCard,
+  DashboardCard,
+  HomeOnboarding,
+  RecentContestsCard,
+  RecentSubmissionsCard,
+} from "@/features/home"
 import PageHeader from "@/shared/ui/PageHeader.vue"
 
-const auth = useAuthStore()
-const {
-  statistics,
-  statisticsLoading,
-  statisticsError,
-  platforms,
-  platformsLoading,
-  platformsError,
-  heatmap,
-  heatmapLoading,
-  heatmapError,
-  heatmapMode,
-  loadStatistics,
-  loadPlatforms,
-  loadHeatmap,
-  loadAll,
-} = useUserStats(() => auth.user?.id ?? null)
+interface HomeCard {
+  key: string
+  component: Component
+}
 
 const crumbs = [{ label: "主页" }]
 
-const loadingAll = computed(
-  () => statisticsLoading.value || platformsLoading.value || heatmapLoading.value,
-)
-
-const reload = (): void => {
-  void loadAll()
-}
-
-onMounted(() => {
-  void loadAll()
-})
+const cards: HomeCard[] = [
+  { key: "dashboard", component: DashboardCard },
+  { key: "announcements", component: AnnouncementsCard },
+  { key: "submissions", component: RecentSubmissionsCard },
+  { key: "contests", component: RecentContestsCard },
+]
 </script>
 
 <style scoped>
@@ -98,21 +49,14 @@ onMounted(() => {
   gap: 16px;
   max-width: 1200px;
 }
-.home-grid {
+.home-cards {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 320px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
   align-items: start;
 }
-.home-main,
-.home-side {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  min-width: 0;
-}
-@media (max-width: 1024px) {
-  .home-grid {
+@media (max-width: 860px) {
+  .home-cards {
     grid-template-columns: minmax(0, 1fr);
   }
 }

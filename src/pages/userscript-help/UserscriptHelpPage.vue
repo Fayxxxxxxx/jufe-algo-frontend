@@ -1,76 +1,108 @@
 <template>
   <section class="page">
-    <PageHeader :crumbs="crumbs">
-      <AppButton size="sm" data-testid="userscript-oj-link" @click="goOj">去 OJ 绑定</AppButton>
-      <AppButton size="sm" variant="primary" @click="goAuthorize">打开授权页</AppButton>
-    </PageHeader>
+    <PageHeader :crumbs="crumbs" />
 
-    <div class="grid">
-      <section class="card" data-testid="userscript-version-card">
-        <div class="card-h">
-          <div class="card-t">版本与协议要求</div>
-          <div class="card-s">版本不一致会被服务端 426 拒绝，请先升级插件</div>
-        </div>
-        <div class="card-b">
-          <dl class="kv">
-            <dt>脚本源码版本</dt>
-            <dd class="num">{{ SOURCE_VERSION }}</dd>
-            <dt>公开安装包</dt>
-            <dd class="num">{{ PUBLIC_VERSION }}（旧协议 oracle，待发布覆盖）</dd>
-            <dt>新协议最低版本</dt>
-            <dd class="num">{{ MIN_VERSION }}（0.1.5 无法完成新协议授权）</dd>
-            <dt>插件协议版本</dt>
-            <dd class="num">{{ PROTOCOL_VERSION }}</dd>
-            <dt>支持平台</dt>
-            <dd>
-              <span v-for="item in USERSCRIPT_PLATFORMS" :key="item.key" class="pf">
-                <span class="badge other">{{ item.label }}</span>
-                <span class="mono">{{ item.hosts }}</span>
-              </span>
-            </dd>
-          </dl>
-          <p class="note">
-            安装/更新地址（站内相对路径，不写死 IP）：<code>{{ DOWNLOAD_PATH }}</code> ·
-            元数据：<code>{{ META_PATH }}</code>
-          </p>
-        </div>
-      </section>
+    <p class="lede" data-testid="userscript-scope">
+      只有<strong>洛谷</strong>和<strong>QOJ</strong>的提交记录需要插件同步；其他 OJ
+      绑定账号后由平台自动抓取，不用装插件。
+    </p>
 
-      <section class="card" data-testid="userscript-steps-card">
-        <div class="card-h">
-          <div class="card-t">安装与授权步骤</div>
-          <div class="card-s">全程不读取本站 Cookie，也不保存登录密码</div>
-        </div>
-        <div class="card-b">
-          <ol class="steps">
-            <li>在 Chrome/Edge 安装 Tampermonkey（或兼容的用户脚本管理器）。</li>
-            <li>打开上面的安装地址，确认脚本 @match 只包含洛谷与 QOJ。</li>
-            <li>登录本站，在「我的 → OJ 绑定」里绑定洛谷 / QOJ 用户名。</li>
-            <li>
-              点本站的「插件授权」页（或插件面板的「授权」按钮），在弹窗中确认后回到 OJ 页面同步。
-            </li>
-            <li>首次同步会校验 OJ 当前登录账号与授权账号一致；不一致会终止并提示。</li>
-          </ol>
-        </div>
-      </section>
-    </div>
-
-    <section class="card" data-testid="userscript-security-card">
+    <section class="card" data-testid="userscript-steps">
       <div class="card-h">
-        <div class="card-t">隐私与安全边界</div>
-        <div class="card-s">08 §2.8 / §2.9 的硬约束</div>
+        <div class="card-t">三步装好</div>
+        <div class="card-s">按顺序做完即可，做过的可以跳过</div>
       </div>
       <div class="card-b">
-        <ul class="rules">
-          <li>插件不读取、不写入本站或 OJ 的 Cookie；授权走一次性 claim code + PKCE。</li>
-          <li>device token 只存在脚本管理器（GM）存储里，会话 token 只在内存，30 分钟过期。</li>
-          <li>claim code / token 明文不打印到控制台，也不进入任何前端持久化。</li>
-          <li>API 基址由构建时注入，可用脚本设置项覆盖；页面与脚本都不写死 IP。</li>
-          <li>同步只上报洛谷 / QOJ 的提交记录，不抓取题面、代码或账号密码。</li>
-        </ul>
-        <p class="note">
-          遇到 401 请重新授权；426 表示协议/版本过旧，请升级插件；429 按提示稍后再试。
-        </p>
+        <ol class="steps">
+          <li class="step" data-testid="userscript-step-1">
+            <span class="no" aria-hidden="true">1</span>
+            <div class="step-body">
+              <h3>安装 Tampermonkey</h3>
+              <p>
+                在 Chrome 或 Edge 安装 Tampermonkey 扩展（中文名「篡改猴」）：
+                <a
+                  href="https://chromewebstore.google.com/detail/dhdgffkkebhmkfjojejmpbldmpobfkfo"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  data-testid="userscript-chrome-link"
+                  >Chrome 应用商店</a
+                >
+                ·
+                <a
+                  href="https://microsoftedge.microsoft.com/addons/detail/iikmkjmpaadaobahmlepeloendndfphd"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  data-testid="userscript-edge-link"
+                  >Edge 加载项</a
+                >。
+              </p>
+            </div>
+          </li>
+
+          <li class="step" data-testid="userscript-step-2">
+            <span class="no" aria-hidden="true">2</span>
+            <div class="step-body">
+              <h3>安装同步脚本</h3>
+              <p>点下面的按钮，Tampermonkey 会弹出安装页，确认安装即可。</p>
+              <div class="step-cta">
+                <AppButton
+                  variant="primary"
+                  size="lg"
+                  block
+                  data-testid="userscript-install"
+                  @click="installScript"
+                >
+                  安装同步脚本
+                </AppButton>
+              </div>
+              <p>
+                按钮没反应？<a :href="DOWNLOAD_PATH" data-testid="userscript-download-link"
+                  >直接打开安装链接</a
+                >。
+              </p>
+            </div>
+          </li>
+
+          <li class="step" data-testid="userscript-step-3">
+            <span class="no" aria-hidden="true">3</span>
+            <div class="step-body">
+              <h3>回本站完成授权</h3>
+              <p>
+                登录后打开
+                <a href="/me/oj" data-testid="userscript-oj-link">「OJ 绑定与同步」</a
+                >，绑定你的洛谷 / QOJ 用户名，再按页面提示完成授权。之后打开这两个 OJ，
+                插件会自动同步提交记录。
+              </p>
+            </div>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <p class="trust" data-testid="userscript-trust">
+      插件不读取你的 Cookie 和密码，只上报提交记录。
+    </p>
+
+    <section class="card folds" data-testid="userscript-faq">
+      <div class="fold" :class="{ open: faqOpen }">
+        <button
+          class="fold-h"
+          type="button"
+          :aria-expanded="faqOpen"
+          aria-controls="userscript-faq-body"
+          data-testid="userscript-faq-toggle"
+          @click="faqOpen = !faqOpen"
+        >
+          <span class="card-t">授权失败怎么办</span>
+          <span class="chev" aria-hidden="true">▾</span>
+        </button>
+        <div id="userscript-faq-body" class="fold-b">
+          <ul class="faq">
+            <li><strong>提示「授权已过期」</strong>：回到「OJ 绑定与同步」重新发起一次授权。</li>
+            <li><strong>提示「脚本版本过旧」</strong>：回到第 2 步重新安装脚本，覆盖安装即可。</li>
+            <li><strong>提示「操作太频繁」</strong>：等几分钟再试，别连续点授权。</li>
+          </ul>
+        </div>
       </div>
     </section>
   </section>
@@ -78,33 +110,27 @@
 
 <script setup lang="ts">
 /**
- * 插件安装说明（P09）：静态页 + 版本/协议要求。
+ * 插件安装说明（P09）：面向学生的「照着做」三步安装页。
  *
- * - 页面不发起任何 API 请求（J §5：P09 无依赖资源）；
- * - 版本常量来自 shared/utils/userscript.ts，并用单测与 packages/userscript 锁死；
- * - 下载地址用站内相对路径，不写死 IP/域名（08 §2.9-6 部署可迁移）。
+ * - 页面不发起任何 API 请求，纯静态说明；
+ * - 安装地址用站内相对路径常量，不写死域名 / IP；
+ * - 不展示版本、协议与实现细节：学生只需要知道装什么、点哪里。
  */
-import { useRouter } from "vue-router"
+import { ref } from "vue"
 import AppButton from "@/shared/ui/AppButton.vue"
-import {
-  USERSCRIPT_DOWNLOAD_PATH as DOWNLOAD_PATH,
-  USERSCRIPT_META_PATH as META_PATH,
-  USERSCRIPT_MIN_SUPPORTED_VERSION as MIN_VERSION,
-  USERSCRIPT_PLATFORMS,
-  USERSCRIPT_PROTOCOL_VERSION as PROTOCOL_VERSION,
-  USERSCRIPT_PUBLIC_VERSION as PUBLIC_VERSION,
-  USERSCRIPT_SOURCE_VERSION as SOURCE_VERSION,
-} from "@/shared/utils/userscript"
 import PageHeader from "@/shared/ui/PageHeader.vue"
+import { USERSCRIPT_DOWNLOAD_PATH as DOWNLOAD_PATH } from "@/shared/utils/userscript"
 
 const crumbs = [{ label: "插件安装说明" }]
 
-const router = useRouter()
-const goOj = (): void => {
-  void router.push("/me/oj")
-}
-const goAuthorize = (): void => {
-  void router.push("/plugin/authorize")
+const faqOpen = ref(false)
+
+/** 直接打开 .user.js：Tampermonkey 会接管并弹出安装页。 */
+const installScript = (): void => {
+  const link = document.createElement("a")
+  link.href = DOWNLOAD_PATH
+  link.rel = "noopener"
+  link.click()
 }
 </script>
 
@@ -113,71 +139,87 @@ const goAuthorize = (): void => {
   display: flex;
   flex-direction: column;
   gap: 16px;
-  max-width: 1040px;
+  max-width: 760px;
 }
-.grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 16px;
-  align-items: start;
-}
-.kv {
-  display: grid;
-  grid-template-columns: 130px minmax(0, 1fr);
-  gap: 8px 12px;
+.lede {
   margin: 0;
-  font-size: 13px;
-}
-.kv dt {
-  color: var(--ink-3);
-}
-.kv dd {
-  margin: 0;
-  min-width: 0;
-  color: var(--ink);
-  overflow-wrap: anywhere;
-}
-.pf {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  margin-right: 12px;
-}
-.mono {
-  font-family: var(--mono);
-  font-size: 12px;
-}
-.steps,
-.rules {
-  margin: 0;
-  padding-left: 20px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
   font-size: 13px;
   line-height: 20px;
   color: var(--ink-2);
 }
-.note {
-  margin: 12px 0 0;
-  font-size: 12px;
-  color: var(--ink-2);
-  overflow-wrap: anywhere;
-}
-code {
-  font-family: var(--mono);
-  font-size: 12px;
+.lede strong {
   color: var(--ink);
-  overflow-wrap: anywhere;
+  font-weight: var(--fw-bold);
 }
-@media (max-width: 1024px) {
-  .grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
+.steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
 }
-@media (max-width: 640px) {
-  .kv {
-    grid-template-columns: 108px minmax(0, 1fr);
-  }
+.step {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: 12px;
+  padding: 16px 0;
+}
+.step + .step {
+  border-top: 1px solid var(--line-soft);
+}
+.step:last-child {
+  padding-bottom: 4px;
+}
+.no {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--card-2);
+  color: var(--ink-2);
+  font-size: 13px;
+  font-weight: var(--fw-bold);
+}
+.step-body {
+  min-width: 0;
+}
+.step-body h3 {
+  margin: 4px 0 8px;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: var(--fw-bold);
+  color: var(--ink);
+}
+.step-body p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--ink-2);
+}
+.step-cta {
+  margin: 12px 0 8px;
+}
+.trust {
+  margin: 0;
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  background: var(--card-2);
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 20px;
+}
+.faq {
+  margin: 0;
+  padding: 0 0 0 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.faq strong {
+  color: var(--ink);
+  font-weight: var(--fw-medium);
 }
 </style>

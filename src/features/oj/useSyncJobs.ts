@@ -163,7 +163,7 @@ export const useSyncJobs = (options: { maxPolls?: number } = {}) => {
     if (!polling.value || !current.value) return
     if (polls.value >= maxPolls) {
       stopPolling()
-      pollError.value = "轮询次数已达上限，已停止；可手动刷新查看结果。"
+      pollError.value = "暂时读不到最新进度，可稍后点「立即刷新」再看。"
       return
     }
     polls.value += 1
