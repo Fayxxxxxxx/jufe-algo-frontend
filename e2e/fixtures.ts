@@ -81,14 +81,21 @@ export async function apiLogin(
   username: string,
   password: string,
 ): Promise<string> {
-  const response = await api.post("/api/auth/session", { data: { username, password } })
-  expect(
-    response.status(),
-    `login ${username} 应 200，实际 ${response.status()}: ${await response.text()}`,
-  ).toBe(200)
-  const body = (await response.json()) as { csrf_token: string }
-  expect(body.csrf_token).toBeTruthy()
-  return body.csrf_token
+  let response = await api.post("/api/auth/session", { data: { username, password } })
+  if (response.status() === 429) {
+    // 多个 spec 串行共用一个栈时会撞 08 §2.1-5 的 5/min 登录限流：按 Retry-After 等一次再试。
+    const raw = Number(response.headers()["retry-after"] ?? "")
+    const seconds = Number.isFinite(raw) && raw > 0 ? raw : 60
+    await new Promise((resolve) => setTimeout(resolve, Math.min(120, Math.max(5, seconds)) * 1000))
+    response = await api.post("/api/auth/session", { data: { username, password } })
+  }
+  const body = await response.text()
+  expect(response.status(), `login ${username} 应 200，实际 ${response.status()}: ${body}`).toBe(
+    200,
+  )
+  const parsed = JSON.parse(body) as { csrf_token: string }
+  expect(parsed.csrf_token).toBeTruthy()
+  return parsed.csrf_token
 }
 
 /** 目前后端 CSRF 是双提交：非安全方法必须带 X-CSRF-Token。 */
@@ -111,20 +118,53 @@ export const ADMIN_PASS_CANDIDATES = ["e2eAdminPass456!", ADMIN_PASS, "w4E2eAdmi
 /** 强制改密时统一改成这个口令，后续 spec 命中候选列表第一条即可。 */
 export const ADMIN_TARGET_PASS = "e2eAdminPass456!"
 
-/** UI 登录尝试：成功离开 /login 返回 true；失败（401/429/停在表单）返回 false。 */
+const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
+
+/** 登录限流（08 §2.1-5：5/min per IP+账号）的等待时长；无 Retry-After 时保守等 60s。 */
+function retryAfterMs(response: APIResponse | null): number {
+  const raw = Number(response?.headers()["retry-after"] ?? "")
+  const seconds = Number.isFinite(raw) && raw > 0 ? raw : 60
+  return Math.min(120, Math.max(5, seconds)) * 1000
+}
+
+export type LoginOutcome = "ok" | "unauthorized" | "throttled"
+
+/**
+ * 一次 UI 登录尝试，返回结果三态（区分「被限流」和「口令错」——前者要等 Retry-After 再试）。
+ * 失败时不停在 /login 干等 15s：先看登录响应状态码，再等守卫跳转。
+ */
+export async function loginOnce(
+  page: Page,
+  username: string,
+  password: string,
+): Promise<LoginOutcome> {
+  await page.goto("/login")
+  const loginResponse = page
+    .waitForResponse(
+      (response) =>
+        response.url().includes("/api/auth/session") && response.request().method() === "POST",
+      { timeout: 20_000 },
+    )
+    .catch(() => null)
+  await page.locator('input[name="username"]').fill(username)
+  await page.locator('input[name="password"]').fill(password)
+  await page.getByRole("button", { name: "登录" }).click()
+  const response = await loginResponse
+  const status = response?.status() ?? 0
+  if (status !== 200) return status === 429 ? "throttled" : "unauthorized"
+  await page
+    .waitForURL((url) => !url.pathname.startsWith("/login"), { timeout: 20_000 })
+    .catch(() => {})
+  return new URL(page.url()).pathname.startsWith("/login") ? "unauthorized" : "ok"
+}
+
+/** UI 登录尝试（布尔版，供只需要「能不能登录」的用例使用）。 */
 export async function attemptLogin(
   page: Page,
   username: string,
   password: string,
 ): Promise<boolean> {
-  await page.goto("/login")
-  await page.locator('input[name="username"]').fill(username)
-  await page.locator('input[name="password"]').fill(password)
-  await page.getByRole("button", { name: "登录" }).click()
-  await page
-    .waitForURL((url) => !url.pathname.startsWith("/login"), { timeout: 15_000 })
-    .catch(() => {})
-  return !new URL(page.url()).pathname.startsWith("/login")
+  return (await loginOnce(page, username, password)) === "ok"
 }
 
 /**
@@ -133,7 +173,13 @@ export async function attemptLogin(
  */
 export async function loginAdminUI(page: Page): Promise<string> {
   for (const candidate of ADMIN_PASS_CANDIDATES) {
-    if (!(await attemptLogin(page, ADMIN_USER, candidate))) continue
+    let outcome = await loginOnce(page, ADMIN_USER, candidate)
+    if (outcome === "throttled") {
+      // 多个 spec 串行共用一个栈时管理员登录会撞 5/min 限流：按 Retry-After 等一次再试。
+      await sleep(retryAfterMs(null))
+      outcome = await loginOnce(page, ADMIN_USER, candidate)
+    }
+    if (outcome !== "ok") continue
     if (!page.url().includes("/me/profile")) return candidate
     // 强制改密页（08 §2.1-6）：改成统一目标口令，再回登录页用新口令登录。
     await page.locator('input[name="current_password"]').fill(candidate)
@@ -141,7 +187,12 @@ export async function loginAdminUI(page: Page): Promise<string> {
     await page.locator('input[name="confirm_password"]').fill(ADMIN_TARGET_PASS)
     await page.getByRole("button", { name: "修改密码" }).click()
     await expect(page).toHaveURL(/\/login/, { timeout: 20_000 })
-    if (await attemptLogin(page, ADMIN_USER, ADMIN_TARGET_PASS)) return ADMIN_TARGET_PASS
+    let relogin = await loginOnce(page, ADMIN_USER, ADMIN_TARGET_PASS)
+    if (relogin === "throttled") {
+      await sleep(retryAfterMs(null))
+      relogin = await loginOnce(page, ADMIN_USER, ADMIN_TARGET_PASS)
+    }
+    if (relogin === "ok") return ADMIN_TARGET_PASS
     throw new Error("管理员改密后仍无法登录（e2e 栈状态异常）")
   }
   throw new Error(
@@ -156,9 +207,16 @@ export async function loginAdminUI(page: Page): Promise<string> {
  */
 export async function loginAdminApi(request: APIRequestContext): Promise<string> {
   for (const candidate of ADMIN_PASS_CANDIDATES) {
-    const response = await request.post("/api/auth/session", {
+    let response = await request.post("/api/auth/session", {
       data: { username: ADMIN_USER, password: candidate },
     })
+    if (response.status() === 429) {
+      // 多 spec 串行共用一个栈：管理员登录撞 5/min 限流时按 Retry-After 等一次再试。
+      await sleep(retryAfterMs(response))
+      response = await request.post("/api/auth/session", {
+        data: { username: ADMIN_USER, password: candidate },
+      })
+    }
     if (response.status() === 401) continue
     const body = await response.text()
     expect(
