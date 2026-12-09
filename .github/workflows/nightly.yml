@@ -1,12 +1,14 @@
-# Frontend CI — Nightly 档（W0-16 三档骨架之二）
+# Frontend CI — Nightly 档
 #
 # 依据：docs/架构重构/04 §9（Nightly：依赖扫描）、00 §7.3。
-# W0-16 只实装依赖审计（npm audit）；Playwright e2e 与生成类型 diff 的接入点以 TODO 标注，
-# 不建空 job、不用 continue-on-error（避免假绿）。
+# 本 workflow 只做一件事：生产依赖漏洞扫描（与 ci.yml 的 PR 门禁同口径，但每天独立跑，
+# 覆盖「没有推送时上游披露新漏洞」的情况）。
 #
-# 后续接入（不在本任务）：
-#   e2e    : Playwright 关键流程（04 §6，W1-F* 页面重建后）
-#   genapi : npm run gen:api && git diff --exit-code（生成类型 diff）→ W0-17
+# 不在这里重复的（各有唯一落点，避免假 job / 双份实现）：
+#   - Playwright 真栈 e2e：.github/workflows/e2e.yml（nightly 03:00 CST）；
+#   - 契约生成物 diff：.github/workflows/ci.yml 的 frontend job（每次 push / PR 都跑）。
+#
+# 约定：action 精确 tag；禁止 latest；禁止 || true。
 
 name: Frontend Nightly
 
@@ -32,26 +34,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-
-      - name: Assert Node version
-        run: |
-          node -v
-          case "$(node -v)" in
-            v22.*) echo "OK: Node 22.x" ;;
-            *) echo "ERROR: 期望 Node v22.x（.nvmrc），实际 $(node -v)" >&2; exit 1 ;;
-          esac
-
-      - name: Install dependencies
-        run: npm ci
+      - name: Setup frontend toolchain
+        uses: ./.github/actions/setup-frontend
 
       # 只查生产依赖的高危漏洞（04 §8 安全测试项）。
       - name: Production dependency audit
         run: npm audit --omit=dev --audit-level=high
-
-  # TODO(Playwright): e2e job — 关键流程（登录/首页/统计/任务/导出），04 §6；待前端页面重建（W1-F*）后接入。
-  # TODO(W0-17): gen-api diff job — npm run gen:api && git diff --exit-code（package.json 需先补 gen:api 脚本）。

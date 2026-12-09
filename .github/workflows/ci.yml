@@ -1,20 +1,18 @@
-# Frontend CI — PR 档（W0-16 三档骨架之一）
+# Frontend CI — PR 档
 #
-# 依据：docs/架构重构/04 §9（PR-frontend：lint/type-check/vitest/build）、00 §7.3、附录 H §8。
-# 范围（W0-16 只做既有质量门禁，不含生成物 diff）：
-#   secrets  : gitleaks 密钥扫描（全历史；统一成 gitleaks-action@v2，替换旧的 docker://...:latest）
-#   frontend : npm ci → 生产依赖审计 → lint → format:check → test → build
-#   docs     : shellcheck + 文档防回潮门禁
+# 门禁（job 名 secrets/frontend/docs 是 required checks，定死后不要改）：
+#   secrets  : gitleaks 全历史密钥扫描
+#   frontend : setup-frontend（Node 22 + npm ci）→ 生产依赖审计 → lint → format
+#              → test → build → 性能预算 → 后端契约类型生成物 diff
+#   docs     : shellcheck（deploy/scripts + .github/scripts）+ 文档防回潮
 #
-# 后续接入（不在本任务）：npm run gen:api && git diff --exit-code（生成物 diff）→ W0-17。
+# 跨仓契约：唯一实现 .github/scripts/resolve-contract.sh。
+#   回退链：显式 contract_ref → 同名分支 → refactor/greenfield → main（按序探测，
+#   只有存在 api/openapi/root.yaml 的 ref 才采用；全失败即红并打印探测记录）。
+#   Redocly 2.87.0 与后端生成链一致；bundle 与契约目录一次取回。
 #
-# 约定：
-#   - action 一律精确 tag，禁止写 latest（工具链版本.md §6）。
-#   - 禁止 continue-on-error / || true（04 §9：门禁失败不得合并）。
-#   - job 名（secrets/frontend/docs）作为 required checks，定死后不要改。
-#
-# 前置依赖：本 workflow 的 frontend job 需先完成任务 task-19（lint 6 错 + prettier 3 文件 +
-#   lockfile 换回官方 registry）。task-19 未完成前该 job 预期为红，属已知且已排程。
+# 约定：action 一律精确 tag，禁止写 latest；禁止 continue-on-error / || true
+#   （门禁失败不得合并，见 docs/架构重构/04 §9）。
 
 name: Frontend CI
 
@@ -25,6 +23,15 @@ on:
   pull_request:
     branches: [main, refactor/greenfield]
   workflow_dispatch:
+    inputs:
+      contract_ref:
+        description: "后端仓 ref（空 = 自动回退链；排障用，不改变检查强度）"
+        required: false
+        default: ""
+      contract_fallbacks:
+        description: "排障用：覆盖回退链（空格分隔；空 = refactor/greenfield main）"
+        required: false
+        default: ""
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -47,10 +54,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          # 全历史扫描：旧的 docker:// 写法只扫工作区，与「扫提交历史」的意图不符。
+          # 全历史扫描：只扫工作区会漏掉已提交历史里的密钥。
           fetch-depth: 0
 
-      # 公开仓使用 gitleaks-action 无需 GITLEAKS_LICENSE（Lead 2026-12-08 实测两仓 isPrivate=false）。
+      # 公开仓使用 gitleaks-action 无需 GITLEAKS_LICENSE（2026-12-08 实测两仓 isPrivate=false）。
       - name: Secret scan
         uses: gitleaks/gitleaks-action@v2
         env:
@@ -64,30 +71,13 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      # 版本唯一来源 .nvmrc（22.23.5）；packageManager 固定 npm@10.9.9。
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-
-      - name: Assert Node version
-        run: |
-          node -v
-          case "$(node -v)" in
-            v22.*) echo "OK: Node 22.x" ;;
-            *) echo "ERROR: 期望 Node v22.x（.nvmrc），实际 $(node -v)" >&2; exit 1 ;;
-          esac
-
-      - name: Install dependencies
-        run: npm ci
+      # 版本唯一来源 .nvmrc（22.23.5）；动作内断言 Node 22 并 npm ci（见 action.yml）。
+      - name: Setup frontend toolchain
+        uses: ./.github/actions/setup-frontend
 
       # 生产依赖漏洞门禁：只审真正进产物的依赖树。
-      # 为什么 --omit=dev：dev 链（@vue/test-utils → js-beautify → glob/editorconfig → minimatch）
-      #   现存 5 个 moderate 且上游无 fix，混审会永久红；prod 树必须 0 漏洞。
+      # 为什么 --omit=dev：dev 链现存 moderate 且上游无 fix，混审会永久红；prod 树必须 0 漏洞。
       # 为什么 --audit-level=high：high / critical 才阻断（exit 1），moderate / low 只打印清单。
-      # 前提：运行期依赖必须声明在 dependencies 里，否则 --omit=dev 会漏审（本轮已把
-      #   @tanstack/vue-query / openapi-fetch 从 devDependencies 移到 dependencies）。
       - name: Audit production dependencies
         run: npm audit --omit=dev --audit-level=high
 
@@ -108,44 +98,20 @@ jobs:
       - name: Check performance budget
         run: node scripts/check-perf-budget.mjs
 
-      # ── 以下为 W0-17 生成物门禁 ──────────────────────────────────────────
-      # 前端类型是**生成物**（openapi-typescript 从后端 OpenAPI 生成），提交进仓。
-      # 门禁目的：改了后端契约却忘了重新生成前端类型时，这里必须红。
-      # 为什么跨仓 checkout：生成的唯一输入是后端 api/openapi/root.yaml，frontend 仓没有它；
-      # 两仓同属一个 owner 且为公开仓，actions/checkout 直接取默认分支即可（无需 PAT）。
-      # 注意：该 step 依赖后端 main 已包含 api/openapi（W0-02 之后），早于该时点会红——
-      # 属预期的时序依赖，不是本 step 的缺陷。
-      # 后端契约所在分支的解析：重构期间契约在长期分支上，主线可能尚无该目录。
-      # 规则：优先取与本次推送/PR 同名的分支，若后端仓没有同名分支则回退 main。
-      - name: Resolve backend contract ref
-        id: contract_ref
-        run: |
-          set -euo pipefail
-          candidate="${GITHUB_HEAD_REF:-${GITHUB_REF_NAME}}"
-          if [ -z "$candidate" ]; then candidate=main; fi
-          if git ls-remote --exit-code --heads https://github.com/Mrldr184/jufe-algo-backend.git "$candidate" >/dev/null 2>&1; then
-            echo "ref=$candidate" >> "$GITHUB_OUTPUT"
-            echo "contract ref: $candidate (same name as current ref)"
-          else
-            echo "ref=main" >> "$GITHUB_OUTPUT"
-            echo "contract ref: main (no same-name branch in backend repo)"
-          fi
-
-      - name: Checkout backend OpenAPI contract
-        uses: actions/checkout@v4
-        with:
-          repository: Mrldr184/jufe-algo-backend
-          ref: ${{ steps.contract_ref.outputs.ref }}
-          path: .contract
-          fetch-depth: 1
-
-      # Redocly 版本与后端 CI 一致（工具链版本.md 钉定 2.87.0，禁 latest）。
-      - name: Bundle backend contract
-        run: npx --yes @redocly/cli@2.87.0 bundle .contract/api/openapi/root.yaml -o .contract/root.bundle.yaml
+      # ── W0-17 契约生成物门禁 ────────────────────────────────────────────
+      # 前端类型是生成物（openapi-typescript 从后端 OpenAPI 生成），提交进仓。
+      # 目的：改了后端契约却忘了重新生成前端类型时，这里必须红。
+      # 跨仓取契约 / 回退链 / Redocly 固版全在脚本里（唯一实现），workflow 不写 shell。
+      - name: Resolve backend OpenAPI contract
+        id: contract
+        env:
+          CONTRACT_REF: ${{ inputs.contract_ref }}
+          CONTRACT_FALLBACK_REFS: ${{ inputs.contract_fallbacks }}
+        run: bash .github/scripts/resolve-contract.sh --dest .contract
 
       - name: Regenerate API types from contract
         env:
-          OPENAPI_BUNDLE: .contract/root.bundle.yaml
+          OPENAPI_BUNDLE: ${{ steps.contract.outputs.bundle }}
         run: npm run gen:api
 
       # 生成物必须与仓内一致；用 git status（不是裸 git diff）以便同时看见未跟踪文件（I-64）。
@@ -178,9 +144,14 @@ jobs:
       - name: Install shellcheck
         run: sudo apt-get update && sudo apt-get install -y shellcheck
 
+      # deploy 脚本 + 仓库级 CI 脚本都过 shellcheck：新增的 resolve-contract.sh 不能被漏掉。
       - name: Lint shell scripts
-        run: shellcheck -x -P deploy/scripts deploy/scripts/*.sh
+        run: |
+          set -euo pipefail
+          shellcheck -x -P deploy/scripts deploy/scripts/*.sh
+          shellcheck -x .github/scripts/*.sh
 
-      # 文档防回潮门禁：README / AGENTS / DEPLOYMENT 的禁词、代码块语言、相对链接校验。
+      # 文档防回潮门禁：README / AGENTS / DEPLOYMENT 的禁词、代码块语言、相对链接校验
+      # （两仓同源脚本，core 段哈希自校验，见脚本头）。
       - name: Documentation guardrails
         run: bash .github/scripts/check-docs.sh

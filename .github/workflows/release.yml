@@ -1,8 +1,8 @@
-# Frontend CI — Release 档（W0-16 三档骨架之三）
+# Frontend CI — Release 档
 #
 # 依据：docs/架构重构/04 §9（Release）、00 §7.3。
-# W0-16 只实装 verify（同 PR 门禁）+ package（dist 产物）；
-# 部署动作**不在 CI**（红线：不连生产），发布仍由后端仓 deploy/scripts/deploy-release.sh 人工执行。
+# 只做 verify（同 PR 门禁）与 package（可发布 dist）；**部署不在 CI**（红线：不连生产），
+# 发布仍由后端仓 deploy/scripts/deploy-release.sh 人工执行（它会调用本仓 build-frontend.sh）。
 
 name: Frontend Release
 
@@ -24,22 +24,8 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-
-      - name: Assert Node version
-        run: |
-          node -v
-          case "$(node -v)" in
-            v22.*) echo "OK: Node 22.x" ;;
-            *) echo "ERROR: 期望 Node v22.x（.nvmrc），实际 $(node -v)" >&2; exit 1 ;;
-          esac
-
-      - name: Install dependencies
-        run: npm ci
+      - name: Setup frontend toolchain
+        uses: ./.github/actions/setup-frontend
 
       - name: Lint
         run: npm run lint
@@ -62,14 +48,8 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-
-      - name: Install dependencies
-        run: npm ci
+      - name: Setup frontend toolchain
+        uses: ./.github/actions/setup-frontend
 
       - name: Build
         run: npm run build

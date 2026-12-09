@@ -8,6 +8,10 @@
 #       e2e/w5-content-export.spec.ts（W5 文化 / 群发 / 导出）。
 # 这不是 mock 验收：浏览器真登录、真写 PG、真走 River 异步作业；任何一步红了就是红了。
 #
+# 后端 ref：**不写死 refactor/greenfield**，与 ci.yml 共用同一个解析器
+# （.github/scripts/resolve-contract.sh --ref-only），回退链见脚本头。这样 feature 分支
+# 能在后端无同名分支时拿到 greenfield 开发线，而不是 checkout 失败或拿到 v1 冻结线。
+#
 # 约定：action 精确 tag；禁止 continue-on-error / || true / 放宽断言（04 §9）。
 # 前端 webServer 由 playwright.config.ts 在当前进程里托管（E2E_WEB_SERVER=1），
 # 端口与 E2E_BASE_URL 同源（http://127.0.0.1:4173），测试结束后自行回收。
@@ -16,6 +20,11 @@ name: Frontend E2E (real stack)
 
 on:
   workflow_dispatch:
+    inputs:
+      contract_ref:
+        description: "后端仓 ref（空 = 自动回退链；排障用）"
+        required: false
+        default: ""
   schedule:
     # nightly：UTC 19:00 = Asia/Shanghai 次日 03:00，错开后端 nightly(18:00Z) / 前端 nightly(18:30Z)。
     - cron: "0 19 * * *"
@@ -63,13 +72,21 @@ jobs:
       - name: Checkout frontend
         uses: actions/checkout@v4
 
-      # 真栈的另一半：后端仓长期分支（含 W5 文化/群发/导出 API 与 River worker）。
-      # 两仓同属一个 owner 且为公开仓，默认 GITHUB_TOKEN 即可，无需 PAT。
+      # 与 ci.yml 同一个解析器：显式 input → 同名分支 → refactor/greenfield → main。
+      # --ref-only：e2e 要的是整个后端仓，契约 bundle 由 ci.yml 负责。
+      - name: Resolve backend ref
+        id: contract
+        env:
+          CONTRACT_REF: ${{ inputs.contract_ref }}
+        run: bash .github/scripts/resolve-contract.sh --ref-only
+
+      # 真栈的另一半：后端仓 ref 来自上一步（不写死）。两仓同属一个 owner 且为公开仓，
+      # 默认 GITHUB_TOKEN 即可，无需 PAT。
       - name: Checkout backend (e2e target)
         uses: actions/checkout@v4
         with:
-          repository: Mrldr184/jufe-algo-backend
-          ref: refactor/greenfield
+          repository: ${{ steps.contract.outputs.repo }}
+          ref: ${{ steps.contract.outputs.ref }}
           path: _backend
           fetch-depth: 1
 
@@ -80,21 +97,9 @@ jobs:
           cache: true
           cache-dependency-path: _backend/go.sum
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-
-      - name: Assert toolchain versions
-        run: |
-          set -euo pipefail
-          node -v
-          go version
-          case "$(node -v)" in
-            v22.*) echo "OK: Node 22.x" ;;
-            *) echo "ERROR: 期望 Node v22.x（.nvmrc），实际 $(node -v)" >&2; exit 1 ;;
-          esac
+      # Node 22 + npm ci（共享 action；断言版本，避免 runner 默认 Node 漂移）。
+      - name: Setup frontend toolchain
+        uses: ./.github/actions/setup-frontend
 
       # 二进制与数据目录都放 runner 临时目录：不进仓、job 结束随 runner 清理。
       - name: Build backend binary
@@ -150,9 +155,6 @@ jobs:
           echo "backend did not become healthy within 60s" >&2
           cat "$RUNNER_TEMP/backend.log"
           exit 1
-
-      - name: Install frontend dependencies
-        run: npm ci
 
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
