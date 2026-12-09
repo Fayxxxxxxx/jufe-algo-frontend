@@ -28,7 +28,7 @@
         </select>
       </label>
 
-      <p class="tips">学号不可修改（08 §2.19；改了会 422）：需纠正请删号重建并重新导入名单。</p>
+      <p class="tips">学号不可修改。</p>
     </div>
     <template #footer>
       <AppButton size="sm" @click="close">取消</AppButton>

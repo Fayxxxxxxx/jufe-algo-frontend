@@ -1,5 +1,5 @@
 /**
- * 系统配置值的纯函数工具（JSON 语法 / 内容形状 / 已知键提示）。
+ * 系统配置值的纯函数工具（JSON 语法 / 内容形状 / 已知键判断）。
  *
  * 契约（W5-08 / private.yaml）：
  * - value 必须是 JSON **对象**（标量 / 数组 / null -> 400）；
@@ -15,15 +15,6 @@ const KNOWN_KEYS = new Set<string>([TEACHER_INVITE_KEY])
 
 /** 是否已知键（已知键有结构约束，编辑时显示结构提示） */
 export const isKnownSystemConfigKey = (key: string): boolean => KNOWN_KEYS.has(key)
-
-/** 已知键的结构提示；未知键返回空串 */
-export const systemConfigHint = (key: string): string => {
-  if (key !== TEACHER_INVITE_KEY) return ""
-  return (
-    '该键是教师邀请码，value 必须恰好为 {"salt":"偶数长度十六进制","hash":"64 位十六进制"}；' +
-    "hash = SHA-256(hex 解码后的 salt 字节 ‖ 邀请码明文) 的十六进制，含其它字段或格式不符会被后端 422 拒绝。"
-  )
-}
 
 export interface ConfigDraftParse {
   /** 解析成功且是 JSON 对象时的值；失败为 null */

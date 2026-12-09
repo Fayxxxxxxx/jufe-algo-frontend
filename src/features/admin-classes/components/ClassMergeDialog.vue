@@ -2,7 +2,7 @@
   <AppModal
     :open="open"
     title="合并班级"
-    subtitle="源班成员迁到目标班，源班归档；重复合并会被拒绝（409）"
+    subtitle="源班成员迁到目标班，源班归档"
     @close="$emit('close')"
   >
     <div class="body">
@@ -29,7 +29,7 @@
         </select>
       </label>
 
-      <p class="tips">合并只迁成员关系，不删除任何账号；源班保留为「已归档」可查。</p>
+      <p class="tips">合并只迁移成员，不删除任何账号；源班保留为「已归档」可查。</p>
     </div>
     <template #footer>
       <AppButton size="sm" @click="$emit('close')">取消</AppButton>

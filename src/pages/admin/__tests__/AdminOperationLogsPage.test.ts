@@ -69,7 +69,7 @@ describe("后台操作日志页（W5 ADM/OPS）", () => {
     expect(wrapper.text()).toContain("2026-12-08 18:00:00")
     expect(wrapper.text()).toContain("李老师")
     expect(wrapper.text()).toContain("管理员")
-    expect(wrapper.text()).toContain("class · 01930000…")
+    expect(wrapper.text()).toContain("班级 · 01930000…")
     expect(wrapper.text()).toContain("trace-abc123")
     // 系统动作：无 actor_name/角色，target_id 与 request_id 为 null -> 显示「—」
     expect(wrapper.text()).toContain("export.job.cleanup")
@@ -84,7 +84,7 @@ describe("后台操作日志页（W5 ADM/OPS）", () => {
       expect(document.querySelector('[data-testid="log-detail"]')).toBeTruthy(),
     )
     const drawer = document.querySelector('[data-testid="log-detail"]') as HTMLElement
-    expect(drawer.textContent ?? "").toContain("detail（后端已脱敏")
+    expect(drawer.textContent ?? "").toContain("附加信息（已脱敏）")
     expect(drawer.textContent ?? "").toContain("class_name")
     expect(drawer.textContent ?? "").toContain("2202 班")
     wrapper.unmount()

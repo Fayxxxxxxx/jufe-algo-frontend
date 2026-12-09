@@ -46,7 +46,7 @@
           </div>
 
           <label class="fld">
-            <span>创建者 ID（UUID，可留空）</span>
+            <span>创建者 ID（可留空）</span>
             <input
               v-model="creatorDraft"
               maxlength="64"
@@ -58,7 +58,6 @@
           <AppButton size="sm" data-testid="admin-task-filter" @click="applyCreator">
             筛选
           </AppButton>
-          <span class="tips">管理员沿用后端 403 兜底；前端只做入口隐藏。</span>
 
           <span class="sync" data-testid="admin-task-sync-at">
             数据同步至
@@ -95,9 +94,7 @@
     <ConfirmDialog
       :open="archiveOpen"
       title="归档任务"
-      :message="
-        '确定归档「' + (archiveTarget?.title ?? '') + '」吗？归档后统计/进度只读快照，不可再修改。'
-      "
+      :message="'确定归档「' + (archiveTarget?.title ?? '') + '」吗？归档后不可再修改。'"
       confirm-text="确认归档"
       danger
       :busy="archiveBusy"
@@ -248,10 +245,5 @@ input {
   color: var(--ink);
   font-family: var(--mono);
   font-size: 12px;
-}
-.tips {
-  font-size: 12px;
-  color: var(--ink-3);
-  padding-bottom: 8px;
 }
 </style>

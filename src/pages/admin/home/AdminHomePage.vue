@@ -13,12 +13,12 @@
         <section class="card kpi-card" data-testid="admin-home-pending">
           <div class="card-h">
             <div class="card-t">文化待审</div>
-            <div class="card-s">status=PENDING</div>
+            <div class="card-s">待审核</div>
           </div>
           <div class="card-b">
             <ErrorState
               v-if="cultureError"
-              title="待审计数加载失败"
+              title="待审数量加载失败"
               :message="cultureError"
               @retry="loadCulture"
             />
@@ -42,12 +42,12 @@
         <section class="card kpi-card" data-testid="admin-home-failed">
           <div class="card-h">
             <div class="card-t">失败导入批次</div>
-            <div class="card-s">status=FAILED</div>
+            <div class="card-s">失败</div>
           </div>
           <div class="card-b">
             <ErrorState
               v-if="rosterError"
-              title="失败批次数加载失败"
+              title="失败批次数量加载失败"
               :message="rosterError"
               @retry="loadRoster"
             />
@@ -55,7 +55,7 @@
             <template v-else>
               <div class="big num" data-testid="admin-home-failed-count">{{ failedText }}</div>
               <p class="hint">
-                {{ failedCount === 0 ? "没有失败批次" : "个批次解析/校验失败，需重新上传" }}
+                {{ failedCount === 0 ? "没有失败批次" : "个批次导入失败，需重新上传" }}
               </p>
               <AppButton size="sm" data-testid="admin-home-failed-link" @click="goRoster">
                 去名单导入
@@ -67,10 +67,10 @@
         <section class="card kpi-card" data-testid="admin-home-system">
           <div class="card-h">
             <div class="card-t">运维与系统</div>
-            <div class="card-s">/healthz · 操作日志 · 系统配置</div>
+            <div class="card-s">服务状态 · 操作日志 · 系统配置</div>
           </div>
           <div class="card-b">
-            <p class="hint">查看探活状态、后台审计流水与系统配置（敏感值不回显）。</p>
+            <p class="hint">查看服务状态、操作日志与系统配置（敏感值不回显）。</p>
             <AppButton
               size="sm"
               data-testid="admin-home-system-link"
@@ -85,7 +85,6 @@
       <section class="card" data-testid="admin-home-shortcuts">
         <div class="card-h">
           <div class="card-t">快捷入口</div>
-          <div class="card-s">按附录 J A01~A11</div>
         </div>
         <div class="card-b shortcuts">
           <AppButton size="sm" @click="go('/dashboard/users')">用户管理</AppButton>

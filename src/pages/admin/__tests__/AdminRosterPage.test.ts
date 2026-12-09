@@ -54,14 +54,14 @@ describe("名单导入页（W2-18）", () => {
     const viewButtons = wrapper.findAll('[data-testid="view-batch"]')
     expect(viewButtons.length).toBeGreaterThan(0)
     await viewButtons[0]!.trigger("click")
-    await vi.waitFor(() => expect(wrapper.text()).toContain("还没有写库"))
+    await vi.waitFor(() => expect(wrapper.text()).toContain("提交后不可撤销"))
     expect(wrapper.text()).toContain("新增")
     expect(wrapper.text()).toContain("变更")
     // 「不自动移除」必须显式提示（08 §2.4 #3）
     expect(wrapper.text()).toContain("不会被移除")
   })
 
-  it("失败：提交时 CAS 冲突 409 → 展示 problem.detail，不假装成功", async () => {
+  it("失败：提交冲突 409 → 展示 problem.detail，不假装成功", async () => {
     server.use(
       http.get("/api/roster-imports", () => HttpResponse.json(rosterImportsPage())),
       http.patch("/api/roster-imports/:id", () =>
@@ -122,7 +122,7 @@ describe("名单导入页（W2-18）", () => {
     await input.trigger("change")
     await wrapper.find('[data-testid="upload-roster"]').trigger("click")
     await vi.waitFor(() => expect(uploads).toBe(1))
-    await vi.waitFor(() => expect(wrapper.text()).toContain("还没有写库"))
+    await vi.waitFor(() => expect(wrapper.text()).toContain("提交后不可撤销"))
   })
 
   it("下载模板：带 kind 查询参数", async () => {

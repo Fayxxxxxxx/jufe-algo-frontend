@@ -23,11 +23,9 @@
         </tr>
         <tr v-else-if="!rows.length">
           <td colspan="5" class="state">
-            <EmptyState
-              icon="search"
-              title="没有匹配的操作日志"
-              description="换个筛选条件，或确认该时间段内没有管理操作"
-            />
+            <EmptyState icon="search" title="没有匹配的操作日志" description="换个筛选条件试试">
+              <AppButton size="sm" @click="$emit('refresh')">刷新</AppButton>
+            </EmptyState>
           </td>
         </tr>
         <tr
@@ -67,6 +65,7 @@
  * AppTable 不暴露 <tr> 级插槽；表格视觉与 AppTable 同源（行高 40、卡内横向滚动、五态内嵌）。
  * actor_role 是操作时的角色快照，为空表示系统任务。
  */
+import AppButton from "@/shared/ui/AppButton.vue"
 import EmptyState from "@/shared/ui/states/EmptyState.vue"
 import ErrorState from "@/shared/ui/states/ErrorState.vue"
 import LoadingState from "@/shared/ui/states/LoadingState.vue"

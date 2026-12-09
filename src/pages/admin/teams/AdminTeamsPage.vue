@@ -43,7 +43,6 @@
       <div class="card">
         <div class="card-h">
           <div class="card-t">团队列表</div>
-          <div class="card-s">教师不可进后台；写操作后端二次校验</div>
         </div>
         <div class="card-b">
           <AppTable

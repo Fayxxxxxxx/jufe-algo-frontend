@@ -2,7 +2,7 @@
   <AppModal
     :open="open"
     :title="'成员：' + (klass?.name ?? '')"
-    subtitle="只显示账号基本信息；学号与邮箱不在此处展示（08 §0.1）"
+    subtitle="只显示账号基本信息"
     :width="620"
     @close="$emit('close')"
   >
@@ -42,8 +42,8 @@
 /**
  * 班级成员弹窗（W2-18）。
  *
- * **刻意不展示学号与邮箱**：契约里成员列表这两列为 null（08 §0.1 字段可见性），
- * 所以列定义里干脆不出现，避免「有列全空」的误导。
+ * **刻意不展示学号与邮箱**：成员列表这两列为空，所以列定义里干脆不出现，
+ * 避免「有列全空」的误导。
  */
 import { computed, ref, watch } from "vue"
 import AppModal from "@/shared/ui/AppModal.vue"

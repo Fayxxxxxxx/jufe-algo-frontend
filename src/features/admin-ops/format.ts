@@ -52,9 +52,24 @@ export const actorName = (log: OperationLog): string => {
 export const actorRoleLabel = (log: OperationLog): string =>
   log.actor_role ? userRoleLabel(log.actor_role) : "系统"
 
-/** 目标列：target_type · target_id（UUID 缩略）；都没有 →「—」 */
+const TARGET_TYPE_TEXT: Record<string, string> = {
+  user: "用户",
+  class: "班级",
+  team: "团队",
+  task: "任务",
+  export_job: "导出作业",
+  system_config: "系统配置",
+}
+
+/** 目标类型 → 中文；未知类型原样返回（不吞后端新增类型） */
+export const targetTypeText = (type: unknown): string => {
+  const key = typeof type === "string" ? type : ""
+  return TARGET_TYPE_TEXT[key] ?? key
+}
+
+/** 目标列：目标类型 · target_id（UUID 缩略）；都没有 →「—」 */
 export const targetText = (log: OperationLog): string => {
-  const type = log.target_type ?? ""
+  const type = targetTypeText(log.target_type)
   const id = shortId(log.target_id)
   if (type && id) return `${type} · ${id}`
   return type || id || "—"
@@ -62,7 +77,7 @@ export const targetText = (log: OperationLog): string => {
 
 /** 目标列的 title（全文，不缩略） */
 export const targetTitle = (log: OperationLog): string => {
-  const type = log.target_type ?? ""
+  const type = targetTypeText(log.target_type)
   const id = log.target_id ?? ""
   if (type && id) return `${type} · ${id}`
   return type || id || "—"

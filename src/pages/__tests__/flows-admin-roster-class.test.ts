@@ -44,7 +44,7 @@ describe("名单上传→diff→提交（页面级 MSW，W6-06）", () => {
     document.body.style.overflow = ""
   })
 
-  it("上传生成预览（还没写库）→ 确认提交后状态变已提交", async () => {
+  it("上传生成预览 → 确认提交后状态变已提交", async () => {
     let current = ROSTER_BATCH as Record<string, unknown>
     let uploads = 0
     let commitBody: Record<string, unknown> | null = null
@@ -81,13 +81,13 @@ describe("名单上传→diff→提交（页面级 MSW，W6-06）", () => {
     await wrapper.find("[data-testid='upload-roster']").trigger("click")
 
     await vi.waitFor(() => expect(uploads).toBe(1))
-    await vi.waitFor(() => expect(wrapper.text()).toContain("还没有写库"))
+    await vi.waitFor(() => expect(wrapper.text()).toContain("提交后不可撤销"))
     expect(wrapper.text()).toContain("不会被移除")
 
     await wrapper.find("[data-testid='commit-roster']").trigger("click")
     await vi.waitFor(() => expect(commitBody).toEqual({ status: "COMMITTED" }))
     await vi.waitFor(() => expect(wrapper.text()).toContain("该批次已提交"))
-    expect(wrapper.text()).not.toContain("还没有写库")
+    expect(wrapper.text()).not.toContain("提交后不可撤销")
     wrapper.unmount()
   })
 })

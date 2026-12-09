@@ -17,7 +17,7 @@
           data-testid="jobs-trigger"
           @click="triggerJob"
         >
-          {{ triggering ? "触发中…" : "手动触发一次" }}
+          {{ triggering ? "提交中…" : "手动触发同步" }}
         </AppButton>
       </PageHeader>
 
@@ -134,7 +134,7 @@ const triggerJob = async (): Promise<void> => {
     toast.error(message)
     return
   }
-  toast.success("已入队，正在轮询状态")
+  toast.success("已开始同步")
 }
 
 const openDetail = async (job: SyncJob): Promise<void> => {
@@ -150,7 +150,7 @@ const retryJob = async (job: SyncJob): Promise<void> => {
     toast.error(message)
     return
   }
-  toast.success("已重新入队")
+  toast.success("已重新提交")
 }
 
 const refreshCurrent = async (): Promise<void> => {

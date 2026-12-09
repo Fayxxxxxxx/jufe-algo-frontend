@@ -9,7 +9,7 @@ export { default as SystemConfigTable } from "./components/SystemConfigTable.vue
 export { default as SystemConfigEditorDrawer } from "./components/SystemConfigEditorDrawer.vue"
 export { useOperationLogs, emptyOperationLogFilters } from "./useOperationLogs"
 export { useSystemConfigs } from "./useSystemConfigs"
-export { isKnownSystemConfigKey, systemConfigHint, TEACHER_INVITE_KEY } from "./configValue"
+export { isKnownSystemConfigKey, TEACHER_INVITE_KEY } from "./configValue"
 export {
   listOperationLogs,
   listSystemConfigs,

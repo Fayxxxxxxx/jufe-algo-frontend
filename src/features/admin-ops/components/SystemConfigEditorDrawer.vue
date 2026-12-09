@@ -8,17 +8,15 @@
   >
     <div class="body">
       <p class="sensitive" data-testid="config-sensitive-note">
-        值含敏感信息，仅管理员可见；保存为整值替换并立即生效，同时写入审计（只记 key，不记 value）。
+        值含敏感信息，仅管理员可见；保存后立即生效。
       </p>
 
       <LoadingState v-if="loading" title="正在读取配置值" :height="80" />
       <ErrorState v-else-if="error" title="读取配置失败" :message="error" @retry="$emit('retry')" />
 
       <template v-else>
-        <p v-if="hint" class="hint" data-testid="config-hint">{{ hint }}</p>
-
         <label class="fld">
-          <span>配置值（JSON 对象，整值替换）</span>
+          <span>配置值</span>
           <textarea
             class="json mono"
             rows="12"
@@ -62,20 +60,18 @@
 /**
  * 系统配置编辑抽屉：GET 单键（含 value）→ textarea JSON 编辑器 → 保存。
  *
- * - 已知键（register.invite_code.teacher）显示结构提示，提交前由 useSystemConfigs 做形状校验；
- * - JSON 语法/形状错误归到字段错误（textarea 下方），保存前的二次确认由页面负责；
+ * - 提交前由 useSystemConfigs 做 JSON 语法与已知键形状校验；
+ * - 错误归到字段错误（textarea 下方），保存前的二次确认由页面负责；
  * - 抽屉不接收列表行的 value（列表本来就没有），只在打开时读单键。
  */
-import { computed } from "vue"
 import AppButton from "@/shared/ui/AppButton.vue"
 import ErrorState from "@/shared/ui/states/ErrorState.vue"
 import LoadingState from "@/shared/ui/states/LoadingState.vue"
 import OpsDrawer from "./OpsDrawer.vue"
-import { systemConfigHint } from "../configValue"
 import { formatAuditTime } from "../format"
 import type { SystemConfig } from "../api"
 
-const props = withDefaults(
+withDefaults(
   defineProps<{
     open: boolean
     configKey: string
@@ -105,8 +101,6 @@ const emit = defineEmits<{
   save: []
 }>()
 
-const hint = computed(() => systemConfigHint(props.configKey))
-
 const onInput = (event: Event): void => {
   emit("update:modelValue", (event.target as HTMLTextAreaElement).value)
 }
@@ -127,17 +121,6 @@ const onInput = (event: Event): void => {
   color: var(--warn);
   font-size: 12px;
   line-height: 18px;
-}
-.hint {
-  margin: 0;
-  padding: 8px 12px;
-  border: 1px solid var(--line-soft);
-  border-radius: var(--r-ctl);
-  background: var(--card-2);
-  color: var(--ink-2);
-  font-size: 12px;
-  line-height: 18px;
-  overflow-wrap: anywhere;
 }
 .fld {
   display: flex;

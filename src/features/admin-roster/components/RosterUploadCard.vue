@@ -2,7 +2,9 @@
   <section class="card">
     <div class="card-h">
       <div class="card-t">上传名单</div>
-      <div class="card-s">xlsx / csv，≤5 MiB、≤2000 行；上传后先生成预览，**确认后才写库**</div>
+      <div class="card-s">
+        支持 xlsx / csv，单文件不超过 5 MiB、2000 行；上传后先预览，确认后才生效
+      </div>
     </div>
     <div class="card-b">
       <ErrorState v-if="errorText" :title="errorTitle" :message="errorText" @retry="submit" />
@@ -46,9 +48,7 @@
         </div>
       </div>
 
-      <p class="tips">
-        同类型同内容（sha256）的文件只能导入一次；名单里没出现的同学**不会被自动移除**。
-      </p>
+      <p class="tips">同一份文件只能导入一次；名单里没出现的同学不会被自动移除。</p>
     </div>
   </section>
 </template>

@@ -28,7 +28,7 @@
         </div>
         <div class="f">
           <dt>目标类型</dt>
-          <dd class="mono break">{{ log.target_type || "—" }}</dd>
+          <dd class="mono break">{{ targetTypeText(log.target_type) || "—" }}</dd>
         </div>
         <div class="f">
           <dt>目标 ID</dt>
@@ -45,7 +45,7 @@
       </dl>
 
       <section class="detail">
-        <h3 class="detail-t">detail（后端已脱敏，不含密码 / token / 请求体）</h3>
+        <h3 class="detail-t">附加信息（已脱敏）</h3>
         <dl v-if="entries.length" class="kv">
           <div v-for="[key, value] in entries" :key="key" class="kv-row">
             <dt class="mono">{{ key }}</dt>
@@ -64,8 +64,8 @@
 
 <script setup lang="ts">
 /**
- * 操作日志详情抽屉：只读展示审计行的全部字段 + detail 键值。
- * detail 是后端脱敏后的对象；空对象显示「—」（不显示空卡片）。
+ * 操作日志详情抽屉：只读展示审计行的全部字段 + 附加信息键值。
+ * 附加信息是后端脱敏后的对象；空对象显示「—」（不显示空卡片）。
  */
 import { computed } from "vue"
 import AppButton from "@/shared/ui/AppButton.vue"
@@ -76,6 +76,7 @@ import {
   detailEntries,
   formatAuditTime,
   formatDetailValue,
+  targetTypeText,
 } from "../format"
 import type { OperationLog } from "../api"
 

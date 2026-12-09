@@ -10,7 +10,7 @@
       </PageHeader>
 
       <p class="sensitive" data-testid="sensitive-note">
-        值含敏感信息，仅管理员可见。保存为整值替换并立即生效，同时写入审计（只记 key，不记 value）。
+        敏感值不回显，仅管理员可见；保存后立即生效。
       </p>
 
       <div class="card">
@@ -103,11 +103,7 @@ const {
 const rows = computed(() => keys.value as unknown as Record<string, unknown>[])
 
 const confirmOpen = ref(false)
-const confirmMessage = computed(
-  () =>
-    `将整值替换系统配置「${editingKey.value}」的 value，保存后立即生效。` +
-    "确认写入？（审计只记录 key，不记录 value）",
-)
+const confirmMessage = computed(() => `保存系统配置「${editingKey.value}」后将立即生效，确认写入？`)
 
 /** 保存前先跑纯前端校验；通过才弹二次确认 */
 const requestSave = (): void => {

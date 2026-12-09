@@ -13,19 +13,14 @@
               <input
                 v-model="draft.actorId"
                 type="text"
-                placeholder="UUID，精确匹配"
+                placeholder="精确匹配"
                 data-testid="filter-actor"
               />
             </label>
 
             <label class="fld">
               <span>动作</span>
-              <input
-                v-model="draft.action"
-                type="text"
-                placeholder="如 admin.class.create"
-                data-testid="filter-action"
-              />
+              <input v-model="draft.action" type="text" data-testid="filter-action" />
             </label>
 
             <label class="fld">
@@ -128,12 +123,12 @@ withDefaults(defineProps<{ embedded?: boolean }>(), { embedded: false })
 
 /** 契约给的 target_type 取值（还有其他后缀由后端演进，留「全部类型」即可） */
 const TARGET_TYPES = [
-  { value: "user", label: "用户 user" },
-  { value: "class", label: "班级 class" },
-  { value: "team", label: "团队 team" },
-  { value: "task", label: "任务 task" },
-  { value: "export_job", label: "导出作业 export_job" },
-  { value: "system_config", label: "系统配置 system_config" },
+  { value: "user", label: "用户" },
+  { value: "class", label: "班级" },
+  { value: "team", label: "团队" },
+  { value: "task", label: "任务" },
+  { value: "export_job", label: "导出作业" },
+  { value: "system_config", label: "系统配置" },
 ]
 
 const {

@@ -9,7 +9,7 @@
           <option value="ADMIN">行政班</option>
           <option value="ELECTIVE">选班班</option>
         </select>
-        <em v-if="isEdit" class="tips">类型不可修改（08 §2.5 #1）</em>
+        <em v-if="isEdit" class="tips">类型不可修改</em>
       </label>
 
       <label class="fld">

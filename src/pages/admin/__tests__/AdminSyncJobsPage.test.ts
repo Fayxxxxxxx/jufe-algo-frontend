@@ -74,8 +74,8 @@ describe("后台同步作业页（W3e-06）", () => {
       expect(document.body.textContent ?? "").toContain("只有管理员可以查看同步作业"),
     )
     expect(document.body.textContent ?? "").toContain("没有访问权限")
-    // 权限态不应显示「手动触发一次」
-    expect(document.body.textContent ?? "").not.toContain("手动触发一次")
+    // 权限态不应显示「手动触发同步」
+    expect(document.body.textContent ?? "").not.toContain("手动触发同步")
     await settle()
     wrapper.unmount()
   })

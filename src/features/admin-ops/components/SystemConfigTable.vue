@@ -6,7 +6,6 @@
     :error="errorText"
     :row-key="(row) => String(row.key ?? '')"
     empty-title="还没有系统配置"
-    empty-description="配置键由后端初始化；这里只做查看与修改，不支持新增"
     @retry="$emit('refresh')"
   >
     <template #cell-key="{ row }">

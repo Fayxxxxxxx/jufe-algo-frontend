@@ -92,7 +92,7 @@ describe("后台系统配置页（W5 ADM/OPS）", () => {
     expect(wrapper.text()).toContain("2026-12-08 18:00:00")
     expect(wrapper.text()).toContain("01930000-0000-7000-8000-000000000001")
     expect(wrapper.text()).toContain("系统")
-    expect(wrapper.text()).toContain("值含敏感信息，仅管理员可见")
+    expect(wrapper.text()).toContain("敏感值不回显，仅管理员可见")
 
     // 列表阶段不请求单键；即使后端多塞了 value，DOM 里也不能出现 salt/hash
     expect(singleGets).toBe(0)
@@ -101,7 +101,7 @@ describe("后台系统配置页（W5 ADM/OPS）", () => {
     wrapper.unmount()
   })
 
-  it("点 key：GET 单键并在 JSON 编辑器回填 value，已知键显示 salt/hash 结构提示", async () => {
+  it("点 key：GET 单键并在 JSON 编辑器回填 value", async () => {
     let singleGets = 0
     server.use(
       http.get("/api/system-configs", () => HttpResponse.json(CONFIG_KEYS)),
@@ -117,11 +117,6 @@ describe("后台系统配置页（W5 ADM/OPS）", () => {
     expect(singleGets).toBe(1)
     expect(editor.value).toContain('"salt"')
     expect(editor.value).toContain(HASH)
-
-    const hint = document.querySelector('[data-testid="config-hint"]')?.textContent ?? ""
-    expect(hint).toContain("salt")
-    expect(hint).toContain("hash")
-    expect(hint).toContain("SHA-256")
     wrapper.unmount()
   })
 

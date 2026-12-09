@@ -11,9 +11,7 @@
       <p v-if="batch.status === 'COMMITTED'" class="ok">
         该批次已提交（{{ formatDateTime(batch.committed_at) }}）。
       </p>
-      <p v-else class="warn">
-        这是预览，**还没有写库**。确认无误后点「提交」。名单里没出现的同学不会被移除。
-      </p>
+      <p v-else class="warn">核对差异后确认提交，提交后不可撤销。名单里没出现的同学不会被移除。</p>
 
       <AppTable
         v-if="view.rows.length"
@@ -31,12 +29,7 @@
           <LongText :text="String(row.className ?? '') || '—'" />
         </template>
       </AppTable>
-      <EmptyState
-        v-else
-        title="这个文件没有可展示的变更明细"
-        description="可能是快照缺失（需重新上传），或所有行都是未变"
-        icon="inbox"
-      />
+      <EmptyState v-else title="这个文件没有需要展示的变更" icon="inbox" />
 
       <div v-if="batch.status === 'PREVIEWED'" class="acts">
         <AppButton size="sm" :disabled="committing" @click="$emit('discard')"

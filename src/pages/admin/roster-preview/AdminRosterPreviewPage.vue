@@ -13,7 +13,7 @@
 
     <ErrorState v-else-if="errorText" title="批次加载失败" :message="errorText" @retry="load" />
 
-    <LoadingState v-else-if="loading" title="正在读取批次差异" />
+    <LoadingState v-else-if="loading" title="正在读取批次变更" />
 
     <template v-else-if="batch">
       <section class="card">
@@ -29,7 +29,7 @@
             <dd>{{ batch.kind === "ELECTIVE" ? "选班班" : "行政班" }}</dd>
             <dt>状态</dt>
             <dd>
-              <span class="st none">{{ batch.status }}</span>
+              <span class="st none">{{ rosterStatusText(batch.status) }}</span>
             </dd>
             <dt>总行数</dt>
             <dd class="num">{{ batch.total_rows }}</dd>
@@ -67,6 +67,7 @@ import {
   type RosterImport,
 } from "@/features/admin-roster"
 import { problemMessage } from "@/shared/api/problem"
+import { rosterStatusText } from "@/shared/utils/adminLabels"
 import { formatMonthDayTime } from "@/shared/utils/datetime"
 import { toast } from "@/shared/utils/toast"
 import AppButton from "@/shared/ui/AppButton.vue"

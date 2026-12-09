@@ -7,7 +7,7 @@
         data-testid="system-health-refresh"
         @click="loadHealth"
       >
-        重新探活
+        刷新
       </AppButton>
     </PageHeader>
 
@@ -16,22 +16,17 @@
     <template v-else>
       <section class="card" data-testid="system-health-card">
         <div class="card-h">
-          <div class="card-t">服务探活</div>
-          <div class="card-s">GET /healthz（非 OpenAPI 契约；Nginx 当前只反代 /api/*）</div>
+          <div class="card-t">服务状态</div>
         </div>
         <div class="card-b">
-          <LoadingState v-if="healthLoading" title="正在探活" subtitle="" :height="60" />
+          <LoadingState v-if="healthLoading" title="正在检查" subtitle="" :height="60" />
           <template v-else>
             <p class="health-line">
               <span class="st" :class="healthTone" data-testid="system-health-status">
                 {{ healthLabel }}
               </span>
-              <span class="mono" data-testid="system-health-code">HTTP {{ healthStatus }}</span>
             </p>
-            <pre v-if="healthJson" class="json" data-testid="system-health-body">{{
-              healthJson
-            }}</pre>
-            <p v-else class="note" data-testid="system-health-note">{{ healthNote }}</p>
+            <p v-if="healthNote" class="note" data-testid="system-health-note">{{ healthNote }}</p>
           </template>
         </div>
       </section>
@@ -62,7 +57,6 @@
               系统配置
             </button>
           </div>
-          <span class="muted">两个分区复用原后台页组件（embedded 模式不带各自页头）</span>
         </div>
       </div>
 
@@ -74,10 +68,10 @@
 
 <script setup lang="ts">
 /**
- * 运维与系统（A11）：/healthz 状态 + 操作日志 + 系统配置。
+ * 运维与系统（A11）：服务状态 + 操作日志 + 系统配置。
  *
- * - /healthz 不在 OpenAPI 契约内（root.yaml 头注 W0-14），也未被 Nginx 反代：
- *   只有「HTTP 2xx 且能解析出 JSON」才算探活成功；否则提示网关未暴露，不假装正常。
+ * - 状态接口不在 OpenAPI 契约内，也不经 Nginx；只有拿到后端 JSON 才算正常，
+ *   拿不到就显示「暂时无法获取服务状态」，不假装正常。
  * - 日志/配置复用原后台页组件（embedded 去掉各自页头），避免第三套实现。
  * - 分区状态同步到 query.tab，旧 /admin/operation-logs 与 /admin/system-configs 直接 redirect 到这里。
  */
@@ -104,9 +98,6 @@ const healthLoading = ref(true)
 const forbidden = ref(false)
 
 const healthStatus = computed(() => health.value?.status ?? 0)
-const healthJson = computed(() =>
-  health.value?.json ? JSON.stringify(health.value.json, null, 2) : "",
-)
 const healthLabel = computed(() => {
   if (!health.value) return "未知"
   if (health.value.ok) return "正常"
@@ -120,14 +111,11 @@ const healthTone = computed(() => {
 })
 const healthNote = computed(() => {
   const current = health.value
-  if (!current) return "尚未探活"
-  if (current.status === 403) return "当前账号无权访问探活端点（仅本机/内网或管理员）。"
-  if (current.status === 0) return "探活请求失败：网络错误或网关拒绝。"
-  return (
-    "没有拿到后端 JSON（HTTP " +
-    current.status +
-    "）：Nginx 当前只反代 /api/*，/healthz 可能落到 SPA 兜底页；请在本机或内网直接访问 /healthz。"
-  )
+  if (!current || current.ok) return ""
+  if (current.status === 403) return "当前账号无权查看服务状态。"
+  if (current.status === 0) return "无法连接服务。"
+  if (current.status === 503) return "服务降级。"
+  return "暂时无法获取服务状态。"
 })
 
 const loadHealth = async (): Promise<void> => {
@@ -168,26 +156,6 @@ onMounted(() => {
   gap: 12px;
   margin: 0;
 }
-.mono {
-  font-family: var(--mono);
-  font-size: 12px;
-  color: var(--ink-2);
-}
-.json {
-  margin: 12px 0 0;
-  padding: 12px;
-  max-height: 240px;
-  overflow: auto;
-  border: 1px solid var(--line);
-  border-radius: var(--r-ctl);
-  background: var(--card-2);
-  color: var(--ink-2);
-  font-family: var(--mono);
-  font-size: 12px;
-  line-height: 18px;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
 .note {
   margin: 8px 0 0;
   font-size: 12px;
@@ -200,9 +168,5 @@ onMounted(() => {
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
-}
-.muted {
-  font-size: 12px;
-  color: var(--ink-3);
 }
 </style>

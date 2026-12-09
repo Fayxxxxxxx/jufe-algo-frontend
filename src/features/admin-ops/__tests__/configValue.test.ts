@@ -1,5 +1,5 @@
 /**
- * W5 ADM/OPS：系统配置值纯函数（JSON 语法 / 教师邀请码形状 / 已知键提示）。
+ * W5 ADM/OPS：系统配置值纯函数（JSON 语法 / 教师邀请码形状 / 已知键判断）。
  */
 import { describe, expect, it } from "vitest"
 import {
@@ -7,7 +7,6 @@ import {
   isKnownSystemConfigKey,
   parseConfigDraft,
   prettyConfigValue,
-  systemConfigHint,
   validateSystemConfigValue,
 } from "../configValue"
 
@@ -58,8 +57,6 @@ describe("系统配置值校验（W5 ADM/OPS）", () => {
     expect(validateSystemConfigValue("export.max_rows", { rows: 1000 })).toBe("")
     expect(isKnownSystemConfigKey("export.max_rows")).toBe(false)
     expect(isKnownSystemConfigKey(TEACHER_INVITE_KEY)).toBe(true)
-    expect(systemConfigHint("export.max_rows")).toBe("")
-    expect(systemConfigHint(TEACHER_INVITE_KEY)).toContain("SHA-256")
   })
 
   it("prettyConfigValue 回填编辑器文本并可往返解析", () => {
