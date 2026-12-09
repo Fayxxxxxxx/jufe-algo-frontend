@@ -4918,6 +4918,7 @@ export interface operations {
       }
       400: components["responses"]["BadRequest"]
       401: components["responses"]["Unauthenticated"]
+      409: components["responses"]["Conflict"]
       422: components["responses"]["Unprocessable"]
       426: components["responses"]["UpgradeRequired"]
       429: components["responses"]["RateLimited"]
