@@ -153,7 +153,7 @@ node node_modules/typescript/bin/tsc -p packages/userscript/tsconfig.json
 - 前端 `dist/` 由后端发布脚本一起构建 / 发布；Nginx 站点与 `/api/` 反代模板在后端仓 `deploy/nginx/`，由脚本渲染，**不要上服务器手改 `/etc/nginx`**。
 - 同源部署：浏览器只访问 `/api/*`，Nginx 原样转给 `127.0.0.1:8000`（**不做 `/api → /v1` 改写**）；SPA 用 `try_files ... /index.html`。
 - 油猴脚本随前端版本构建，静态发布到 `/userscript/`；bump 版本要用 `--release` 并遵守版本闸门。
-- 部署契约以后端仓 `docs/架构重构/00 §8` / `附录 H §9` 为准；[DEPLOYMENT.md](./DEPLOYMENT.md) 是 v1 稿，W7-05 收口后更新。
+- 部署契约以后端仓 `docs/架构重构/00 §8` / `附录 H §9` 为准；[DEPLOYMENT.md](./DEPLOYMENT.md) 是 greenfield 前端部署速览（前端随后端发布脚本一起构建/发布）。
 - `deploy/.env` 不在 git；不要 `rm -rf` 服务器目录。
 
 ---
@@ -176,7 +176,7 @@ node node_modules/typescript/bin/tsc -p packages/userscript/tsconfig.json
 | [AGENTS.md](./AGENTS.md)（本篇）                  | 目录、边界、命令、测试、部署、红线                              |
 | [DESIGN_SYSTEM.md](./DESIGN_SYSTEM.md)            | v11 视觉基线：token / 间距 / 断点 / 卡片 / 表格 / 五态 / 长文本 |
 | [README.md](./README.md)                          | 项目功能、本地开发、目录、协议                                  |
-| [DEPLOYMENT.md](./DEPLOYMENT.md)                  | 前端 / Nginx 部署速览（v1 稿，greenfield 以 H §9 为准）         |
+| [DEPLOYMENT.md](./DEPLOYMENT.md)                  | 前端部署速览（随后端发布脚本；Nginx 由后端模板渲染）            |
 | [CHANGELOG.md](./CHANGELOG.md)                    | 版本变更历史                                                    |
 | 后端仓 `docs/架构重构/附录/J-前端信息架构清单.md` | 43 路由页 / 13 feature / 守卫 / 权限 / API 对齐（目标口径）     |
 | 后端仓 `docs/架构重构/08-业务规则与流程规格.md`   | 权限矩阵 / 指标 / 流程 / API 资源                               |
