@@ -1,25 +1,23 @@
-# 维护用：按用例名更新视觉基线（workflow_dispatch-only，不参与 PR 门禁）
+# 维护用：按用例名更新 Linux 截图基线（只由 e2e/visual/.update-grep 变更触发，不参与 PR 门禁）
 #
-# 为什么单独一个 workflow：CI 上的 Linux 截图基线只能在 Linux/Chromium 下生成，
-# 本地 Windows 跑出来是 -win32.png，不能直接覆盖 -linux.png。
+# 为什么不用 workflow_dispatch：本仓默认分支是 main，而 greenfield 在 refactor/greenfield；
+# GitHub 只允许 dispatch 默认分支上存在的 workflow（实测 404），因此改用「标记文件 push」触发。
 #
-# 用法：gh workflow run update-visual-baselines.yml --repo Mrldr184/jufe-algo-frontend \
-#        --ref refactor/greenfield -f grep="admin-users|me-favorites" -f note="删除按钮与收藏页改版"
-# 然后下载 changed-visual-baselines artifact，把 png 覆盖进 e2e/visual/visual.spec.ts-snapshots/ 并提交。
+# 用法：
+#   1. echo "admin-users|me-favorites" > e2e/visual/.update-grep
+#   2. git add e2e/visual/.update-grep .github/workflows/update-visual-baselines.yml && git commit && git push
+#   3. 下载 changed-visual-baselines artifact，把 png 覆盖进 e2e/visual/visual.spec.ts-snapshots/ 并提交
+#   4. 清空/删除 .update-grep 再提交（否则下次改它又会触发）
 #
-# 基线更新必须人工 review 差异图后提交；本 workflow 不修改仓库、不自动提交。
+# 基线更新必须人工看差异图后提交；本 workflow 不改仓库、不自动提交。
 name: Update Visual Baselines
 
 on:
+  push:
+    branches: [main, refactor/greenfield]
+    paths:
+      - "e2e/visual/.update-grep"
   workflow_dispatch:
-    inputs:
-      grep:
-        description: "只更新匹配用例的基线（必填，例如 admin-users|me-favorites）"
-        required: true
-      note:
-        description: "更新原因（仅记录）"
-        required: false
-        default: ""
 
 permissions:
   contents: read
@@ -41,11 +39,12 @@ jobs:
 
       - name: Update snapshots for matching tests
         env:
-          PW_GREP: ${{ inputs.grep }}
           AXE_STRICT: "1"
         run: |
           set -euo pipefail
-          test -n "$PW_GREP" || { echo "grep 必填：只允许按用例更新，避免整目录漂移"; exit 1; }
+          PW_GREP="$(tr -d "\r\n" < e2e/visual/.update-grep)"
+          test -n "$PW_GREP" || { echo "e2e/visual/.update-grep 为空，拒绝整目录更新"; exit 1; }
+          echo "grep: $PW_GREP"
           npx playwright test -c playwright.visual.config.ts --update-snapshots --grep "$PW_GREP"
 
       - name: Collect changed baselines
@@ -55,7 +54,8 @@ jobs:
           git status --porcelain -- e2e/visual | sed "s/^...//" | while IFS= read -r f; do
             [ -f "$f" ] && cp --parents "$f" changed/
           done
-          echo "changed files:"; find changed -type f -print
+          echo "changed files:"
+          find changed -type f -print
 
       - name: Upload changed baselines
         uses: actions/upload-artifact@v4
