@@ -1,13 +1,12 @@
-# 维护用：按用例名更新 Linux 截图基线（只由 e2e/visual/.update-grep 变更触发，不参与 PR 门禁）
+# 维护用：按用例名更新 Linux 截图基线（只由 e2e/visual/update-grep.txt 变更触发，不参与 PR 门禁）
 #
 # 为什么不用 workflow_dispatch：本仓默认分支是 main，而 greenfield 在 refactor/greenfield；
 # GitHub 只允许 dispatch 默认分支上存在的 workflow（实测 404），因此改用「标记文件 push」触发。
 #
 # 用法：
-#   1. echo "admin-users|me-favorites" > e2e/visual/.update-grep
-#   2. git add e2e/visual/.update-grep .github/workflows/update-visual-baselines.yml && git commit && git push
-#   3. 下载 changed-visual-baselines artifact，把 png 覆盖进 e2e/visual/visual.spec.ts-snapshots/ 并提交
-#   4. 清空/删除 .update-grep 再提交（否则下次改它又会触发）
+#   1. 把用例名写进 e2e/visual/update-grep.txt（例如 admin-users|me-favorites）并 push
+#   2. 下载 changed-visual-baselines artifact，把 png 覆盖进 e2e/visual/visual.spec.ts-snapshots/ 并提交
+#   3. 清空 update-grep.txt 再 push（空值 = 跳过，不会整目录更新）
 #
 # 基线更新必须人工看差异图后提交；本 workflow 不改仓库、不自动提交。
 name: Update Visual Baselines
@@ -16,7 +15,7 @@ on:
   push:
     branches: [main, refactor/greenfield]
     paths:
-      - "e2e/visual/.update-grep"
+      - "e2e/visual/update-grep.txt"
   workflow_dispatch:
 
 permissions:
@@ -42,8 +41,11 @@ jobs:
           AXE_STRICT: "1"
         run: |
           set -euo pipefail
-          PW_GREP="$(tr -d "\r\n" < e2e/visual/.update-grep)"
-          test -n "$PW_GREP" || { echo "e2e/visual/.update-grep 为空，拒绝整目录更新"; exit 1; }
+          PW_GREP="$(tr -d "\r\n" < e2e/visual/update-grep.txt || true)"
+          if [ -z "$PW_GREP" ]; then
+            echo "update-grep.txt 为空：跳过（不做整目录更新）"
+            exit 0
+          fi
           echo "grep: $PW_GREP"
           npx playwright test -c playwright.visual.config.ts --update-snapshots --grep "$PW_GREP"
 
@@ -62,5 +64,5 @@ jobs:
         with:
           name: changed-visual-baselines
           path: changed
-          if-no-files-found: error
+          if-no-files-found: ignore
           retention-days: 7
