@@ -6,13 +6,13 @@
 [![Vue 3](https://img.shields.io/badge/Vue-3-4FC08D?logo=vue.js&logoColor=white)](https://vuejs.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](./LICENSE)
 
-> **校队算法训练数据平台（JUFE Algo / 枫零社）前端**：用 Vue 3 + TypeScript + Vite 写的网页端，提供刷题热力图、6 大 OJ 统计明细、比赛逐题矩阵、成就与周报、团队看板、教练全组状态、站内私信和后台管理面板；内置白天 / 夜间 / 酱菜红三套主题。
+> **校队算法训练数据平台（JUFE Algo / 枫零社）前端**：Vue 3 + TypeScript + Vite，展示 6 个 OJ 的刷题统计 / 热力图 / 排行榜 / 班级与团队 / 任务 / 比赛 / 文化 / 公告与后台管理，并承载洛谷 / QOJ 插件授权页。**前端不直接抓任何 OJ。**
 >
 > 后端仓库：[jufe-algo-backend](https://github.com/Mrldr184/jufe-algo-backend) ｜ 版本记录：[CHANGELOG.md](./CHANGELOG.md)
 
 ## 界面预览
 
-> 以下截图来自 v11 基线，数据为本地 mock（虚构人名），不含真实学生信息。
+> 截图来自 v11 基线，数据为本地 mock（虚构人名），不含真实学生信息。
 
 | 首页 · 1440                                           | 首页 · 390                                               |
 | ----------------------------------------------------- | -------------------------------------------------------- |
@@ -24,90 +24,90 @@
 
 ![酱菜红主题首页](./docs/screenshots/v11-jufe-1440.png)
 
-## 网页里都有哪些功能
+## 当前状态
 
-- **登录后才能看**：走 HttpOnly Cookie 会话（`jufe_sid`），打开网页先问后端 `/auth/me` 确认登录态，接口返回 401 自动回登录页；前端不存任何令牌。
-- **首页训练看板**：v11 新壳（顶部公告条 + 左侧分组导航 + 顶栏「去刷题」）；战报条按今日 / 本周 / 本月 / 本年 / 生涯切换 AC / 提交 / AC 率，按北京时间自然日绘制年度热力图，三列展示近期比赛、最近提交（含 WA 等非 AC 结果）与排行榜 / 平台明细。
-- **个人资料与 OJ 绑定**：左侧分组导航 + 右侧内容，OJ 绑定为 6 行列表（色点 / 平台 / 用户名 / AC / 上次同步 / 状态 / 操作），行内换绑与解绑；安全 / 偏好 / 隐私折叠成一张卡。绑定 CodeForces、AtCoder、NowCoder、LuoGu、QOJ、LeetCode（力扣中国站）六个平台，查看同步状态、过题明细、最近提交和抓取审计说明。力扣仅支持中国站、走服务端公开免登接口（生涯汇总 + 最近 30 条全状态提交）；洛谷 / QOJ 的浏览器同步插件在阶段 2 才上线，阶段 1 只提供绑定与洛谷用户名转数字 UID 的解析提示。
-- **数据统计与排行榜**：个人与团队批量排行榜、周期趋势图，所有口径说明一目了然。
-- **比赛与比赛详情**：列表支持全部 / 即将开始 / 已结束 / 我参加的筛选与相对时间（即将开始正序在前、已结束倒序在后）；详情页展示标题区 + 倒计时 + 站内榜（空 / 错 / 数据三态）+ 我的参赛记录，并做好手机端适配。
-- **团队与消息**：团队看板、入队邀请处理、同学私信、系统消息和教练/管理员群发。
-- **教练全组状态**：教练 / 管理员登录默认进入 `/coach/overview`，汇总条（成员 / 合计 AC / 合计提交 / 需关注）+ 成员表（生涯 AC / 提交、AC 率、本周 AC、最后提交、状态），支持「需关注优先」与「AC 降序」；学生侧不显示入口。
-- **管理后台**：用户/角色/分组管理、缓存状态与清理、抓取任务和日志审计、系统运行状态。
+greenfield 全量重构收口中：旧 v1 的 `views/`、`stores/`、`utils/api.ts`、`utils/http.ts` 已删除；新代码按 `app / pages / features / shared` 四层组织，接口只走生成客户端。**进度唯一权威是后端仓 `docs/架构重构/06-全量重构清单.md`**；页面 / 路由的目标口径见后端仓 `docs/架构重构/附录/J-前端信息架构清单.md`，现实现以 [`src/app/router/index.ts`](./src/app/router/index.ts) 为准。
 
 ## 技术栈
 
-Vue 3（`<script setup lang="ts">` + TypeScript 5.9）· Vite · Pinia · Vue Router · Axios · ECharts + vue-echarts · DOMPurify · 纯 CSS 主题变量（白天 / 夜间 / 酱菜红三套主题，不引入第三方 UI 组件库和 CSS 预处理器）
+- **Vue 3.5**（`<script setup lang="ts">`）+ **TypeScript 5.9** + **Vite 8**
+- **Pinia**（登录态 / 主题）+ **vue-router**（history + 守卫）
+- **@tanstack/vue-query**（服务端状态 / 游标 / 轮询）+ **openapi-fetch**（生成客户端）
+- **openapi-typescript** 生成类型（`src/api/gen/types.ts`，禁止手改）
+- ECharts + vue-echarts；Markdown 用 `marked` + `DOMPurify`
+- **纯 CSS 变量**（无 Tailwind、无预处理器、无第三方 UI 组件库）；三主题：白天 / 夜间 / 酱菜红
+- **Node 22.12+**（`engines >=22.12 <23`，`.nvmrc` = 22.23.5，`packageManager` = npm 10.9.9）
+- Axios / crypto-js 是 v1 遗留依赖（新代码不使用，W7-08 清理）
 
-## 快速跑起来
+## 目录
+
+| 目录 | 放什么 |
+| --- | --- |
+| `src/app/` | 入口与壳：`router/index.ts`（路由 + 守卫）、`nav.ts`、`layout/`、`ErrorBoundary.vue` |
+| `src/pages/` | 路由级页面（按目录懒加载；只做编排，不写 HTTP） |
+| `src/features/` | 13 个域：auth / users / org / team / oj / stats / rank / contest / task / culture / content / export / admin（后台现拆为 `admin-*`，收口过渡） |
+| `src/shared/` | `api/`（openapi-fetch client + problem/CSRF/401）、`stores/`、`ui/`（AppButton / 五态）、`utils/` |
+| `src/api/gen/` | openapi-typescript 生成类型（禁止手改） |
+| `src/assets/css/` | `theme.css`（唯一调色板）、`design-system.css`、`table.css`、`navagation.css`、`fontsize.css` |
+| `packages/userscript/` | 洛谷 / QOJ 油猴脚本源码、构建与模拟（独立 package） |
+| `e2e/` | Playwright：真栈链路 + `visual/` 视觉 / a11y |
+| `deploy/` | 前端部署脚本（Nginx 模板由后端仓统一渲染） |
+| `docs/screenshots/` | README 预览截图（不参与打包） |
+
+## 快速开始
 
 ### 环境要求
 
-- Node.js **22.12+**（`engines` = `>=22.12 <23`；仓库已带 `.nvmrc` = 22.23.5；npm 用 `packageManager` 指定的 10.9.9）；本机可用 `.tmp/w0-smoke/node22`（v22.23.5）
-- 如果要联调真实接口，先在本地把后端 `jufe-algo` 跑在 `http://127.0.0.1:8000`（见后端仓库 `deploy/QUICKSTART.md`）
+- **Node.js 22.12+**（`.nvmrc` = 22.23.5；npm 10.9.9）。本机可用工作区 `.tmp/w0-smoke/node22`。
+- 联调真实接口时，本地先起后端 `jufe-algo` 在 `http://127.0.0.1:8000`（见后端仓 `README.md` / `docs/架构重构/附录/H-W0执行手册.md`）。
 
 ### 本地开发
 
 ```bash
-npm ci          # 严格按 lockfile 装依赖，别随手用 npm install 改依赖树
-npm run dev     # 启动开发服务 http://127.0.0.1:3000
+npm ci          # 严格按 package-lock 安装
+npm run dev     # http://127.0.0.1:3000
 ```
 
-`vite.config.ts` 已经把 `/api/*` 自动代理到 `http://127.0.0.1:8000` 并改写成 `/v1/*`。浏览器只访问同源的 `/api`，本地开发时 Cookie 登录态直接能用。
+`vite.config.ts` 把 `/api` **原样**代理到 `http://127.0.0.1:8000`（不做 `/api → /v1` 改写）；浏览器只访问同源 `/api`，本地 Cookie 登录态可直接用。
 
 ### 常用命令
 
-| 命令                   | 干嘛的                                          |
-| ---------------------- | ----------------------------------------------- |
-| `npm run dev`          | 起本地开发服务（端口与代理见 `vite.config.ts`） |
-| `npm run build`        | 类型检查 + 打包生产文件到 `dist/`               |
-| `npm run test`         | 跑 Vitest 单元测试                              |
-| `npm run lint`         | 跑 ESLint 检查                                  |
-| `npm run format:check` | 查 Prettier 代码格式（CI 必跑）                 |
-| `npm run preview`      | 本地预览打包好的 `dist/`                        |
+| 命令 | 作用 |
+| --- | --- |
+| `npm run dev` | 本地开发服务（端口 / 代理见 `vite.config.ts`） |
+| `npm run build` | `vue-tsc` 类型检查 + 生产打包到 `dist/`（CI 用这个） |
+| `npm run build-only` | 只打包，不做类型检查 |
+| `npm run type-check` | 只做 TypeScript / Vue 类型检查 |
+| `npm run lint` | ESLint（含 features / pages 边界规则） |
+| `npm run test` | Vitest 单元 / 组件测试 |
+| `npm run format:check` | Prettier 只检查（CI 必跑） |
+| `npm run gen:api` | 从后端 OpenAPI 重新生成 `src/api/gen/types.ts` |
+| `npm run e2e` | Playwright 真栈链路（需先起栈并设置 `E2E_BASE_URL` / `E2E_BACKEND_URL`） |
+| `npm run e2e:stack -- up` | 起一次性 e2e 栈（`migrate` + `seed` + `serve` + `vite dev`；`-- down` 清理） |
+| `npx playwright test -c playwright.visual.config.ts --list` | 视觉 / a11y 用例清单（无浏览器时用） |
 
-## 上线部署和接口代理
+### 测试
 
-线上由 Nginx 直接托管打包好的 `dist/`，把接口请求按前缀转给单进程后端 `127.0.0.1:8000`：
+- **Vitest + MSW**：组件 / 纯函数 / 流程；测试文件在 `src/**/__tests__`。
+- **Playwright**：`e2e/` 跑真栈关键链路（登录 / 任务 / 团队 / 名单等；先 `npm run e2e:stack -- up`，再按脚本提示带 `E2E_*` 环境变量跑 `npx playwright test`）；`e2e/visual/` 跑三主题 × 1440 / 390 截图与 axe a11y，用 `playwright.visual.config.ts`，只 mock 页面 API、不依赖后端。真栈 e2e 归 CI nightly / 发布前。
 
-| 浏览器请求路径 | 转给后端的路径 | 对应模块                                |
-| -------------- | -------------- | --------------------------------------- |
-| `/api/user/*`  | `/v1/user/*`   | 登录会话、资料、角色、团队、私信        |
-| `/api/core/*`  | `/v1/core/*`   | OJ 抓取、提交、统计、比赛、公告         |
-| `/api/agent/*` | `/v1/agent/*`  | 可选 AI 总结（后端开 `ENABLE_AGENT=1`） |
+### 代码生成
 
-- Nginx 的站点、限流和安全头模板都在 `deploy/nginx/`，由脚本渲染生效，**不要上服务器手改 `/etc/nginx`**。
-- 首次单独部署前端：
+- 后端契约是唯一输入：后端仓 `api/openapi/root.yaml`。
+- 本仓 `npm run gen:api` 生成 `src/api/gen/types.ts`；该文件提交进仓，CI 会检查「契约变了但类型没重生成」。
+- **不要手改生成类型**，也不要在页面里 import 它（只允许 feature 的 `api.ts` 使用）。
 
-```bash
-cd /opt/wust-algo/frontend
-cp deploy/.env.example deploy/.env
-nano deploy/.env      # 填好 DOMAIN；开 HTTPS 时填 SSL_CERT_PATH 和 SSL_KEY_PATH
-bash deploy/scripts/deploy-frontend.sh
-```
+## 部署
 
-- 以后日常发版，统一去后端目录跑 `deploy/scripts/deploy-release.sh`（自动备份、前后端一起构建、探活失败自动回滚）。
+- 前端 `dist/` 由后端发布脚本统一构建 / 发布；Nginx 站点与 `/api/` 反代模板在后端仓 `deploy/nginx/`，由脚本渲染，**不要上服务器手改 `/etc/nginx`**。
+- 同源部署：`/api/*` 原样反代到 `127.0.0.1:8000`；SPA 用 `try_files ... /index.html`。
+- 油猴脚本随版本构建，静态发布到 `/userscript/`（`packages/userscript/build.mjs --release`，需 bump 版本）。
+- greenfield 部署契约以后端仓 `docs/架构重构/00 §8` / `附录 H §9` 为准；[DEPLOYMENT.md](./DEPLOYMENT.md) 是 v1 稿，W7-05 收口后更新。
 
-## 代码目录与界面规矩
+## 其他文档
 
-| 目录                | 放什么                                                                                  |
-| ------------------- | --------------------------------------------------------------------------------------- |
-| `src/views/`        | 各个页面（一个路由一个文件，`Dashboard/` 是管理后台）                                   |
-| `src/components/`   | 公共组件（`components/ui/` 是 `AppButton` 等基础组件，`components/states/` 是五态组件） |
-| `src/stores/`       | Pinia 状态：登录态和消息日志                                                            |
-| `src/router/`       | 路由表与登录/管理员/教练守卫                                                            |
-| `src/utils/`        | 接口请求封装、Toast、口径计算和工具函数                                                 |
-| `src/assets/css/`   | 三套主题 token（`theme.css`）、设计系统（`design-system.css`）与历史字号                |
-| `deploy/`           | Nginx 模板和前端部署脚本                                                                |
-| `docs/screenshots/` | README 界面预览截图（本地 mock 数据，不参与打包）                                       |
-
-- **界面外观规范**：视觉与布局以 [DESIGN_SYSTEM.md](./DESIGN_SYSTEM.md)（v11 基线）为准；按钮一律用 `AppButton`，颜色一律用主题 CSS 变量，不引入第三方 UI 组件库。本轮换皮验收前，原「保持现有页面风格不变」红线暂停（恢复条件见 [AGENTS.md](./AGENTS.md) 与 [CHANGELOG.md](./CHANGELOG.md) 的 TODO）。
-- 开发者与 AI 协作约定见 [AGENTS.md](./AGENTS.md)。
-
-## 其他文档去哪看
-
-- 设计系统与界面规范：[DESIGN_SYSTEM.md](./DESIGN_SYSTEM.md)
-- 开发者与 AI 必读：[AGENTS.md](./AGENTS.md)
+- 开发者 / AI 必读：[AGENTS.md](./AGENTS.md)
+- 视觉与布局规范：[DESIGN_SYSTEM.md](./DESIGN_SYSTEM.md)（v11 基线）
 - 前端部署速览：[DEPLOYMENT.md](./DEPLOYMENT.md)
 - 历史版本变更：[CHANGELOG.md](./CHANGELOG.md)
 
@@ -120,26 +120,6 @@ bash deploy/scripts/deploy-frontend.sh
 - 前端改自 [WUSTACM/WUST-Algo-Frontend](https://github.com/WUSTACM/WUST-Algo-Frontend)（MIT）。
 - 配套后端改自 [WUSTACM/WUST-Algo-tracker](https://github.com/WUSTACM/WUST-Algo-tracker)。
 
-### 用到的主要开源组件（与 `package.json` 一致）
+### 主要依赖
 
-| 项目 / 组件                                                                                                                                    | 拿来干嘛的                     | 许可证（SPDX）          |
-| ---------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ | ----------------------- |
-| [WUSTACM/WUST-Algo-Frontend](https://github.com/WUSTACM/WUST-Algo-Frontend)                                                                    | 上游基础前端工程               | MIT（见 `LICENSE`）     |
-| [vuejs/core](https://github.com/vuejs/core)（Vue 3）                                                                                           | 前端框架                       | `MIT`                   |
-| [vuejs/vue-router](https://github.com/vuejs/vue-router)                                                                                        | 单页路由与权限守卫             | `MIT`                   |
-| [vuejs/pinia](https://github.com/vuejs/pinia)                                                                                                  | 状态管理                       | `MIT`                   |
-| [vitejs/vite](https://github.com/vitejs/vite)                                                                                                  | 开发服务与生产打包             | `MIT`                   |
-| [axios/axios](https://github.com/axios/axios)                                                                                                  | 发接口请求与 401 拦截          | `MIT`                   |
-| [apache/echarts](https://github.com/apache/echarts)                                                                                            | 统计趋势图和数据可视化         | `Apache-2.0`            |
-| [ecomfe/vue-echarts](https://github.com/ecomfe/vue-echarts)                                                                                    | ECharts 的 Vue 封装            | `MIT`                   |
-| [cure53/DOMPurify](https://github.com/cure53/DOMPurify)                                                                                        | 公告富文本二次防 XSS 清洗      | `MPL-2.0 OR Apache-2.0` |
-| [brix/crypto-js](https://github.com/brix/crypto-js)                                                                                            | 登录和改密码前的 SHA-256 摘要  | `MIT`                   |
-| [FortAwesome/vue-fontawesome](https://github.com/FortAwesome/vue-fontawesome)                                                                  | 图标组件                       | `MIT`                   |
-| [FortAwesome/Font-Awesome](https://github.com/FortAwesome/Font-Awesome)（free-solid-svg-icons）                                                | 图标资源                       | `(CC-BY-4.0 AND MIT)`   |
-| [fontsource/jetbrains-mono](https://github.com/fontsource/fontsource)                                                                          | 英文等宽字体                   | `OFL-1.1`               |
-| [Maple Font](https://github.com/subframe7536/maple-font)（maple-mono-cn）                                                                      | 中文等宽字体                   | `MIT`                   |
-| [prettier](https://github.com/prettier/prettier) · [ESLint](https://github.com/eslint/eslint) · [Vitest](https://github.com/vitest-dev/vitest) | 代码格式化、语法检查与单元测试 | `MIT`                   |
-
-### 特别感谢
-
-- 感谢 WUSTACM 开源社区提供的原始前端工程。
+Vue 3、vue-router、Pinia、Vite、TypeScript、ECharts + vue-echarts、`@tanstack/vue-query`、`openapi-fetch` / `openapi-typescript`、marked、DOMPurify、Vitest、Playwright、MSW、esbuild（userscript 构建）等；精确版本见 [package.json](./package.json) / `package-lock.json`，各依赖 SPDX 协议以包自带 `LICENSE` 为准。
