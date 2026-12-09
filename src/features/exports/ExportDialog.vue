@@ -78,6 +78,48 @@
           </p>
         </template>
 
+        <template v-else-if="targetType === 'TEAM'">
+          <label class="fld">
+            <span>选择团队</span>
+            <select
+              v-model="targetId"
+              class="inp"
+              data-testid="export-team"
+              :disabled="teamsLoading"
+            >
+              <option value="">{{ teamsLoading ? "团队加载中…" : "请选择团队" }}</option>
+              <option v-for="option in teamOptions" :key="option.id" :value="option.id">
+                {{ option.label }}
+              </option>
+            </select>
+          </label>
+          <p v-if="teamsError" class="field-err" data-testid="team-error">
+            {{ teamsError }}
+            <AppButton size="sm" data-testid="team-retry" @click="loadTeams">重试</AppButton>
+          </p>
+        </template>
+
+        <template v-else-if="targetType === 'TASK'">
+          <label class="fld">
+            <span>选择任务</span>
+            <select
+              v-model="targetId"
+              class="inp"
+              data-testid="export-task"
+              :disabled="tasksLoading"
+            >
+              <option value="">{{ tasksLoading ? "任务加载中…" : "请选择任务" }}</option>
+              <option v-for="option in taskOptions" :key="option.id" :value="option.id">
+                {{ option.label }}
+              </option>
+            </select>
+          </label>
+          <p v-if="tasksError" class="field-err" data-testid="task-error">
+            {{ tasksError }}
+            <AppButton size="sm" data-testid="task-retry" @click="loadTasks">重试</AppButton>
+          </p>
+        </template>
+
         <p v-else class="hint">该目标暂未开放，敬请期待。</p>
       </section>
 
@@ -162,7 +204,7 @@
 /**
  * 导出弹窗（W5-11 / EXP）。
  *
- * - 目标：USER=本人（教师禁用）；CLASS=班级下拉（staff）；TEAM/TASK 后端未实现 → 禁用并提示。
+ * - 目标：USER=本人（教师禁用）；CLASS/TEAM/TASK=staff 下拉选择（2026-12-09 后端已启用 TEAM/TASK）。
  * - Idempotency-Key 生命周期：首次提交生成；4xx 失败重试复用；表单被修改或创建成功后清空。
  * - 错误映射：409（已有进行中 → 去「我的导出」）、429（限流）、422（字段级）、403（无权限）。
  */
@@ -179,12 +221,16 @@ import {
   createExportJob,
   createIdempotencyKey,
   listExportClasses,
+  listExportTasks,
+  listExportTeams,
   type ExportClass,
   type ExportFormat,
   type ExportJob,
   type ExportJobCreateRequest,
   type ExportJobOptions,
   type ExportTargetType,
+  type ExportTask,
+  type ExportTeam,
   type Platform,
 } from "./api"
 
@@ -223,8 +269,18 @@ const targetOptions = computed<TargetOption[]>(() => [
     enabled: canGroup.value,
     hint: "仅助教 / 管理员 / 教师可导出班级",
   },
-  { value: "TEAM", label: "团队", enabled: false, hint: "该目标暂未开放" },
-  { value: "TASK", label: "任务", enabled: false, hint: "该目标暂未开放" },
+  {
+    value: "TEAM",
+    label: "团队",
+    enabled: canGroup.value,
+    hint: "仅助教 / 管理员 / 教师可导出团队",
+  },
+  {
+    value: "TASK",
+    label: "任务",
+    enabled: canGroup.value,
+    hint: "仅助教 / 管理员 / 教师可导出任务",
+  },
 ])
 
 const disabledTargets = computed(() => targetOptions.value.filter((option) => !option.enabled))
@@ -240,6 +296,14 @@ const platforms = ref<Platform[]>([])
 const classes = ref<ExportClass[]>([])
 const classesLoading = ref(false)
 const classesError = ref("")
+
+const teams = ref<ExportTeam[]>([])
+const teamsLoading = ref(false)
+const teamsError = ref("")
+
+const tasks = ref<ExportTask[]>([])
+const tasksLoading = ref(false)
+const tasksError = ref("")
 
 const submitting = ref(false)
 const formError = ref("")
@@ -271,6 +335,21 @@ const classOptions = computed<ClassOption[]>(() => {
   return list
 })
 
+interface NamedOption {
+  id: string
+  label: string
+}
+
+const teamOptions = computed<NamedOption[]>(() =>
+  teams.value.map((item) => ({ id: item.id, label: item.name })),
+)
+const taskOptions = computed<NamedOption[]>(() =>
+  tasks.value.map((item) => ({
+    id: item.id,
+    label: item.title + "（" + (item.status === "ARCHIVED" ? "已归档" : "进行中") + "）",
+  })),
+)
+
 const isTargetEnabled = (value: ExportTargetType): boolean =>
   targetOptions.value.some((option) => option.value === value && option.enabled)
 
@@ -283,7 +362,10 @@ const resetForm = (): void => {
       ? props.defaultTargetType
       : firstEnabledTarget()
   targetType.value = preferred
-  targetId.value = preferred === "CLASS" ? (props.defaultTargetId ?? "") : ""
+  targetId.value =
+    preferred === "CLASS" || preferred === "TEAM" || preferred === "TASK"
+      ? (props.defaultTargetId ?? "")
+      : ""
   format.value = "CSV"
   onlyAc.value = false
   fromAt.value = ""
@@ -295,6 +377,8 @@ const resetForm = (): void => {
   showExportsLink.value = false
   idempotencyKey.value = null
   if (preferred === "CLASS" && canGroup.value) void loadClasses()
+  if (preferred === "TEAM" && canGroup.value) void loadTeams()
+  if (preferred === "TASK" && canGroup.value) void loadTasks()
 }
 
 const loadClasses = async (): Promise<void> => {
@@ -311,6 +395,34 @@ const loadClasses = async (): Promise<void> => {
   classes.value = result.data ?? []
 }
 
+const loadTeams = async (): Promise<void> => {
+  if (teamsLoading.value) return
+  teamsLoading.value = true
+  teamsError.value = ""
+  const result = await listExportTeams(50)
+  teamsLoading.value = false
+  if (result.problem) {
+    teams.value = []
+    teamsError.value = problemMessage(result.problem)
+    return
+  }
+  teams.value = result.data ?? []
+}
+
+const loadTasks = async (): Promise<void> => {
+  if (tasksLoading.value) return
+  tasksLoading.value = true
+  tasksError.value = ""
+  const result = await listExportTasks(50)
+  tasksLoading.value = false
+  if (result.problem) {
+    tasks.value = []
+    tasksError.value = problemMessage(result.problem)
+    return
+  }
+  tasks.value = result.data ?? []
+}
+
 const onTargetTypeChange = (): void => {
   targetError.value = ""
   optionsError.value = ""
@@ -318,6 +430,12 @@ const onTargetTypeChange = (): void => {
   showExportsLink.value = false
   if (targetType.value === "CLASS" && !classes.value.length && !classesError.value) {
     void loadClasses()
+  }
+  if (targetType.value === "TEAM" && !teams.value.length && !teamsError.value) {
+    void loadTeams()
+  }
+  if (targetType.value === "TASK" && !tasks.value.length && !tasksError.value) {
+    void loadTasks()
   }
 }
 
@@ -370,6 +488,14 @@ const validate = (): boolean => {
   }
   if (targetType.value === "CLASS" && !targetId.value.trim()) {
     targetError.value = "请选择要导出的班级。"
+    return false
+  }
+  if (targetType.value === "TEAM" && !targetId.value.trim()) {
+    targetError.value = "请选择要导出的团队。"
+    return false
+  }
+  if (targetType.value === "TASK" && !targetId.value.trim()) {
+    targetError.value = "请选择要导出的任务。"
     return false
   }
   const from = fromAt.value ? new Date(fromAt.value) : null
