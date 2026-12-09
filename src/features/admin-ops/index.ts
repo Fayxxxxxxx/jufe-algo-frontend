@@ -10,7 +10,13 @@ export { default as SystemConfigEditorDrawer } from "./components/SystemConfigEd
 export { useOperationLogs, emptyOperationLogFilters } from "./useOperationLogs"
 export { useSystemConfigs } from "./useSystemConfigs"
 export { isKnownSystemConfigKey, systemConfigHint, TEACHER_INVITE_KEY } from "./configValue"
-export { listOperationLogs, listSystemConfigs, getSystemConfig, patchSystemConfig } from "./api"
+export {
+  listOperationLogs,
+  listSystemConfigs,
+  getSystemConfig,
+  patchSystemConfig,
+  fetchOpsHealth,
+} from "./api"
 export type {
   ApiResult,
   OperationLog,
@@ -20,5 +26,6 @@ export type {
   SystemConfigKey,
   SystemConfigKeyList,
   SystemConfigWriteResult,
+  OpsHealth,
 } from "./api"
 export type { OperationLogFilters } from "./useOperationLogs"

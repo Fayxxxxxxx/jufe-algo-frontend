@@ -8,10 +8,13 @@ export { default as StatsSummaryCard } from "./components/StatsSummaryCard.vue"
 export { default as PlatformStatsCard } from "./components/PlatformStatsCard.vue"
 export { default as StatsHeatmapCard } from "./components/StatsHeatmapCard.vue"
 export { useUserStats, defaultHeatmapRange } from "./useUserStats"
+export { useSubmissions } from "./useSubmissions"
+export { normalizeVerdict, type VerdictDisplay, type VerdictTone } from "./components/verdict"
 export {
   fetchUserStatistics,
   fetchUserHeatmap,
   fetchUserPlatformStats,
+  fetchSubmissions,
   fetchClassStatistics,
   fetchClassBrief,
   type UserStatistics,
@@ -19,12 +22,18 @@ export {
   type StatisticsAvailability,
   type Heatmap,
   type HeatmapMode,
+  type Platform,
   type PlatformStatistics,
   type PlatformStatisticsList,
   type ClassStatistics,
   type ClassMemberRow,
   type DailyActivityPoint,
   type ClassTeamSummary,
+  type Submission,
+  type SubmissionsPage,
+  type SubmissionAvailability,
+  type SubmissionsQuery,
+  type Verdict,
   type ApiResult,
 } from "./api"
 export {

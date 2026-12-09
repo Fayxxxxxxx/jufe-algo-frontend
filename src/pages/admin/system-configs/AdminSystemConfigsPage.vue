@@ -1,9 +1,9 @@
 <template>
-  <section class="page">
+  <section class="page" :class="{ embedded }">
     <NoPermission v-if="forbidden" description="只有管理员可以查看系统配置。" />
 
     <template v-else>
-      <header class="page-h">
+      <header v-if="!embedded" class="page-h">
         <div>
           <h2>系统配置</h2>
           <p class="sub">按 key 维护后台运行参数；列表不回显 value，点 key 查看并编辑。</p>
@@ -74,6 +74,9 @@ import { SystemConfigEditorDrawer, SystemConfigTable, useSystemConfigs } from "@
 import AppButton from "@/shared/ui/AppButton.vue"
 import ConfirmDialog from "@/shared/ui/ConfirmDialog.vue"
 import NoPermission from "@/shared/ui/states/NoPermission.vue"
+
+/** embedded=true 时由父页面（A11 运维页）提供标题，本组件只渲染配置表 + 编辑抽屉 */
+withDefaults(defineProps<{ embedded?: boolean }>(), { embedded: false })
 import { toast } from "@/shared/utils/toast"
 
 const {
