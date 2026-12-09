@@ -20,7 +20,7 @@
 
     <div class="card">
       <div class="card-b tabs-bar">
-        <div class="seg-tabs" role="tablist" aria-label="文化栏目">
+        <div class="seg-tabs" role="group" aria-label="文化栏目筛选">
           <button
             type="button"
             class="t"

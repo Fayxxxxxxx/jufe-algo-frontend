@@ -46,7 +46,7 @@
           icon="inbox"
         />
         <template v-else>
-          <div class="bars" role="img" :aria-label="trendSummary">
+          <div class="bars" role="group" tabindex="0" :aria-label="'月度提交趋势（可横向滚动）'">
             <div v-for="month in trend" :key="month.key" class="bar-col">
               <div class="bar-track">
                 <span

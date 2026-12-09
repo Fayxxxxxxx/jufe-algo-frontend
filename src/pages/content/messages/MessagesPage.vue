@@ -128,7 +128,14 @@
               @retry="loadMessages"
             />
             <template v-else>
-              <div ref="threadEl" class="thread" data-testid="thread">
+              <div
+                ref="threadEl"
+                class="thread"
+                role="group"
+                aria-label="消息列表（可键盘滚动）"
+                tabindex="0"
+                data-testid="thread"
+              >
                 <div class="thread-top">
                   <span v-if="olderError" class="bad">{{ olderError }}</span>
                   <AppButton

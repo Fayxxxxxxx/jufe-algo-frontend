@@ -40,14 +40,13 @@
             <div class="card-t">班级列表</div>
             <div class="card-s">共 {{ classes.length }} 个在用班级</div>
           </div>
-          <div class="card-b class-list" role="list">
+          <div class="card-b class-list" role="group" aria-label="班级列表">
             <button
               v-for="item in classes"
               :key="item.id"
               type="button"
               class="class-btn"
               :class="{ on: item.id === selectedId }"
-              role="listitem"
               :aria-pressed="item.id === selectedId"
               :data-testid="'coach-class-' + item.id"
               @click="select(item.id)"

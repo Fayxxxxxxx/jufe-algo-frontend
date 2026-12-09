@@ -17,6 +17,11 @@ on:
   pull_request:
     branches: [main, refactor/greenfield]
   workflow_dispatch:
+    inputs:
+      grep:
+        description: "只跑匹配的用例名（空 = 全量；排障用，不改变检查强度）"
+        required: false
+        default: ""
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -52,7 +57,13 @@ jobs:
       - name: Run visual + a11y regression
         env:
           AXE_STRICT: "1"
-        run: npx playwright test -c playwright.visual.config.ts
+          PW_GREP: ${{ inputs.grep }}
+        run: |
+          if [ -n "$PW_GREP" ]; then
+            npx playwright test -c playwright.visual.config.ts --grep "$PW_GREP"
+          else
+            npx playwright test -c playwright.visual.config.ts
+          fi
 
       # 截图（含首次生成的基线）单独上传：基线需要在本地/CI 产物里取回后提交进仓。
       - name: Upload screenshots (baselines)

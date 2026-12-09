@@ -74,17 +74,41 @@ const THEME_BLOCKS: Record<string, string> = {
   jufe: blockOf('html[data-theme="jufe"] {', "}\n\n/* ===== 老变量兼容层"),
 }
 
-const tokenOf = (block: string, name: string): Rgb => {
+interface ColorValue {
+  rgb: Rgb
+  /** 不透明色为 1；oklch(... / a) 与 rgba(...) 会解析出 alpha */
+  alpha: number
+}
+
+const colorOf = (block: string, name: string): ColorValue => {
   const match = new RegExp("--" + name + ":\\s*([^;]+);").exec(block)
   expect(match, "缺少 token --" + name).toBeTruthy()
   const value = (match?.[1] ?? "").trim()
-  if (value.startsWith("#")) return hexToRgb(value)
-  const oklch = /oklch\(\s*([\d.]+)%\s+([\d.]+)\s+([\d.]+)/.exec(value)
+  if (value.startsWith("#")) return { rgb: hexToRgb(value), alpha: 1 }
+  const oklch = /oklch\(\s*([\d.]+)%\s+([\d.]+)\s+([\d.]+)(?:\s*\/\s*([\d.]+))?\s*\)/.exec(value)
   if (oklch) {
-    return oklchToSrgb(Number(oklch[1]) / 100, Number(oklch[2]), Number(oklch[3]))
+    return {
+      rgb: oklchToSrgb(Number(oklch[1]) / 100, Number(oklch[2]), Number(oklch[3])),
+      alpha: oklch[4] === undefined ? 1 : Number(oklch[4]),
+    }
+  }
+  const rgba = /rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*([\d.]+))?\s*\)/.exec(
+    value,
+  )
+  if (rgba) {
+    return {
+      rgb: [Number(rgba[1]) / 255, Number(rgba[2]) / 255, Number(rgba[3]) / 255],
+      alpha: rgba[4] === undefined ? 1 : Number(rgba[4]),
+    }
   }
   throw new Error("不支持的 token 颜色格式：" + value)
 }
+
+const tokenOf = (block: string, name: string): Rgb => colorOf(block, name).rgb
+
+/** 半透明前景叠在底色上的实际颜色（axe 计算的是最终合成色） */
+const blend = (foreground: Rgb, background: Rgb, alpha: number): Rgb =>
+  foreground.map((channel, index) => channel * alpha + background[index] * (1 - alpha)) as Rgb
 
 const TEXT_TOKENS = ["ink", "ink-2", "ink-3", "accent", "ok", "bad", "warn"]
 const BACKGROUND_TOKENS = ["card", "card-2", "bg-2"]
@@ -101,6 +125,36 @@ describe("W6-05 三主题文字对比度 ≥4.5:1", () => {
               " 主题 --" +
               text +
               " 在 --" +
+              background +
+              " 上只有 " +
+              ratio.toFixed(2) +
+              ":1",
+          ).toBeGreaterThanOrEqual(4.5)
+        })
+      }
+    }
+  }
+
+  /**
+   * 语义色同时是 .st.ok/.st.bad/.st.wait/.badge.ac/.badge.wa 的文字色，
+   * 背景是 10%~14% 的同色浅底；axe 2026-12-09 首跑就是这里在 card-2 上不达标。
+   */
+  for (const [theme, block] of Object.entries(THEME_BLOCKS)) {
+    for (const background of BACKGROUND_TOKENS) {
+      for (const text of ["ok", "bad", "warn"]) {
+        it(theme + " · --" + text + " on --" + text + "-soft over --" + background, () => {
+          const foreground = colorOf(block, text)
+          const soft = colorOf(block, text + "-soft")
+          const surface = blend(soft.rgb, tokenOf(block, background), soft.alpha)
+          const ratio = contrast(foreground.rgb, surface)
+          expect(
+            Number(ratio.toFixed(2)),
+            theme +
+              " 主题 --" +
+              text +
+              " 在 " +
+              text +
+              "-soft/--" +
               background +
               " 上只有 " +
               ratio.toFixed(2) +

@@ -6,7 +6,7 @@
         <p class="sub">群发消息未读优先；点开条目看全文并自动标已读。</p>
       </div>
       <div class="acts">
-        <div class="seg-tabs" role="tablist" aria-label="群发范围">
+        <div class="seg-tabs" role="group" aria-label="群发范围筛选">
           <button
             type="button"
             class="t"
