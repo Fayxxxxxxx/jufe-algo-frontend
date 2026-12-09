@@ -275,7 +275,7 @@ const onLike = async (): Promise<void> => {
   if (!ok && actionError.value) toast.error(actionError.value)
 }
 
-/** 收藏成功/取消后同步本机快照（服务端暂无收藏列表接口，见 favoriteCache.ts） */
+/** 收藏成功/取消后顺手更新本机快照（列表页已改服务端 favorited=me，本快照只作离线兜底，见 favoriteCache.ts） */
 const syncFavoriteCache = (): void => {
   const current = article.value
   const userId = auth.user?.id ?? ""
@@ -348,7 +348,7 @@ const confirmArchive = async (): Promise<void> => {
 
 onMounted(async () => {
   await load()
-  // 详情返回 favorited=true 时顺手补一次本机快照（跨设备仍以服务端收藏动作为准）
+  // 详情返回 favorited=true 时顺手补一次本机快照（离线兜底；列表以服务端 favorited=me 为准）
   if (article.value?.favorited) syncFavoriteCache()
 })
 </script>

@@ -64,7 +64,7 @@
 /**
  * 后台「系统配置」页（W5 ADM/OPS 系统部分）。
  *
- * 权限：仅管理员（路由 adminGuard）；列表 403 → 「无权限」五态。
+ * 权限：仅管理员（父路由 /dashboard/system 的 meta.requiresRole=admin，本页是 tab 内嵌组件）；列表 403 → 「无权限」五态。
  * 敏感值：列表接口契约上不回显 value，只有点开某个 key 才 GET 单键；
  * 编辑用 textarea JSON 编辑器，提交顺序是「语法校验 → 已知键形状校验 → 二次确认 → PATCH」，
  * 422/400 归到字段错误。保存成功 toast 提示并刷新列表（更新 updated_at/updated_by）。

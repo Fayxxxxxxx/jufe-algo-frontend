@@ -1,13 +1,13 @@
 /**
- * 我的收藏本机快照（P12 临时落点）。
+ * 我的收藏本机快照（离线兜底 / 写穿缓存）。
  *
- * 契约缺口（2026-12-09 核实）：private.yaml 只提供 PUT/DELETE
- * /api/culture/articles/{id}/favorites，GET /api/culture/articles 没有 favorited 查询参数，
- * 后端也只有未接线的收藏 SQL（articles.sql「我的收藏」）。因此服务端目前无法列出「我收藏的文章」。
+ * 现状（W7-R35 之后）：服务端已提供收藏列表
+ * GET /api/culture/articles?favorited=me，**列表页只认服务端**（useFavoriteArticles），
+ * 本模块不再是「我的收藏」的数据来源，也不再让页面展示任何本机记录降级文案。
  *
- * 本模块只做**本机快照**：详情页收藏/取消时写入；/me/favorites 读取展示，并在页面明示
- * 「服务端列表接口待补，本页为本机记录」。契约补上后由 features/culture 的列表查询替换，
- * 不要让本缓存成为第二真相源。
+ * 保留原因：文化详情页在收藏/取消收藏时仍会写本快照；
+ * 它只作为离线兜底/调试用缓存，不与服务端列表合并、不参与分页与五态判断，
+ * 避免形成「第二真相源」。待详情页去掉写入后可整体删除本文件。
  */
 import type { CultureArticleDetail } from "./api"
 

@@ -110,7 +110,7 @@
 /**
  * 后台「操作日志」页（W5 ADM/OPS 审计部分）。
  *
- * 权限：仅管理员（路由 adminGuard）；页面自身也按接口 403 走「无权限」五态 —— 隐藏入口不等于权限。
+ * 权限：仅管理员（父路由 /dashboard/system 的 meta.requiresRole=admin，本页是 tab 内嵌组件）；页面自身也按接口 403 走「无权限」五态 —— 隐藏入口不等于权限。
  * 筛选：actor_id / action / target_type / from / to（AND 组合，from/to 为左闭右开）；
  * 分页：keyset 游标（不显示总页数）；行点击打开只读详情抽屉（detail 已是脱敏后的对象）。
  */

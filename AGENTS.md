@@ -2,7 +2,7 @@
 
 > **这是前端仓对 AI 和协作者的唯一权威说明。** 改代码前先读完；其他文档各司其职，别在别处重复抄一份导致内容漂移。
 >
-> **状态（2026-12-09）**：greenfield 全量重构收口中。页面 / 路由 / 守卫 / feature / 权限的**目标口径**见后端仓 `docs/架构重构/附录/J-前端信息架构清单.md`；**现实现正在收口，路由以 [`src/app/router/index.ts`](./src/app/router/index.ts) 为准**，两者冲突时先按 router 的实际行为开发，并回写 J / 06。
+> **状态（2026-12-09）**：greenfield 全量重构**已完成**（预发布，尚未上生产）。页面 / 路由 / 守卫 / feature / 权限的**目标口径**见后端仓 `docs/架构重构/附录/J-前端信息架构清单.md`；**路由以 [`src/app/router/index.ts`](./src/app/router/index.ts) 为准**，两者冲突时按 router 的实际行为开发，并回写 J / 06。
 >
 > 旧 v1 的 `views/`、`stores/`、`utils/api.ts`、`utils/http.ts`、旧 `/dashboard/*` 后台描述**已删除 / 作废**；不要从旧分支、旧文档或 `legacy-before-greenfield` tag 抄写法。
 
@@ -33,8 +33,8 @@ JUFE Algo（枫零社算法训练数据平台）的 Vue 3 前端：展示 6 个 
 ```text
 src/
 ├── app/                 # 入口与壳：router/index.ts（路由 + 守卫）、nav.ts、layout/、ErrorBoundary.vue
-├── pages/               # 43 个路由级页面（按目录懒加载；页面只做编排，不写 HTTP）
-├── features/            # 13 个域（附录 J）：auth users org team oj stats rank contest task culture content export admin
+├── pages/               # 路由级页面（按目录懒加载；53 条路由记录 / 附录 J 43 页，以 router 为准）
+├── features/            # 目标 13 个域（附录 J）：auth users org team oj stats rank contest task culture content exports admin
 │   └── <domain>/        # api.ts（传输转换）/ queries.ts（vue-query）/ components/ / index.ts
 ├── shared/
 │   ├── api/             # client.ts（openapi-fetch 唯一实现）；problem / CSRF / 401 拦截都在这里
@@ -45,15 +45,14 @@ src/
 │   ├── gen/types.ts     # openapi-typescript 生成物（禁止手改；只允许 feature api 层 import）
 │   └── client.ts        # 兼容再导出；新代码从 @/shared/api/client 引入
 ├── assets/css/          # theme.css（唯一调色板）、design-system.css、table.css、navagation.css、fontsize.css
-├── test/                # Vitest setup + MSW handlers/server
-└── plugins/             # 应用级插件（如有）
+└── test/                # Vitest setup + MSW handlers/server
 packages/userscript/     # 洛谷 / QOJ 油猴脚本源码 + 构建 + 模拟
 e2e/                     # Playwright：真栈链路 + visual/ 视觉与 a11y
 deploy/                  # 前端部署脚本（Nginx 模板由后端仓统一渲染）
 docs/screenshots/        # README 预览截图（不参与打包）
 ```
 
-- **当前实现把后台拆成了 `features/admin-*`（admin-users / admin-roster / admin-classes / admin-ops）**，这是收口期的过渡；目标 13 域见附录 J，新增代码不要再扩大拆分。
+- **当前实现把 `admin` 拆成了 `features/admin-*`（admin-users / admin-roster / admin-classes / admin-ops），`org` 能力落在 `users` / `admin-classes`，导出目录名是 `exports`**；这是收口期的过渡，目标 13 域见附录 J，新增代码不要再扩大拆分。
 - 页面目录名与 J 可能有细微差异（例如 `pages/me` 承载多个「我的」页面）；**以 router 为准**，不要为了对齐文档去改路由。
 
 ---
@@ -66,7 +65,7 @@ docs/screenshots/        # README 预览截图（不参与打包）
 - 所有请求集中在 `features/<domain>/api.ts`：用 `@/shared/api/client` 的 `client`，负责「生成类型 → 领域模型」的传输转换（RFC3339 → Date、problem、cursor）；`queries.ts` 再用 vue-query 包一层。
 - **features 之间禁止横向 import**（ESLint 边界）；需要跨域组合时在 `pages/` 编排。
 - **生成物禁改**：`src/api/gen/types.ts` 只能由 `npm run gen:api` 重生成；契约变了却忘记生成，CI 会红。
-- 错误统一 problem+json：401 由 client 清 store 并跳 `/login?redirect=`；403 显示 `/403`；4xx/5xx 用页面错误态或 Toast，不要弹裸「操作失败」。
+- 错误统一 problem+json：401 由 client 清 store 并跳 `/login?redirect=`；接口 403 由页面用 `NoPermission` / 错误态呈现（只有路由守卫不满足才跳 `/403`）；4xx/5xx 用页面错误态或 Toast，不要弹裸「操作失败」。
 - 登录态是 HttpOnly Cookie（`jufe_sid`）；**不要把 token 持久化到浏览器存储**；写请求带 CSRF（由 client 从会话接口拿到的 token 注入）。
 
 ### 2. 路由与权限
@@ -74,7 +73,7 @@ docs/screenshots/        # README 预览截图（不参与打包）
 - 路由全部懒加载：`() => import("@/pages/<x>/...vue")`；菜单与路由同源（`src/app/nav.ts`），不要在页面里写死导航。
 - 公开页只有 `/login`、`/register`；其余先 `await auth.ensureInitialized()`，未登录 → `/login?redirect=<站内相对路径>`。
 - 角色守卫用 `meta.requiresRole: "staff" | "admin"`：`staff` = 助教 / 管理员 / 教师，`admin` = 仅管理员；不满足 → **`/403`**（不静默回首页）。
-- 后台目标路由是 `/dashboard/*`（A01~A11，见附录 J）；当前实现可能以 `/admin/*` 过渡，**以 `src/app/router/index.ts` 为准**，不要按旧文档写死。
+- 后台路由已统一为 `/dashboard/*`（A01~A11 + 同步作业，见附录 J / `src/app/nav.ts`）；旧 `/admin/*` 只保留永久 redirect，**以 `src/app/router/index.ts` 为准**，不要按旧文档写死。
 - **前端守卫只做显示 / 路由，不是权限依据**；数据权限以后端 403/404 为准（08 §0.1）。
 - 角色判断用 `shared/utils/role.ts` 与 auth store 的能力字段，**禁止手写角色数字**。
 
@@ -138,7 +137,7 @@ node node_modules/typescript/bin/tsc -p packages/userscript/tsconfig.json
 
 ## 五、测试
 
-- **组件 / 单元**：Vitest + happy-dom + @vue/test-utils；MSW mock 接口（`src/test/msw/`）。测试文件放同目录 `__tests__`，命名 `*.test.ts`。
+- **组件 / 单元**：Vitest + happy-dom + @vue/test-utils；MSW mock 接口（`src/test/msw/`）。测试文件放页面/组件附近的 `__tests__`（后台页与跨页流程集中在 `src/pages/__tests__` / `src/pages/admin/__tests__`），命名 `*.test.ts`。
 - **流程 / 回归**：关键页面五态、轮询、401/403、表单校验、权限隐藏、边界（features 横 import 必须被 ESLint 拦）。
 - **Playwright**：
   - 真栈链路在 `e2e/`（先 `npm run e2e:stack -- up`，再按脚本提示带 `E2E_BASE_URL` / `E2E_BACKEND_URL` 跑 `npx playwright test`），依赖后端二进制 + PostgreSQL，归 CI nightly / 发布前；

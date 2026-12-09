@@ -1,5 +1,5 @@
 /**
- * 首页 / 热力图卡的日期展示工具（PR2；不新增 src/utils/date.ts 导出，避免碰共享工具）。
+ * 首页 / 热力图卡的日期展示工具（PR2；复用 src/shared/utils/date.ts，不在其中新增导出，避免碰共享工具）。
  *
  * 全部按 Asia/Shanghai 口径（与 utils/date.ts 一致），禁止用 toLocaleString 让浏览器时区参与。
  *

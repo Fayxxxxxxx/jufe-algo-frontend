@@ -170,7 +170,7 @@
  *
  * - 资料：GET /api/users/{id}（student_id 仅本人/staff 返回，email 不在本页展示）；
  * - 统计/热力图：OJD 的 /statistics 与 /statistics/heatmap（同首页口径）；
- * - 班级：GET /api/classes/{id}/statistics（用 User 的 class_id），只展示汇总，不逐人拉取；
+ * - 班级：GET /api/classes/{id}/statistics（用 User 的 admin_class_id），只展示汇总，不逐人拉取；
  * - 团队：契约没有 user→team 反查接口（团队域只有 /api/teams 列表与详情），这里给团队页入口，
  *   不伪造归属（见 PLAN §5.4）。
  * - 403 走 NoPermission，404/500 走错误态 + 重试；标题用 LongText 防长姓名破版。

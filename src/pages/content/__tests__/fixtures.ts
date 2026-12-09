@@ -2,7 +2,7 @@
  * 内容域单测 fixtures（公告 / 私信 / 群发）。
  *
  * 只放本域数据；problem+json 构造器复用 @/test/msw/handlers 的 problemResponse
- * （不往 src/test 里加东西：那是共享测试资产，属于其它切片的写域）。
+ * （不往 src/test 里加东西：那里放跨域共享的测试资产）。
  */
 
 export const SELF_USER_ID = "01930000-0000-7000-8000-000000000001"

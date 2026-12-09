@@ -1,10 +1,6 @@
 <template>
   <section class="page">
-    <EmptyState
-      title="404 · 页面不存在"
-      description="链接可能已失效，或该页面在 greenfield 重建中尚未落地。"
-      icon="search"
-    >
+    <EmptyState title="404 · 页面不存在" description="链接可能已失效，或页面不存在。" icon="search">
       <RouterLink to="/"><AppButton size="sm">回首页</AppButton></RouterLink>
     </EmptyState>
   </section>

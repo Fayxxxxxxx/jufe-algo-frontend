@@ -38,7 +38,7 @@
 
 ## 命令
 
-`@bash
+```bash
 
 # 本包类型检查（根仓库的 npm run type-check 不覆盖 packages/）
 
@@ -59,7 +59,7 @@ node packages/userscript/scripts/simulate.mjs
 # 发布：覆盖 public/userscript/ 的 .user.js 与 .meta.js（需先 bump 版本）
 
 node packages/userscript/build.mjs --release
-`@
+```
 
 本机 Node 22 在仓库外：`<workspace>/.tmp/w0-smoke/node22/node.exe`（`engines: >=22.12 <23`）。
 模拟脚本的中间产物写到 `node_modules/.cache/jufe-algo-userscript-sim/`（已被 git/eslint/prettier 忽略）。
@@ -120,11 +120,11 @@ node packages/userscript/build.mjs --release
 
 `computePageDigest(records)` 的输出是**小写 hex SHA-256**，输入是 UTF-8 字符串：
 
-`@text
+```text
 按 records 顺序，每条记录输出：
   external_submit_id + U+001F + problem_key + U+001F + verdict + U+001F + String(Date.parse(submitted_at))
 记录之间用 U+001E 连接，最后不加分隔符。
-`@
+```
 
 可选字段（`problem_name` / `language` / `contest_id` / `solved`）**不参与** digest。
 `submitPage` 不传 `digest` 时由本层计算；传了则只做格式校验（重扫/重放复用同一摘要）。
@@ -166,9 +166,9 @@ node packages/userscript/build.mjs --release
 
 ## 模拟全链路（W3d-07）
 
-`@bash
+```bash
 node packages/userscript/scripts/simulate.mjs
-`@
+```
 
 - 真实 HTTP fake server 按 `public.yaml` 实现 claim/token/sync-sessions/pages/status；
 - mock OJ 页面：洛谷 `_feInjection` JSON、QOJ HTML 表格（真实解析器）；
@@ -184,6 +184,6 @@ node packages/userscript/scripts/simulate.mjs
   校验口径、restart 上限与 `SYNC_RESTART_EXCEEDED` 文案。
 - **授权账号一致性**：协议未下发绑定 OJ 账号，QOJ 首次同步的「当前账号 == 授权账号」只能做页面级校验。
 - **发布**：`--release` 会覆盖行为 oracle，需等真实浏览器全链路验通后再执行；当前版本 0.3.0。
-- **CI**：根 `npm run lint/format:check/test/build` 已覆盖本包源码与测试（测试在
-  `src/shared/utils/__tests__/pluginSync*.test.ts`）；CI 再加
-  `node packages/userscript/build.mjs --check` 属于仓库级调整，本块未改 CI。
+- **CI**：根 `npm run lint` / `format:check` / `test` 已覆盖本包源码与测试（测试在
+  `src/shared/utils/__tests__/pluginSync*.test.ts`）；根 `build` 只打包 `src/` 应用、不构建本包。
+  把 `node packages/userscript/build.mjs --check` 接进 CI 属于仓库级调整，本块未改 CI。

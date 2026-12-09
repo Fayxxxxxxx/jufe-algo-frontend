@@ -26,7 +26,7 @@
 
 ## 当前状态
 
-greenfield 全量重构收口中：旧 v1 的 `views/`、`stores/`、`utils/api.ts`、`utils/http.ts` 已删除；新代码按 `app / pages / features / shared` 四层组织，接口只走生成客户端。**进度唯一权威是后端仓 `docs/架构重构/06-全量重构清单.md`**；页面 / 路由的目标口径见后端仓 `docs/架构重构/附录/J-前端信息架构清单.md`，现实现以 [`src/app/router/index.ts`](./src/app/router/index.ts) 为准。
+greenfield 全量重构已完成（预发布，尚未上生产）：旧 v1 的 `views/`、`stores/`、`utils/api.ts`、`utils/http.ts` 已删除；新代码按 `app / pages / features / shared` 四层组织，接口只走生成客户端。**进度唯一权威是后端仓 `docs/架构重构/06-全量重构清单.md`**；页面 / 路由的目标口径见后端仓 `docs/架构重构/附录/J-前端信息架构清单.md`，现实现以 [`src/app/router/index.ts`](./src/app/router/index.ts) 为准。
 
 ## 技术栈
 
@@ -41,18 +41,18 @@ greenfield 全量重构收口中：旧 v1 的 `views/`、`stores/`、`utils/api.
 
 ## 目录
 
-| 目录                   | 放什么                                                                                                                                         |
-| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/app/`             | 入口与壳：`router/index.ts`（路由 + 守卫）、`nav.ts`、`layout/`、`ErrorBoundary.vue`                                                           |
-| `src/pages/`           | 路由级页面（按目录懒加载；只做编排，不写 HTTP）                                                                                                |
-| `src/features/`        | 13 个域：auth / users / org / team / oj / stats / rank / contest / task / culture / content / export / admin（后台现拆为 `admin-*`，收口过渡） |
-| `src/shared/`          | `api/`（openapi-fetch client + problem/CSRF/401）、`stores/`、`ui/`（AppButton / 五态）、`utils/`                                              |
-| `src/api/gen/`         | openapi-typescript 生成类型（禁止手改）                                                                                                        |
-| `src/assets/css/`      | `theme.css`（唯一调色板）、`design-system.css`、`table.css`、`navagation.css`、`fontsize.css`                                                  |
-| `packages/userscript/` | 洛谷 / QOJ 油猴脚本源码、构建与模拟（独立 package）                                                                                            |
-| `e2e/`                 | Playwright：真栈链路 + `visual/` 视觉 / a11y                                                                                                   |
-| `deploy/`              | 前端部署脚本（Nginx 模板由后端仓统一渲染）                                                                                                     |
-| `docs/screenshots/`    | README 预览截图（不参与打包）                                                                                                                  |
+| 目录                   | 放什么                                                                                                                                                                                                 |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `src/app/`             | 入口与壳：`router/index.ts`（路由 + 守卫）、`nav.ts`、`layout/`、`ErrorBoundary.vue`                                                                                                                   |
+| `src/pages/`           | 路由级页面（按目录懒加载；只做编排，不写 HTTP）                                                                                                                                                        |
+| `src/features/`        | 目标 13 个域（附录 J）：auth / users / org / team / oj / stats / rank / contest / task / culture / content / exports / admin；后台现拆为 `admin-*`，`org` 能力在 `users` / `admin-classes`（收口过渡） |
+| `src/shared/`          | `api/`（openapi-fetch client + problem/CSRF/401）、`stores/`、`ui/`（AppButton / 五态）、`utils/`                                                                                                      |
+| `src/api/gen/`         | openapi-typescript 生成类型（禁止手改）                                                                                                                                                                |
+| `src/assets/css/`      | `theme.css`（唯一调色板）、`design-system.css`、`table.css`、`navagation.css`、`fontsize.css`                                                                                                          |
+| `packages/userscript/` | 洛谷 / QOJ 油猴脚本源码、构建与模拟（独立 package）                                                                                                                                                    |
+| `e2e/`                 | Playwright：真栈链路 + `visual/` 视觉 / a11y                                                                                                                                                           |
+| `deploy/`              | 前端部署脚本（Nginx 模板由后端仓统一渲染）                                                                                                                                                             |
+| `docs/screenshots/`    | README 预览截图（不参与打包）                                                                                                                                                                          |
 
 ## 快速开始
 
@@ -102,7 +102,7 @@ npm run dev     # http://127.0.0.1:3000
 - 前端 `dist/` 由后端发布脚本统一构建 / 发布；Nginx 站点与 `/api/` 反代模板在后端仓 `deploy/nginx/`，由脚本渲染，**不要上服务器手改 `/etc/nginx`**。
 - 同源部署：`/api/*` 原样反代到 `127.0.0.1:8000`；SPA 用 `try_files ... /index.html`。
 - 油猴脚本随版本构建，静态发布到 `/userscript/`（`packages/userscript/build.mjs --release`，需 bump 版本）。
-- greenfield 部署契约以后端仓 `docs/架构重构/00 §8` / `附录 H §9` 为准；[DEPLOYMENT.md](./DEPLOYMENT.md) 是 v1 稿，W7-05 收口后更新。
+- greenfield 部署契约以后端仓 `docs/架构重构/00 §8` / `附录 H §9` 为准；[DEPLOYMENT.md](./DEPLOYMENT.md) 是 greenfield 前端部署速览。
 
 ## 其他文档
 

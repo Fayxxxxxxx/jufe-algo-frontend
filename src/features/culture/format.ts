@@ -2,7 +2,7 @@
  * 文化域展示工具：日期统一按 Asia/Shanghai 展示（不依赖浏览器时区）。
  *
  * 新契约的 published_at / created_at / awarded_on 是 RFC3339 字符串（不是 v1 的秒级时间戳），
- * 所以这里不再复用旧 shared/utils/culture.ts 的秒级格式化函数。
+ * 所以这里不复用旧 v1 的秒级格式化函数。
  */
 import { shanghaiDateParts } from "@/shared/utils/date"
 

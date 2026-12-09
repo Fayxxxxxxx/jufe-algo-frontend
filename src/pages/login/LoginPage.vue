@@ -42,7 +42,7 @@ const redirectNotice = computed(() =>
     ? "登录后将返回：" + route.query.redirect
     : "",
 )
-const title = computed(() => (registered.value ? "登录" : "登录"))
+const title = "登录"
 
 const onSuccess = async (): Promise<void> => {
   if (auth.mustChangePassword) {

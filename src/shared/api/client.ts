@@ -124,7 +124,8 @@ export interface HealthzResult {
  *
  * 该端点不在 OpenAPI 契约内（W0-14 手写挂载，见 root.yaml 头注），因此生成客户端没有它的路径类型。
  * 这里复用同一个 openapi-fetch 实例（Cookie / trace / problem 中间件一致），只把路径放宽；
- * 注意 Nginx 当前只反代 /api/*，/healthz 会落到 SPA 兜底返回 index.html（200 + HTML）——
+ * 注意 Nginx 只反代 /api/*；生产 Nginx 模板对 /healthz 显式 404（仅本机直连 200），
+ * 但网关未渲染该规则时可能落到 SPA 兜底返回 index.html（200 + HTML）——
  * 调用方必须结合 JSON 解析结果判断，不能只看 status==200。
  */
 export const fetchHealthz = async (): Promise<HealthzResult> => {

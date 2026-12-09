@@ -6,6 +6,8 @@
 - **次版本**（如 `v1.1.2 → v1.2.0`）：加一组完整新功能。
 - **主版本**（如 `v1.x.x → v2.0.0`）：大改架构或接口不向后兼容。
 
+> **历史范围**：本文件 `v3.0.0` / 二期 F1~F6 / 阶段 1~2 等条目均属旧 v1 线（tag `legacy-before-greenfield`）；greenfield 全量重构后代码已重建，这些条目只作版本追溯，不代表当前实现。
+
 ## 未发布（品牌更名：JUFE + JUFE 校徽替换）
 
 - 全仓库品牌统一为 **JUFE**（各大小写变体与历史文档一并替换）；保留 `*.jxufe.edu.cn` 真实学校域名与 `WUSTACM/WUST-Algo-*` 上游致谢，不把上游说成 JUFE。
@@ -23,7 +25,7 @@
 - **字体加粗**：正文默认字重 400 → 500，卡头/表头/标签/选中态 600，标题/主数字/徽章 700，数字列 600 + `tabular-nums`；新增 `--fw-body/--fw-medium/--fw-bold/--fw-num` 四个 token，同步调亮夜间与酱菜红主题的 `--ink-2/--ink-3`。
 - 同步更新 `DESIGN_SYSTEM.md`（token 表、字重规范、酱菜红 v2 设计说明）与 `AGENTS.md`（UI 规范字重条）；README 界面预览截图按新主题重新生成。
 
-> **TODO（恢复红线）**：换皮验收通过后删掉本行，并在 `AGENTS.md` 删除「本轮换皮中」状态标记、恢复「不改外观」强制项（基线改为新 `DESIGN_SYSTEM.md` / v11）。
+> **TODO（恢复红线）→ 已完成（2026-12-09）**：W6 视觉基线验收后「不改外观」红线已恢复、基线固定为 v11；`AGENTS.md` 不再有「换皮中」状态标记（本行保留作历史记录）。
 >
 > **backlog（下轮）**：`@fontsource/jetbrains-mono` 与 `@chinese-fonts/maple-mono-cn` 自 PR1 起已无 CSS 字体族引用（全局改系统字体栈），但删除需同步 `package.json` 与 README 致谢，本轮保留不动。
 
