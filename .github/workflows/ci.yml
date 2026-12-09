@@ -29,9 +29,10 @@ on:
         required: false
         default: ""
       contract_fallbacks:
-        description: "排障用：覆盖回退链（空格分隔；空 = refactor/greenfield main）"
+        description: "排障用：覆盖回退链（逗号/空格分隔）"
         required: false
-        default: ""
+        # 默认链：先 greenfield 开发线，main 只作最后兜底（v1 冻结线无契约，会明确报错）。
+        default: "refactor/greenfield,main"
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -105,8 +106,9 @@ jobs:
       - name: Resolve backend OpenAPI contract
         id: contract
         env:
+          # dispatch 不填 ref 时走自动回退链；main 只在最后兜底（不是默认首选项）。
           CONTRACT_REF: ${{ inputs.contract_ref }}
-          CONTRACT_FALLBACK_REFS: ${{ inputs.contract_fallbacks }}
+          CONTRACT_FALLBACK_REFS: ${{ inputs.contract_fallbacks || 'refactor/greenfield,main' }}
         run: bash .github/scripts/resolve-contract.sh --dest .contract
 
       - name: Regenerate API types from contract

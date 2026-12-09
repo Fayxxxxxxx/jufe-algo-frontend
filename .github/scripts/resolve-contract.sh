@@ -11,7 +11,8 @@
 #   1. 显式 --ref / CONTRACT_REF（workflow_dispatch 的 contract_ref 输入）
 #   2. 同名分支（PR: GITHUB_HEAD_REF；分支 push / dispatch: GITHUB_REF_NAME）
 #   3. refactor/greenfield（greenfield 开发线）
-#   4. main（v1 冻结线；只当它真的有契约时才会命中）
+#   4. main（v1 冻结线，**只作最后兜底**；没有契约时不会命中，会在错误里列出）
+#   workflow_dispatch 不填 contract_ref 时即走 2→3→4 自动链；fallback 列表接受逗号/空格分隔。
 #
 # 输出：
 #   - 默认（materialize）模式：把 api/openapi/ 复制到 --dest（默认 .contract），再用
@@ -42,6 +43,8 @@ dest=".contract"
 explicit_ref="${CONTRACT_REF:-}"
 same_name_ref="${CONTRACT_SAME_NAME:-${GITHUB_HEAD_REF:-${GITHUB_REF_NAME:-}}}"
 fallbacks="${CONTRACT_FALLBACK_REFS:-refactor/greenfield main}"
+# workflow_dispatch 的 input 用逗号分隔（refactor/greenfield,main）；本地/HTTP 沿用空格分隔。
+fallbacks="${fallbacks//,/ }"
 
 usage() { sed -n '2,31p' "$0"; }
 

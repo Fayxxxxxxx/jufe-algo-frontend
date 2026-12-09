@@ -25,6 +25,11 @@ on:
         description: "后端仓 ref（空 = 自动回退链；排障用）"
         required: false
         default: ""
+      contract_fallbacks:
+        description: "排障用：覆盖回退链（逗号/空格分隔）"
+        required: false
+        # 默认链：先 greenfield 开发线，main 只作最后兜底。
+        default: "refactor/greenfield,main"
   schedule:
     # nightly：UTC 19:00 = Asia/Shanghai 次日 03:00，错开后端 nightly(18:00Z) / 前端 nightly(18:30Z)。
     - cron: "0 19 * * *"
@@ -78,6 +83,7 @@ jobs:
         id: contract
         env:
           CONTRACT_REF: ${{ inputs.contract_ref }}
+          CONTRACT_FALLBACK_REFS: ${{ inputs.contract_fallbacks || 'refactor/greenfield,main' }}
         run: bash .github/scripts/resolve-contract.sh --ref-only
 
       # 真栈的另一半：后端仓 ref 来自上一步（不写死）。两仓同属一个 owner 且为公开仓，
