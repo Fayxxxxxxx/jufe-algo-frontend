@@ -3,7 +3,7 @@
 // @name:zh-CN   JUFE Algo 同步插件
 // @name:en      JUFE Algo Sync Plugin
 // @namespace    https://47.98.117.254
-// @version      0.1.5
+// @version      0.3.0
 // @description  在当前洛谷或 QOJ 登录态下手动同步提交记录到 JUFE Algo
 // @match        https://www.luogu.com.cn/*
 // @match        https://luogu.com.cn/*
@@ -21,2211 +21,2533 @@
 // ==/UserScript==
 "use strict";
 (() => {
-  // ../../packages/shared/src/constants.ts
-  var DEFAULT_API_BASE = "https://47.98.117.254";
-  var JUFE_AUTH_ORIGIN = "https://47.98.117.254";
-  var RISK_VERSION = "2026-12-04-v1";
-  var LUOGU_SYNC_ENDPOINTS = {
-    authorizeCode: "/api/user/plugin/luogu/authorize-code",
-    token: "/api/user/plugin/luogu/token",
-    claimCode: "/api/user/plugin/luogu/claim-code",
-    authorizations: "/api/user/plugin/luogu/authorizations",
-    revoke: "/api/user/plugin/luogu/revoke",
-    start: "/api/core/spider/luogu-sync/start",
-    status: "/api/core/spider/luogu-sync/status",
-    page: "/api/core/spider/luogu-sync/page"
+  var __defProp = Object.defineProperty;
+  var __defNormalProp = (obj, key, value) => key in obj ? __defProp(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
+  var __publicField = (obj, key, value) => __defNormalProp(obj, typeof key !== "symbol" ? key + "" : key, value);
+
+  // packages/userscript/src/config.ts
+  var DEFAULT_API_ORIGIN = "https://47.98.117.254";
+  var USERSCRIPT_VERSION = "0.3.0";
+
+  // packages/userscript/src/protocol.ts
+  var PLUGIN_PROTOCOL_VERSION = 1;
+  var PLUGIN_ENDPOINTS = {
+    /** POST：claim_code → 一次性 plugin_code（公开，不读 Cookie）。 */
+    claims: "/api/plugin/claims",
+    /** POST：plugin_code + PKCE verifier → device token（90 天）。 */
+    tokens: "/api/plugin/tokens",
+    /** POST：创建/恢复同步会话（201 新建 / 200 重放）。 */
+    syncSessions: "/api/plugin/sync-sessions",
+    /** GET：同步会话状态（可与 pages 端点并用同一 session token）。 */
+    syncSession: (sessionId) => "/api/plugin/sync-sessions/" + encodeURIComponent(sessionId),
+    /** POST：上报一页同步数据。 */
+    syncSessionPages: (sessionId) => "/api/plugin/sync-sessions/" + encodeURIComponent(sessionId) + "/pages"
   };
-  var STORAGE_KEYS = {
-    authorization: "jufe.luogu.authorization",
-    pendingAuthorization: "jufe.luogu.pending-authorization",
-    startRequestId: "jufe.luogu.start-request-id",
-    activeSession: "jufe.luogu.active-session",
-    panelPosition: "jufe.luogu.panel-position",
-    autoSyncHours: "jufe.luogu.auto-sync-hours",
-    lastSuccessfulSyncAt: "jufe.luogu.last-successful-sync-at",
-    qojAuthorization: "jufe.qoj.authorization",
-    qojPendingAuthorization: "jufe.qoj.pending-authorization",
-    qojStartRequestId: "jufe.qoj.start-request-id",
-    qojActiveSession: "jufe.qoj.active-session",
-    qojLastSuccessfulSyncAt: "jufe.qoj.last-successful-sync-at",
-    qojPendingSync: "jufe.qoj.pending-sync",
-    sharedAuthorization: "jufe.sync.authorization",
-    migrationOldScriptWarned: "jufe.migration.old-jufe-warned"
+  var PLUGIN_HEADERS = {
+    /** 整数协议版本，必带。低于服务端最低版本 → 426 UPGRADE_REQUIRED。 */
+    protocolVersion: "X-Plugin-Protocol-Version",
+    /** device token（90 天）：创建/恢复同步会话时带。 */
+    deviceToken: "X-Plugin-Token",
+    /** 同步会话 token（30 分钟 TTL）：pages / status 时带。 */
+    sessionToken: "X-Plugin-Session-Token"
   };
-  function platformStorageKey(platform, kind) {
-    if (platform === "QOJ") {
-      return {
-        authorization: STORAGE_KEYS.qojAuthorization,
-        pendingAuthorization: STORAGE_KEYS.qojPendingAuthorization,
-        startRequestId: STORAGE_KEYS.qojStartRequestId,
-        activeSession: STORAGE_KEYS.qojActiveSession,
-        lastSuccessfulSyncAt: STORAGE_KEYS.qojLastSuccessfulSyncAt
-      }[kind];
+  var PLUGIN_SYNC_RESTART_EXCEEDED_CODE = "SYNC_RESTART_EXCEEDED";
+  var PLUGIN_MAX_SYNC_RESTARTS = 3;
+  var PLUGIN_MAX_RECORDS_PER_PAGE = 100;
+  var PLUGIN_PER_PAGE_LIMITS = {
+    LUOGU: 20,
+    QOJ: 100
+  };
+  var DIGEST_FIELD_SEPARATOR = "";
+  var DIGEST_RECORD_SEPARATOR = "";
+  var PluginApiError = class extends Error {
+    constructor(init) {
+      super(init.message);
+      __publicField(this, "kind");
+      __publicField(this, "status");
+      __publicField(this, "code");
+      __publicField(this, "detail");
+      __publicField(this, "traceId");
+      __publicField(this, "retryAfterSeconds");
+      __publicField(this, "reason");
+      this.name = "PluginApiError";
+      this.kind = init.kind;
+      this.status = init.status;
+      this.code = init.code;
+      this.detail = init.detail;
+      this.traceId = init.traceId;
+      this.retryAfterSeconds = init.retryAfterSeconds;
+      this.reason = init.reason;
     }
-    return STORAGE_KEYS[kind];
+  };
+  function isSyncRestartExceeded(error) {
+    return error instanceof PluginApiError && error.status === 409 && error.code === PLUGIN_SYNC_RESTART_EXCEEDED_CODE;
   }
-
-  // ../../packages/shared/src/adapters.ts
-  // 消息判定（F7）：origin 精确 + state 匹配 + 字段合法即接受。
-  // Tampermonkey 沙箱/弹窗复用场景下 event.source 可能不等于 popup，只作加分校验：
-  // 相等时立即接受；不等时仍接受但记录（安全性由 state 随机 + origin 精确 + 授权码 2 分钟一次性 + PKCE 保证）。
-  function evaluateAuthorizationMessage(options, event) {
-    if (!event || typeof event !== "object") return { accept: false, sourceMatched: false, reason: "invalid_event" };
-    const expectedOrigin = options.expectedOrigin ?? JUFE_AUTH_ORIGIN;
-    if (event.origin !== expectedOrigin) return { accept: false, sourceMatched: false, reason: "origin_mismatch" };
-    if (!isAuthorizationMessage(event.data)) return { accept: false, sourceMatched: false, reason: "invalid_payload" };
-    if (event.data.state !== options.expectedState) return { accept: false, sourceMatched: false, reason: "state_mismatch" };
-    const sourceMatched = options.expectedSource === void 0 ? true : event.source === options.expectedSource;
-    return { accept: true, sourceMatched, reason: "ok" };
+  function toUserMessage(error) {
+    if (error instanceof PluginApiError) return error.message;
+    if (error instanceof Error && error.message) return error.message;
+    return "发生未知错误，请稍后重试。";
   }
-  function createAuthorizationMessageReceiver(options) {
-    let handled = false;
-    return (event) => {
-      if (handled) return false;
-      const verdict = evaluateAuthorizationMessage(options, event);
-      if (!verdict.accept) return false;
-      if (!verdict.sourceMatched) {
-        console.warn("JUFE Algo: 授权消息 event.source 与 popup 不一致，按 origin+state 接受", { origin: event.origin });
-      }
-      handled = true;
-      options.accept(event.data);
-      return true;
-    };
+  var DEFAULT_TIMEOUT_MS = 15e3;
+  var DEFAULT_CLIENT_KIND = "userscript";
+  var MAX_CLAIM_CODE_LENGTH = 128;
+  var MIN_CLAIM_CODE_LENGTH = 16;
+  var MIN_CODE_VERIFIER_LENGTH = 43;
+  var MAX_CODE_VERIFIER_LENGTH = 128;
+  var MAX_CODE_LENGTH = 256;
+  var MIN_REQUEST_ID_LENGTH = 8;
+  var MAX_REQUEST_ID_LENGTH = 64;
+  var MAX_REMOTE_COUNT = 1e7;
+  var DIGEST_HEX_PATTERN = /^[0-9a-f]{64}$/;
+  var PLUGIN_PLATFORMS = ["LUOGU", "QOJ"];
+  function invalidInput(context, detail) {
+    return new PluginApiError({ kind: "invalid-input", message: context + "失败：" + detail });
   }
-  function isAuthorizationMessage(value) {
-    if (!value || typeof value !== "object") return false;
-    const message = value;
-    return message.type === "jufe.sync.authorized" && typeof message.state === "string" && message.state.length > 0 && typeof message.code === "string" && message.code.length > 0;
+  function isRecord(value) {
+    return typeof value === "object" && value !== null && !Array.isArray(value);
   }
-
-  // ../../packages/shared/src/crypto/pkce.ts
-  var VERIFIER_BYTES = 32;
-  function cryptoApi() {
-    const value = globalThis.crypto;
-    if (!value?.getRandomValues || !value.subtle) {
-      throw new Error("Web Crypto is required");
+  function requireString(record, field, context) {
+    const value = record[field];
+    if (typeof value !== "string" || value === "") {
+      throw new PluginApiError({
+        kind: "protocol",
+        message: context + "失败：服务端响应缺少字段 " + field + "。"
+      });
     }
     return value;
   }
+  function requireNumber(record, field, context) {
+    const value = record[field];
+    if (typeof value !== "number" || !Number.isFinite(value)) {
+      throw new PluginApiError({
+        kind: "protocol",
+        message: context + "失败：服务端响应字段 " + field + " 不是数字。"
+      });
+    }
+    return value;
+  }
+  function requireBoolean(record, field, context) {
+    const value = record[field];
+    if (typeof value !== "boolean") {
+      throw new PluginApiError({
+        kind: "protocol",
+        message: context + "失败：服务端响应字段 " + field + " 不是布尔值。"
+      });
+    }
+    return value;
+  }
+  function optionalString(record, field) {
+    const value = record[field];
+    return typeof value === "string" && value !== "" ? value : void 0;
+  }
+  function optionalNullableString(record, field) {
+    const value = record[field];
+    if (value === null) return null;
+    return typeof value === "string" ? value : void 0;
+  }
+  function asRecord(value, context) {
+    if (!isRecord(value)) {
+      throw new PluginApiError({
+        kind: "protocol",
+        message: context + "失败：服务端响应不是 JSON 对象。"
+      });
+    }
+    return value;
+  }
+  function trimToLength(value, min, max, context, label) {
+    const trimmed = value.trim();
+    if (trimmed.length < min || trimmed.length > max) {
+      throw invalidInput(context, label + "长度应为 " + min + "~" + max + " 个字符。");
+    }
+    return trimmed;
+  }
+  function normalizeBaseUrl(raw) {
+    const context = "初始化插件客户端";
+    if (typeof raw !== "string" || raw.trim() === "") {
+      throw invalidInput(context, "API 基址为空（应形如 https://example.org）。");
+    }
+    const base = raw.trim().replace(/\/+$/, "");
+    if (!/^https?:\/\//i.test(base)) {
+      throw invalidInput(context, "API 基址必须以 http:// 或 https:// 开头。");
+    }
+    return base;
+  }
+  function normalizeProtocolVersionInput(raw) {
+    if (raw === void 0) return PLUGIN_PROTOCOL_VERSION;
+    if (!Number.isInteger(raw) || raw < 1) {
+      throw invalidInput("初始化插件客户端", "协议版本必须是 ≥1 的整数。");
+    }
+    return raw;
+  }
+  function normalizeTimeout(raw) {
+    if (raw === void 0) return DEFAULT_TIMEOUT_MS;
+    if (!Number.isInteger(raw) || raw <= 0) {
+      throw invalidInput("初始化插件客户端", "请求超时必须是正整数毫秒。");
+    }
+    return raw;
+  }
+  function normalizePlatform(value) {
+    if (!PLUGIN_PLATFORMS.includes(value)) {
+      throw invalidInput("创建同步会话", "平台只能是 LUOGU 或 QOJ。");
+    }
+    return value;
+  }
+  function normalizeDigest(value) {
+    const digest = value.trim().toLowerCase();
+    if (!DIGEST_HEX_PATTERN.test(digest)) {
+      throw invalidInput("上报同步分页", "分页摘要必须是 64 位小写十六进制 SHA-256。");
+    }
+    return digest;
+  }
+  function parseRetryAfter(response) {
+    const raw = response.headers.get("Retry-After");
+    if (!raw) return void 0;
+    const trimmed = raw.trim();
+    const seconds = Number.parseInt(trimmed, 10);
+    if (Number.isInteger(seconds) && seconds >= 0) return seconds;
+    const at = Date.parse(trimmed);
+    if (Number.isFinite(at)) return Math.max(0, Math.ceil((at - Date.now()) / 1e3));
+    return void 0;
+  }
+  function readProblem(value) {
+    if (!isRecord(value)) return void 0;
+    const problem = {};
+    if (typeof value.type === "string") problem.type = value.type;
+    if (typeof value.title === "string") problem.title = value.title;
+    if (typeof value.status === "number") problem.status = value.status;
+    if (typeof value.detail === "string") problem.detail = value.detail;
+    if (typeof value.instance === "string") problem.instance = value.instance;
+    if (typeof value.code === "string") problem.code = value.code;
+    if (typeof value.trace_id === "string") problem.trace_id = value.trace_id;
+    if (isRecord(value.metadata)) problem.metadata = value.metadata;
+    return Object.keys(problem).length > 0 ? problem : void 0;
+  }
+  function kindForStatus(status) {
+    if (status === 400) return "bad-request";
+    if (status === 401) return "unauthorized";
+    if (status === 404) return "not-found";
+    if (status === 409) return "conflict";
+    if (status === 422) return "unprocessable";
+    if (status === 426) return "upgrade-required";
+    if (status === 429) return "rate-limited";
+    if (status >= 500) return "server";
+    return "unknown";
+  }
+  function fallbackStatusText(status) {
+    switch (status) {
+      case 400:
+        return "请求参数不符合服务端要求。";
+      case 401:
+        return "插件凭据无效或已撤销，请回网页重新授权。";
+      case 403:
+        return "没有权限执行该操作。";
+      case 404:
+        return "同步会话不存在或已过期，请重新发起同步。";
+      case 409:
+        return "当前状态不允许该操作，请稍后再试或重新发起同步。";
+      case 413:
+        return "上报内容过大。";
+      case 415:
+        return "请求格式不被支持。";
+      case 422:
+        return "请求内容未通过服务端校验，请重试或重新授权。";
+      case 426:
+        return "插件协议版本过旧，请升级插件到最新版本后重试。";
+      case 429:
+        return "请求过于频繁，请稍后再试。";
+      case 500:
+        return "服务器内部错误，请稍后再试。";
+      case 502:
+      case 503:
+      case 504:
+        return "服务器暂时不可用，请稍后再试。";
+      default:
+        return "服务端返回了未预期的状态码（HTTP " + status + "）。";
+    }
+  }
+  function buildHttpErrorMessage(input) {
+    const prefix = input.context + "失败";
+    const detail = input.problem?.detail?.trim();
+    if (input.problem?.code === PLUGIN_SYNC_RESTART_EXCEEDED_CODE) {
+      return prefix + "：同步重启次数已达上限（最多 " + PLUGIN_MAX_SYNC_RESTARTS + " 次），请稍后再试。";
+    }
+    if (input.status === 429) {
+      const base = detail || fallbackStatusText(429);
+      if (input.retryAfterSeconds !== void 0) {
+        return prefix + "：" + base + "（请在 " + input.retryAfterSeconds + " 秒后重试）";
+      }
+      return prefix + "：" + base;
+    }
+    return prefix + "：" + (detail || fallbackStatusText(input.status));
+  }
+  async function readBody(response) {
+    let text;
+    try {
+      text = await response.text();
+    } catch {
+      return { kind: "invalid" };
+    }
+    if (text.trim() === "") return { kind: "empty" };
+    try {
+      return { kind: "json", value: JSON.parse(text) };
+    } catch {
+      return { kind: "invalid" };
+    }
+  }
+  function isAbortError(error) {
+    return typeof error === "object" && error !== null && "name" in error && error.name === "AbortError";
+  }
+  async function send(runtime, plan) {
+    const url = runtime.baseUrl + plan.path;
+    const headers = {
+      Accept: "application/json",
+      [PLUGIN_HEADERS.protocolVersion]: String(runtime.protocolVersion)
+    };
+    if (plan.headers) {
+      for (const [name, value] of Object.entries(plan.headers)) headers[name] = value;
+    }
+    let body;
+    if (plan.body !== void 0) {
+      headers["Content-Type"] = "application/json";
+      body = JSON.stringify(plan.body);
+    }
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), runtime.timeoutMs);
+    let response;
+    try {
+      response = await runtime.fetchImpl(url, {
+        method: plan.method,
+        headers,
+        body,
+        signal: controller.signal,
+        credentials: "omit",
+        cache: "no-store"
+      });
+    } catch (error) {
+      if (isAbortError(error)) {
+        throw new PluginApiError({
+          kind: "timeout",
+          message: plan.context + "失败：请求超时（" + Math.round(runtime.timeoutMs / 1e3) + " 秒），请检查网络后重试。",
+          reason: error
+        });
+      }
+      throw new PluginApiError({
+        kind: "network",
+        message: plan.context + "失败：无法连接 JUFE Algo 服务器（网络异常或被浏览器拦截）。",
+        reason: error
+      });
+    } finally {
+      clearTimeout(timer);
+    }
+    const parsed = await readBody(response);
+    if (!plan.okStatuses.includes(response.status)) {
+      const problem = parsed.kind === "json" ? readProblem(parsed.value) : void 0;
+      const retryAfterSeconds = parseRetryAfter(response);
+      throw new PluginApiError({
+        kind: kindForStatus(response.status),
+        message: buildHttpErrorMessage({
+          context: plan.context,
+          status: response.status,
+          problem,
+          retryAfterSeconds
+        }),
+        status: response.status,
+        code: problem?.code,
+        detail: problem?.detail,
+        traceId: problem?.trace_id ?? response.headers.get("X-Request-ID") ?? void 0,
+        retryAfterSeconds
+      });
+    }
+    if (parsed.kind !== "json") {
+      throw new PluginApiError({
+        kind: "protocol",
+        message: plan.context + "失败：服务端响应不是合法 JSON。",
+        status: response.status
+      });
+    }
+    return { status: response.status, body: parsed.value, response };
+  }
+  function toClaimResponse(body, context) {
+    const record = asRecord(body, context);
+    const response = {
+      plugin_code: requireString(record, "plugin_code", context),
+      expires_at: requireString(record, "expires_at", context)
+    };
+    const challengeMethod = optionalString(record, "challenge_method");
+    if (challengeMethod === "S256") response.challenge_method = "S256";
+    return response;
+  }
+  function toTokenResponse(body, context) {
+    const record = asRecord(body, context);
+    const response = {
+      token: requireString(record, "token", context),
+      expires_at: requireString(record, "expires_at", context),
+      scope: requireString(record, "scope", context)
+    };
+    const riskVersion = optionalString(record, "risk_version");
+    if (riskVersion !== void 0) response.risk_version = riskVersion;
+    return response;
+  }
+  function toSyncLimits(value, context) {
+    const record = asRecord(value, context);
+    return {
+      max_pages: requireNumber(record, "max_pages", context),
+      max_records: requireNumber(record, "max_records", context),
+      per_page: requireNumber(record, "per_page", context)
+    };
+  }
+  function toSyncSession(body, context) {
+    const record = asRecord(body, context);
+    return {
+      session_id: requireString(record, "session_id", context),
+      session_token: requireString(record, "session_token", context),
+      expected_page: requireNumber(record, "expected_page", context),
+      page_delay_seconds: requireNumber(record, "page_delay_seconds", context),
+      expires_at: requireString(record, "expires_at", context),
+      limits: toSyncLimits(record.limits, context)
+    };
+  }
+  function toPageReceipt(body, context) {
+    const record = asRecord(body, context);
+    const receipt = {
+      page: requireNumber(record, "page", context),
+      accepted: requireNumber(record, "accepted", context),
+      duplicated: requireBoolean(record, "duplicated", context),
+      completed: requireBoolean(record, "completed", context)
+    };
+    const nextExpectedPage = record.next_expected_page;
+    if (typeof nextExpectedPage === "number" && Number.isFinite(nextExpectedPage)) {
+      receipt.next_expected_page = nextExpectedPage;
+    }
+    const checkpoint = optionalNullableString(record, "checkpoint");
+    if (checkpoint !== void 0) receipt.checkpoint = checkpoint;
+    return receipt;
+  }
+  function toSessionState(body, context) {
+    const record = asRecord(body, context);
+    const state = {
+      session_id: requireString(record, "session_id", context),
+      platform: requireString(record, "platform", context),
+      status: requireString(record, "status", context),
+      pages_received: requireNumber(record, "pages_received", context),
+      records_received: requireNumber(record, "records_received", context),
+      expected_page: requireNumber(record, "expected_page", context),
+      completed: requireBoolean(record, "completed", context),
+      expires_at: requireString(record, "expires_at", context)
+    };
+    const checkpoint = optionalNullableString(record, "checkpoint");
+    if (checkpoint !== void 0) state.checkpoint = checkpoint;
+    const lastError = optionalNullableString(record, "last_error");
+    if (lastError !== void 0) state.last_error = lastError;
+    return state;
+  }
+  async function computePageDigest(records) {
+    const canonical = records.map((record, index) => {
+      const submittedMs = Date.parse(record.submitted_at);
+      if (!Number.isFinite(submittedMs)) {
+        throw invalidInput(
+          "计算分页摘要",
+          "第 " + (index + 1) + " 条记录的 submitted_at 不是合法时间（应为 ISO-8601）。"
+        );
+      }
+      return record.external_submit_id + DIGEST_FIELD_SEPARATOR + record.problem_key + DIGEST_FIELD_SEPARATOR + record.verdict + DIGEST_FIELD_SEPARATOR + String(submittedMs);
+    }).join(DIGEST_RECORD_SEPARATOR);
+    return sha256Hex(canonical);
+  }
+  async function sha256Hex(input) {
+    const subtle = globalThis.crypto?.subtle;
+    if (!subtle) {
+      throw invalidInput(
+        "计算分页摘要",
+        "当前环境不支持 WebCrypto（crypto.subtle），无法计算 SHA-256；请升级浏览器。"
+      );
+    }
+    const bytes = new TextEncoder().encode(input);
+    const buffer = await subtle.digest("SHA-256", bytes);
+    const view = new Uint8Array(buffer);
+    let hex = "";
+    for (const byte of view) hex += byte.toString(16).padStart(2, "0");
+    return hex;
+  }
+  function createRequestId() {
+    const bytes = new Uint8Array(16);
+    const cryptoObject = globalThis.crypto;
+    if (cryptoObject?.getRandomValues) {
+      cryptoObject.getRandomValues(bytes);
+    } else {
+      for (let index = 0; index < bytes.length; index += 1) {
+        bytes[index] = Math.floor(Math.random() * 256);
+      }
+    }
+    let id = "";
+    for (const byte of bytes) id += byte.toString(16).padStart(2, "0");
+    return id;
+  }
+  function createPluginClient(options) {
+    const baseUrl = normalizeBaseUrl(options.baseUrl);
+    const protocolVersion = normalizeProtocolVersionInput(options.protocolVersion);
+    const timeoutMs = normalizeTimeout(options.timeoutMs);
+    const clientKind = (options.clientKind ?? DEFAULT_CLIENT_KIND).trim();
+    const clientVersion = options.clientVersion?.trim() || void 0;
+    const riskVersion = options.riskVersion?.trim() || void 0;
+    const runtime = {
+      baseUrl,
+      protocolVersion,
+      timeoutMs,
+      fetchImpl: resolveFetch(options.fetchImpl)
+    };
+    const tokenContext = "换取设备令牌";
+    const sessionContext = "创建同步会话";
+    const pageContext = "上报同步分页";
+    const statusContext = "查询同步会话";
+    return {
+      baseUrl,
+      protocolVersion,
+      async claim(input) {
+        const context = "领取授权码";
+        const claimCode = trimToLength(
+          input.claimCode,
+          MIN_CLAIM_CODE_LENGTH,
+          MAX_CLAIM_CODE_LENGTH,
+          context,
+          "领取码"
+        );
+        const outcome = await send(runtime, {
+          method: "POST",
+          path: PLUGIN_ENDPOINTS.claims,
+          context,
+          body: { claim_code: claimCode },
+          okStatuses: [200]
+        });
+        return toClaimResponse(outcome.body, context);
+      },
+      async exchangeToken(input) {
+        const code = trimToLength(input.code, 1, MAX_CODE_LENGTH, tokenContext, "一次性 code");
+        const codeVerifier = trimToLength(
+          input.codeVerifier,
+          MIN_CODE_VERIFIER_LENGTH,
+          MAX_CODE_VERIFIER_LENGTH,
+          tokenContext,
+          "PKCE code_verifier"
+        );
+        const body = {
+          code,
+          code_verifier: codeVerifier
+        };
+        if (clientKind) body.client_kind = clientKind;
+        if (clientVersion) body.client_version = clientVersion;
+        const effectiveRiskVersion = input.riskVersion?.trim() || riskVersion;
+        if (effectiveRiskVersion) body.risk_version = effectiveRiskVersion;
+        const outcome = await send(runtime, {
+          method: "POST",
+          path: PLUGIN_ENDPOINTS.tokens,
+          context: tokenContext,
+          body,
+          okStatuses: [200]
+        });
+        return toTokenResponse(outcome.body, tokenContext);
+      },
+      async createSyncSession(input) {
+        const token = trimToLength(input.token, 1, 256, sessionContext, "device token");
+        const platform = normalizePlatform(input.platform);
+        const requestId = trimToLength(
+          input.requestId,
+          MIN_REQUEST_ID_LENGTH,
+          MAX_REQUEST_ID_LENGTH,
+          sessionContext,
+          "request_id"
+        );
+        if (!Number.isInteger(input.perPage) || input.perPage < 1) {
+          throw invalidInput(sessionContext, "per_page 必须是 ≥1 的整数。");
+        }
+        const perPageMax = PLUGIN_PER_PAGE_LIMITS[platform];
+        if (input.perPage > perPageMax) {
+          throw invalidInput(
+            sessionContext,
+            "平台 " + platform + " 每页最多 " + perPageMax + " 条（当前 " + input.perPage + "）。"
+          );
+        }
+        if (!Number.isInteger(input.remoteCount) || input.remoteCount < 0 || input.remoteCount > MAX_REMOTE_COUNT) {
+          throw invalidInput(
+            sessionContext,
+            "remote_count 必须是 0.." + MAX_REMOTE_COUNT + " 的整数。"
+          );
+        }
+        const outcome = await send(runtime, {
+          method: "POST",
+          path: PLUGIN_ENDPOINTS.syncSessions,
+          context: sessionContext,
+          headers: { [PLUGIN_HEADERS.deviceToken]: token },
+          body: {
+            platform,
+            request_id: requestId,
+            per_page: input.perPage,
+            remote_count: input.remoteCount
+          },
+          okStatuses: [200, 201]
+        });
+        const session = {
+          session: toSyncSession(outcome.body, sessionContext),
+          replayed: outcome.status === 200
+        };
+        const location = outcome.response.headers.get("Location");
+        if (location) session.location = location;
+        return session;
+      },
+      async submitPage(input) {
+        const sessionToken = trimToLength(input.sessionToken, 1, 256, pageContext, "会话 token");
+        const sessionId = trimToLength(input.sessionId, 1, 128, pageContext, "会话 id");
+        if (!Number.isInteger(input.page) || input.page < 1) {
+          throw invalidInput(pageContext, "页码必须是 ≥1 的整数（1-based）。");
+        }
+        const records = input.records;
+        if (!Array.isArray(records) || records.length > PLUGIN_MAX_RECORDS_PER_PAGE) {
+          throw invalidInput(
+            pageContext,
+            "单页 records 不能超过 " + PLUGIN_MAX_RECORDS_PER_PAGE + " 条。"
+          );
+        }
+        if (typeof input.hasNext !== "boolean") {
+          throw invalidInput(pageContext, "has_next 必须是布尔值。");
+        }
+        let checkpoint;
+        if (input.checkpoint !== void 0 && input.checkpoint !== null) {
+          const trimmed = input.checkpoint.trim();
+          if (trimmed.length > 128) {
+            throw invalidInput(pageContext, "checkpoint 不能超过 128 个字符。");
+          }
+          checkpoint = trimmed;
+        } else {
+          checkpoint = input.checkpoint;
+        }
+        const digest = input.digest ? normalizeDigest(input.digest) : await computePageDigest(records);
+        const outcome = await send(runtime, {
+          method: "POST",
+          path: PLUGIN_ENDPOINTS.syncSessionPages(sessionId),
+          context: pageContext,
+          headers: { [PLUGIN_HEADERS.sessionToken]: sessionToken },
+          body: {
+            page: input.page,
+            records,
+            digest,
+            has_next: input.hasNext,
+            ...checkpoint !== void 0 ? { checkpoint } : {}
+          },
+          okStatuses: [200]
+        });
+        return toPageReceipt(outcome.body, pageContext);
+      },
+      async getSyncSession(input) {
+        const sessionToken = trimToLength(input.sessionToken, 1, 256, statusContext, "会话 token");
+        const sessionId = trimToLength(input.sessionId, 1, 128, statusContext, "会话 id");
+        const outcome = await send(runtime, {
+          method: "GET",
+          path: PLUGIN_ENDPOINTS.syncSession(sessionId),
+          context: statusContext,
+          headers: { [PLUGIN_HEADERS.sessionToken]: sessionToken },
+          okStatuses: [200]
+        });
+        return toSessionState(outcome.body, statusContext);
+      }
+    };
+  }
+  function resolveFetch(impl) {
+    if (impl) return impl;
+    const globalFetch = globalThis.fetch;
+    if (typeof globalFetch !== "function") {
+      throw invalidInput(
+        "初始化插件客户端",
+        "当前环境没有可用的 fetch（下一块的 GM_* 适配层负责注入 fetchImpl）。"
+      );
+    }
+    return (url, init) => globalFetch(url, init);
+  }
+
+  // packages/userscript/src/auth.ts
+  var PLUGIN_CLIENT_KIND = "userscript";
+  var PLUGIN_SCOPE = "oj.sync";
+  var PLUGIN_RISK_VERSION = "2026-12-04-v1";
+  var AUTHORIZE_PAGE_PATH = "/plugin/authorize";
+  var AUTHORIZE_MESSAGE_PKCE = "jufe-algo:plugin-pkce";
+  var AUTHORIZE_MESSAGE_CLAIM = "jufe-algo:plugin-claim";
+  var LEGACY_AUTHORIZED_MESSAGE = "jufe.sync.authorized";
+  var LEGACY_DENIED_MESSAGE = "jufe.sync.denied";
+  var CLAIM_POLL_INTERVAL_MS = 1500;
+  var CLAIM_POLL_MAX_ATTEMPTS = 20;
+  var AUTHORIZE_POPUP_WIDTH = 520;
+  var AUTHORIZE_POPUP_HEIGHT = 720;
+  var PKCE_VERIFIER_PATTERN = /^[A-Za-z0-9_-]{43,128}$/;
+  var CLAIM_CODE_MIN_LENGTH = 16;
+  var CLAIM_CODE_MAX_LENGTH = 128;
   function base64Url(bytes) {
     let binary = "";
     for (const byte of bytes) binary += String.fromCharCode(byte);
-    return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
+    return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
   }
-  function randomToken() {
-    const bytes = new Uint8Array(VERIFIER_BYTES);
-    cryptoApi().getRandomValues(bytes);
+  function requireCrypto() {
+    const cryptoApi = globalThis.crypto;
+    if (!cryptoApi?.getRandomValues) {
+      throw new Error("当前环境缺少 crypto.getRandomValues，无法生成 PKCE 参数");
+    }
+    return cryptoApi;
+  }
+  function createCodeVerifier() {
+    const bytes = new Uint8Array(32);
+    requireCrypto().getRandomValues(bytes);
     return base64Url(bytes);
   }
-  function createRandomState() {
-    return randomToken();
+  async function createCodeChallenge(verifier) {
+    const cryptoApi = globalThis.crypto;
+    if (!cryptoApi?.subtle) {
+      throw new Error("当前环境缺少 crypto.subtle，无法计算 PKCE challenge");
+    }
+    const digest = await cryptoApi.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
+    return base64Url(new Uint8Array(digest));
   }
-  async function createPkce() {
-    const verifier = randomToken();
-    const digest = await cryptoApi().subtle.digest("SHA-256", new TextEncoder().encode(verifier));
-    return { verifier, challenge: base64Url(new Uint8Array(digest)) };
+  async function createPkcePair() {
+    const verifier = createCodeVerifier();
+    const challenge = await createCodeChallenge(verifier);
+    return { verifier, challenge };
   }
-
-  // ../../packages/shared/src/luogu/page-context.ts
-  var SAFE_ERROR_MESSAGES = {
-    LUOGU_LOGIN_REQUIRED: "\u8BF7\u5148\u767B\u5F55\u6D1B\u8C37",
-    LUOGU_LAYOUT_CHANGED: "\u6D1B\u8C37\u9875\u9762\u7ED3\u6784\u5DF2\u53D8\u5316\uFF0C\u8BF7\u66F4\u65B0\u5DE5\u5177",
-    LUOGU_PAGE_UNAVAILABLE: "\u6D1B\u8C37\u6682\u65F6\u65E0\u6CD5\u8BBF\u95EE\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5",
-    QOJ_LOGIN_REQUIRED: "\u8BF7\u5148\u767B\u5F55 QOJ",
-    QOJ_LAYOUT_CHANGED: "QOJ \u9875\u9762\u7ED3\u6784\u5DF2\u53D8\u5316\uFF0C\u8BF7\u66F4\u65B0\u5DE5\u5177",
-    QOJ_PAGE_UNAVAILABLE: "QOJ \u9875\u9762\u6682\u65F6\u4E0D\u53EF\u7528\uFF0C\u8BF7\u5728\u6D4F\u89C8\u5668\u5B8C\u6210\u9A8C\u8BC1\u540E\u7EE7\u7EED",
-    QOJ_ACCOUNT_MISMATCH: "\u5F53\u524D QOJ \u8D26\u53F7\u4E0E\u540C\u6B65\u8D26\u53F7\u4E0D\u4E00\u81F4",
-    QOJ_RECORDS_CHANGED: "QOJ \u8BB0\u5F55\u6B63\u5728\u53D8\u5316\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5"
-  };
-  var LuoguParseError = class extends Error {
-    code;
-    constructor(code) {
-      super(code === "LUOGU_UID_MISMATCH" ? "\u5F53\u524D\u6D1B\u8C37\u8D26\u53F7\u4E0E\u7ED1\u5B9A\u8D26\u53F7\u4E0D\u4E00\u81F4" : SAFE_ERROR_MESSAGES[code]);
-      this.name = "LuoguParseError";
-      this.code = code;
-    }
-  };
-  function parseCurrentLuoguUser(html) {
-    const context = extractLuoguPageContext(html);
-    const currentUser = findCurrentUser(context);
-    const uid = numericUid(currentUser?.uid);
-    if (!uid) throw new LuoguParseError("LUOGU_LOGIN_REQUIRED");
-    return { uid };
+  function createAuthorizeState() {
+    const bytes = new Uint8Array(24);
+    requireCrypto().getRandomValues(bytes);
+    return base64Url(bytes);
   }
-  function findCurrentUser(context) {
-    const direct = asRecord(context.currentUser) ?? asRecord(context.user);
-    if (direct) return direct;
-    const data = asRecord(context.data);
-    return data ? asRecord(data.currentUser) ?? asRecord(data.user) : void 0;
-  }
-  function extractLuoguPageContext(html) {
-    if (looksLikeLoginPage(html)) throw new LuoguParseError("LUOGU_LOGIN_REQUIRED");
-    const encoded = html.match(
-      /window\._feInjection\s*=\s*JSON\.parse\(decodeURIComponent\("((?:\\.|[^"\\])*)"\)\)/s
-    )?.[1];
-    if (encoded) {
-      try {
-        return requireObject(JSON.parse(decodeURIComponent(encoded)));
-      } catch {
-        throw new LuoguParseError("LUOGU_LAYOUT_CHANGED");
-      }
-    }
-    const lentille = html.match(
-      /<script\b[^>]*\bid=["']lentille-context["'][^>]*>([\s\S]*?)<\/script\s*>/i
-    )?.[1];
-    if (lentille) {
-      try {
-        const parsed = requireObject(JSON.parse(lentille.trim()));
-        const nested = asRecord(parsed.data);
-        return nested ? { ...parsed, data: nested } : parsed;
-      } catch {
-        throw new LuoguParseError("LUOGU_LAYOUT_CHANGED");
-      }
-    }
-    if (looksLikeRedirectPage(html)) throw new LuoguParseError("LUOGU_LAYOUT_CHANGED");
-    throw new LuoguParseError("LUOGU_LAYOUT_CHANGED");
-  }
-  function asRecord(value) {
-    return value !== null && typeof value === "object" && !Array.isArray(value) ? value : void 0;
-  }
-  function numericUid(value) {
-    if (typeof value === "number" && Number.isSafeInteger(value) && value > 0) return String(value);
-    if (typeof value === "string" && /^[1-9]\d*$/.test(value)) return value;
-    return void 0;
-  }
-  function requireObject(value) {
-    const result = asRecord(value);
-    if (!result) throw new LuoguParseError("LUOGU_LAYOUT_CHANGED");
-    return result;
-  }
-  function looksLikeLoginPage(html) {
-    return /<title[^>]*>[^<]*(?:登录|login)[^<]*<\/title>/i.test(html) || /<form\b[^>]*\baction=["'][^"']*\/auth\/login/i.test(html);
-  }
-  function looksLikeRedirectPage(html) {
-    return /<meta\b[^>]*http-equiv=["']?refresh/i.test(html) || /(?:window\.)?location(?:\.href)?\s*=/.test(html);
-  }
-
-  // ../../packages/shared/src/luogu/normalize.ts
-  function normalizeLuoguRecord(value, expectedUid) {
-    const record = asRecord(value);
-    const problem = asRecord(record?.problem);
-    const user = asRecord(record?.user);
-    if (!record || !problem || !user) throw new LuoguParseError("LUOGU_LAYOUT_CHANGED");
-    if (numericUid(user.uid) !== expectedUid) throw new LuoguParseError("LUOGU_UID_MISMATCH");
-    const title = typeof problem.title === "string" ? problem.title : problem.name;
-    const submitId = safeInteger(record.id, true);
-    const submitTime = safeInteger(record.submitTime, true);
-    const status = safeInteger(record.status, false, -1);
-    const language = safeInteger(record.language, false);
-    const difficulty = safeInteger(problem.difficulty, false);
-    if (submitId === void 0 || submitTime === void 0 || status === void 0 || language === void 0 || difficulty === void 0 || !validStatus(status) || language < 1 || language > 34 || difficulty > 8 || typeof problem.pid !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(problem.pid) || typeof title !== "string" || new TextEncoder().encode(title).length > 512) {
-      throw new LuoguParseError("LUOGU_LAYOUT_CHANGED");
-    }
-    return {
-      submitId: String(submitId),
-      submitTime,
-      status,
-      language,
-      problem: { pid: problem.pid, title, difficulty }
-    };
-  }
-  function validStatus(status) {
-    return status >= 0 && status <= 14 || status === -1 || status === 21 || status === 22 || status === 23;
-  }
-  function safeInteger(value, positive, minimum = 0) {
-    if (!Number.isSafeInteger(value)) return void 0;
-    const number = value;
-    return positive ? number > 0 ? number : void 0 : number >= minimum ? number : void 0;
-  }
-
-  // ../../packages/shared/src/luogu/parse-record-page.ts
-  var LUOGU_ORIGINS = /* @__PURE__ */ new Set(["https://www.luogu.com.cn", "https://luogu.com.cn"]);
-  function parseLuoguRecordPage(html, options) {
-    validateNavigation(options);
-    const context = extractLuoguPageContext(html);
-    const data = asRecord(context.data);
-    const currentUid = numericUid(asRecord(context.currentUser)?.uid ?? asRecord(data?.currentUser)?.uid);
-    if (isLoginContext(context)) throw new LuoguParseError("LUOGU_LOGIN_REQUIRED");
-    if (currentUid && currentUid !== (options.loggedInUid ?? options.expectedUid)) {
-      throw new LuoguParseError("LUOGU_UID_MISMATCH");
-    }
-    const currentData = asRecord(context.currentData);
-    const recordsContainer = asRecord(currentData?.records) ?? asRecord(data?.records);
-    const rawRecords = recordsContainer?.result;
-    const perPage = safePositiveInteger(recordsContainer?.perPage);
-    const remoteCount = safeNonNegativeInteger(recordsContainer?.count);
-    if (!Array.isArray(rawRecords) || !perPage || remoteCount === void 0 || options.page < 1) {
-      throw new LuoguParseError("LUOGU_LAYOUT_CHANGED");
-    }
-    if (perPage > 20 || rawRecords.length > 20 || rawRecords.length > perPage || rawRecords.length === 0 && remoteCount > (options.page - 1) * perPage) {
-      throw new LuoguParseError("LUOGU_LAYOUT_CHANGED");
-    }
-    const records = rawRecords.map((record) => normalizeLuoguRecord(record, options.expectedUid));
-    const ids = new Set(records.map((record) => record.submitId));
-    if (ids.size !== records.length) throw new LuoguParseError("LUOGU_LAYOUT_CHANGED");
-    return { luoguUid: options.expectedUid, remoteCount, perPage, records };
-  }
-  function isLoginContext(context) {
-    const data = asRecord(context.data);
-    const error = asRecord(data?.error);
-    const errorData = asRecord(data?.errorData) ?? asRecord(error?.errorData);
-    return data?.needLogin === 1 || error?.needLogin === 1 || errorData?.needLogin === 1 || error?.errorType === "LuoguWeb\\Spilopelia\\Exception\\UserUnloginException";
-  }
-  function validateNavigation(options) {
-    const requestedUrl = parseUrl(options.requestedUrl);
-    const finalUrl = parseUrl(options.finalUrl);
-    if (finalUrl.pathname.startsWith("/auth/login")) {
-      throw new LuoguParseError("LUOGU_LOGIN_REQUIRED");
-    }
-    validateRecordUrl(requestedUrl, options);
-    validateRecordUrl(finalUrl, options);
-  }
-  function parseUrl(value) {
-    try {
-      return new URL(value);
-    } catch {
-      throw new LuoguParseError("LUOGU_LAYOUT_CHANGED");
-    }
-  }
-  function validateRecordUrl(url, options) {
-    const users = url.searchParams.getAll("user");
-    const pages = url.searchParams.getAll("page");
-    if (!LUOGU_ORIGINS.has(url.origin) || url.pathname !== "/record/list" || users.length !== 1 || users[0] !== options.expectedUid || pages.length !== 1 || pages[0] !== String(options.page)) {
-      throw new LuoguParseError("LUOGU_LAYOUT_CHANGED");
-    }
-  }
-  function safePositiveInteger(value) {
-    return Number.isSafeInteger(value) && value > 0 ? value : void 0;
-  }
-  function safeNonNegativeInteger(value) {
-    return Number.isSafeInteger(value) && value >= 0 ? value : void 0;
-  }
-
-  // ../../packages/shared/src/qoj/page-context.ts
-  var USERNAME = /href=["'][^"']*\/user\/profile\/([A-Za-z0-9_]{1,64})["']/gi;
-  function isQojChallenge(html) {
-    return /Just a moment|cf-chl-|challenge-platform|cf-browser-verification|Attention Required/i.test(html);
-  }
-  function parseCurrentQojUser(html) {
-    if (isQojChallenge(html)) throw new LuoguParseError("QOJ_PAGE_UNAVAILABLE");
-    const logoutAt = html.search(/href=["'][^"']*\/logout(?:\?|["'])/i);
-    if (logoutAt < 0) throw new LuoguParseError("QOJ_LOGIN_REQUIRED");
-    const profiles = [...html.slice(0, logoutAt).matchAll(USERNAME)];
-    const username = profiles.at(-1)?.[1];
-    if (!username) throw new LuoguParseError("QOJ_LOGIN_REQUIRED");
-    return { username };
-  }
-
-  // ../../packages/shared/src/qoj/parse-record-page.ts
-  var QOJ_ORIGIN = "https://qoj.ac";
-  function parseQojRecordPage(html, options) {
-    validateUrl(options.requestedUrl, options.page, options.expectedUsername);
-    validateUrl(options.finalUrl, options.page, options.expectedUsername);
-    if (isQojChallenge(html)) throw new LuoguParseError("QOJ_PAGE_UNAVAILABLE");
-    if (/\/login(?:\?|["'])/i.test(html) && !/\/logout(?:\?|["'])/i.test(html)) {
-      throw new LuoguParseError("QOJ_LOGIN_REQUIRED");
-    }
-    const tbody = html.match(/<tbody\b[^>]*>([\s\S]*?)<\/tbody>/i)?.[1];
-    if (!tbody) throw new LuoguParseError("QOJ_LAYOUT_CHANGED");
-    const rows = [...tbody.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)];
-    if (rows.length === 1 && isEmptyRow(rows[0]?.[1] ?? "")) {
-      if (options.page !== 1) throw new LuoguParseError("QOJ_LAYOUT_CHANGED");
-      return {
-        luoguUid: options.expectedUsername ?? "",
-        remoteCount: 0,
-        perPage: 1,
-        records: [],
-        platform: "QOJ",
-        hasNext: false
-      };
-    }
-    const records = [];
-    for (const row of rows) {
-      const rowHtml = row[1] ?? "";
-      const cells = [...rowHtml.matchAll(/<td\b([^>]*)>([\s\S]*?)<\/td>/gi)];
-      if (cells.length < 9) throw new LuoguParseError("QOJ_LAYOUT_CHANGED");
-      const submitterIndex = cells.findIndex((cell) => /\/user\/profile\//i.test(cell[2] ?? ""));
-      if (submitterIndex < 0) throw new LuoguParseError("QOJ_LAYOUT_CHANGED");
-      const submitter = profileUsername(cells[submitterIndex]?.[2] ?? "");
-      if (!submitter) throw new LuoguParseError("QOJ_LAYOUT_CHANGED");
-      if (options.expectedUsername && submitter !== options.expectedUsername) {
-        throw new LuoguParseError("QOJ_ACCOUNT_MISMATCH");
-      }
-      const submitId = rowHtml.match(/\/submission\/(\d+)/i)?.[1] ?? text(cells[0]?.[2] ?? "").replace(/^#/, "");
-      if (!/^[1-9]\d*$/.test(submitId)) throw new LuoguParseError("QOJ_LAYOUT_CHANGED");
-      const problem = problemFromCell(cells[submitterIndex - 1]?.[2] ?? rowHtml);
-      const verdict = text(cells[submitterIndex + 1]?.[2] ?? "");
-      const languageName = text(cells[submitterIndex + 4]?.[2] ?? "");
-      const submitTimeText = text(cells[submitterIndex + 6]?.[2] ?? "");
-      if (!verdict || !languageName || !/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(submitTimeText)) {
-        throw new LuoguParseError("QOJ_LAYOUT_CHANGED");
-      }
-      records.push({
-        submitId,
-        submitTime: qojTimeToUnix(submitTimeText),
-        submitTimeText,
-        status: 0,
-        language: 1,
-        verdict,
-        languageName,
-        problem
-      });
-    }
-    const hasNext = new RegExp(`(?:[?&]|&amp;)page=${options.page + 1}(?:[^0-9]|$)`, "i").test(html);
-    return {
-      luoguUid: options.expectedUsername ?? "",
-      remoteCount: records.length,
-      perPage: records.length,
-      records,
-      platform: "QOJ",
-      hasNext
-    };
-  }
-  function validateUrl(raw, page, expectedUsername) {
-    let url;
-    try {
-      url = new URL(raw);
-    } catch {
-      throw new LuoguParseError("QOJ_LAYOUT_CHANGED");
-    }
-    if (url.origin !== QOJ_ORIGIN || url.pathname !== "/submissions" || url.searchParams.get("page") !== String(page)) {
-      throw new LuoguParseError("QOJ_LAYOUT_CHANGED");
-    }
-    if (expectedUsername && url.searchParams.get("submitter") !== expectedUsername) {
-      throw new LuoguParseError("QOJ_ACCOUNT_MISMATCH");
-    }
-  }
-  function isEmptyRow(rowHtml) {
-    const cells = [...rowHtml.matchAll(/<td\b([^>]*)>([\s\S]*?)<\/td>/gi)];
-    if (cells.length !== 1 || !/\scolspan\s*=\s*(?:"\d+"|'\d+'|\d+(?:\s|>))/i.test(cells[0]?.[0] ?? "")) return false;
-    const value = text(cells[0]?.[2] ?? "");
-    return value.toLowerCase() === "none" || value === "\u65E0";
-  }
-  function profileUsername(cellHtml) {
-    const match = cellHtml.match(/\/user\/profile\/([A-Za-z0-9_]{1,64})/i);
-    return match?.[1] ?? "";
-  }
-  function problemFromCell(cellHtml) {
-    const link = cellHtml.match(/href=["'][^"']*\/problem\/(\d+)["'][^>]*>([\s\S]*?)<\/a>/i);
-    const pid = link?.[1] ?? "";
-    const label = text(link?.[2] ?? cellHtml);
-    if (!pid) throw new LuoguParseError("QOJ_LAYOUT_CHANGED");
-    const title = label && label !== pid && label !== `#${pid}` ? label : `#${pid}`;
-    return { pid, title, difficulty: 0 };
-  }
-  function text(value) {
-    return value.replace(/<[^>]*>/g, " ").replace(/&nbsp;/g, " ").replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/\s+/g, " ").trim();
-  }
-  function qojTimeToUnix(value) {
-    const match = value.match(/^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2})$/);
-    if (!match) return 0;
-    const [, year, month, day, hour, minute, second] = match;
-    return Math.floor(new Date(
-      Number(year),
-      Number(month) - 1,
-      Number(day),
-      Number(hour),
-      Number(minute),
-      Number(second)
-    ).getTime() / 1e3);
-  }
-
-  // ../../packages/shared/src/sync/api.ts
-  var SyncApiError = class extends Error {
-    code;
-    status;
-    nextAvailableAt;
-    retryAfterSeconds;
-    constructor(status, body) {
-      super(body.code);
-      this.name = "SyncApiError";
-      this.status = status;
-      this.code = body.code;
-      if (body.nextAvailableAt !== void 0) this.nextAvailableAt = body.nextAvailableAt;
-      if (body.retryAfterSeconds !== void 0) this.retryAfterSeconds = body.retryAfterSeconds;
-    }
-  };
-  var LuoguSyncApi = class {
-    #transport;
-    #apiBase;
-    #sleep;
-    constructor(transport, apiBase = DEFAULT_API_BASE, sleep = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds))) {
-      this.#transport = transport;
-      this.#apiBase = apiBase.replace(/\/$/, "");
-      this.#sleep = sleep;
-    }
-    start(deviceToken, body) {
-      return this.#send(LUOGU_SYNC_ENDPOINTS.start, "POST", {
-        "X-Jufe-Plugin-Token": deviceToken
-      }, body, parseStartResponse);
-    }
-    status(sessionToken) {
-      return this.#send(LUOGU_SYNC_ENDPOINTS.status, "GET", {
-        "X-Jufe-Sync-Session": sessionToken
-      }, void 0, parseStatusResponse);
-    }
-    exchangeToken(body) {
-      return this.#send(LUOGU_SYNC_ENDPOINTS.token, "POST", {}, body, parseTokenResponse, false);
-    }
-    // F9：轮询领取授权码（GM_xmlhttpRequest anonymous:true，无 Cookie、无自定义 Header，GET）。
-    // 200 → code；404 → 还没生成/已领取/已过期（返回 null，继续轮询）；400 → state 非法（调用方停止轮询）；其他 → 退避重试。
-    async claimCode(state) {
-      const path = LUOGU_SYNC_ENDPOINTS.claimCode + "?state=" + encodeURIComponent(state);
-      const request = { url: this.#apiBase + path, method: "GET", headers: {} };
-      for (let attempt = 0; attempt < 2; attempt += 1) {
-        let response;
-        try {
-          response = await this.#transport.request(request);
-        } catch {
-          if (attempt < 1) {
-            await this.#sleep(500);
-            continue;
-          }
-          throw new SyncApiError(0, { code: "NETWORK_ERROR" });
-        }
-        if (response.status === 200) {
-          const body = response.body;
-          const code = body && typeof body === "object" && typeof body.code === "string" ? body.code : "";
-          if (!code) throw new SyncApiError(502, { code: "SYNC_RESPONSE_INVALID" });
-          return code;
-        }
-        if (response.status === 404) return null;
-        throw new SyncApiError(response.status, readApiError(response.body, "SYNC_UNAVAILABLE"));
-      }
-      throw new SyncApiError(0, { code: "NETWORK_ERROR" });
-    }
-    uploadPage(sessionToken, body) {
-      return this.#send(LUOGU_SYNC_ENDPOINTS.page, "POST", {
-        "X-Jufe-Sync-Session": sessionToken
-      }, body, parsePageResponse);
-    }
-    async #send(path, method, authorizationHeaders, body, parse, retry = true) {
-      const headers = { Accept: "application/json", ...authorizationHeaders };
-      const request = { url: `${this.#apiBase}${path}`, method, headers };
-      if (body !== void 0) {
-        headers["Content-Type"] = "application/json";
-        request.body = JSON.stringify(body);
-      }
-      for (let attempt = 0; attempt < 3; attempt += 1) {
-        let response;
-        try {
-          response = await this.#transport.request(request);
-        } catch {
-          if (retry && attempt < 2) {
-            await this.#sleep(500 * (attempt + 1));
-            continue;
-          }
-          throw new SyncApiError(0, { code: "NETWORK_ERROR" });
-        }
-        if (response.status < 200 || response.status >= 300) {
-          const apiError = new SyncApiError(response.status, readApiError(response.body, "SYNC_UNAVAILABLE"));
-          if (retry && attempt < 2 && (response.status === 408 || response.status >= 500) && apiError.code === "SYNC_UNAVAILABLE") {
-            await this.#sleep(500 * (attempt + 1));
-            continue;
-          }
-          throw apiError;
-        }
-        if (!parse) throw new SyncApiError(502, { code: "SYNC_RESPONSE_INVALID" });
-        try {
-          return parse(response.body);
-        } catch (error) {
-          if (error instanceof SyncApiError) throw error;
-          throw new SyncApiError(502, { code: "SYNC_RESPONSE_INVALID" });
-        }
-      }
-      throw new SyncApiError(0, { code: "NETWORK_ERROR" });
-    }
-  };
-  function readApiError(value, fallback = "NETWORK_ERROR") {
-    if (value && typeof value === "object") {
-      const body = value;
-      const nested = body.error && typeof body.error === "object" ? body.error : body;
-      const metadata = nested.metadata && typeof nested.metadata === "object" && !Array.isArray(nested.metadata) ? nested.metadata : void 0;
-      const candidate = typeof nested.reason === "string" ? nested.reason : typeof nested.code === "string" ? nested.code : typeof metadata?.code === "string" ? metadata.code : void 0;
-      if (candidate && isSyncErrorCode(candidate)) {
-        const nextAvailableAt = maybeNonNegativeInteger(nested.nextAvailableAt) ?? maybeNonNegativeInteger(metadata?.nextAvailableAt);
-        const retryAfterSeconds = maybeNonNegativeInteger(nested.retryAfterSeconds) ?? maybeNonNegativeInteger(metadata?.retryAfterSeconds);
-        return {
-          code: candidate,
-          ...nextAvailableAt !== void 0 ? { nextAvailableAt } : {},
-          ...retryAfterSeconds !== void 0 ? { retryAfterSeconds } : {}
-        };
-      }
-    }
-    return { code: fallback };
-  }
-  var SYNC_ERROR_CODES = /* @__PURE__ */ new Set([
-    "LUOGU_LOGIN_REQUIRED",
-    "CONNECT_REQUIRED",
-    "TOKEN_EXPIRED",
-    "RISK_REACCEPT_REQUIRED",
-    "LUOGU_UID_MISMATCH",
-    "LUOGU_UID_ALREADY_BOUND",
-    "SUBMIT_OWNER_CONFLICT",
-    "SYNC_COOLDOWN",
-    "SYNC_IN_PROGRESS",
-    "SESSION_EXPIRED",
-    "LUOGU_LAYOUT_CHANGED",
-    "LUOGU_RECORDS_CHANGED",
-    "LUOGU_BINDING_INVALID_REMOVED",
-    "LUOGU_PAGE_UNAVAILABLE",
-    "QOJ_LOGIN_REQUIRED",
-    "QOJ_BINDING_REQUIRED",
-    "QOJ_ACCOUNT_MISMATCH",
-    "QOJ_SERVER_STALE",
-    "QOJ_LAYOUT_CHANGED",
-    "QOJ_PAGE_UNAVAILABLE",
-    "QOJ_RECORDS_CHANGED",
-    "SYNC_RESPONSE_INVALID",
-    "WORKER_MESSAGE_ERROR",
-    "SYNC_UNAVAILABLE",
-    "NETWORK_ERROR"
-  ]);
-  function isSyncErrorCode(value) {
-    return SYNC_ERROR_CODES.has(value);
-  }
-  function parseStartResponse(value) {
-    const body = object(value);
-    return {
-      sessionId: nonEmptyString(body.sessionId),
-      sessionToken: nonEmptyString(body.sessionToken),
-      resumed: boolean(body.resumed),
-      nextPage: positiveInteger(body.nextPage),
-      pageDelayMs: positiveInteger(body.pageDelayMs),
-      expiresAt: positiveInteger(body.expiresAt),
-      nextAvailableAt: nonNegativeInteger(body.nextAvailableAt),
-      ...typeof body.ojUid === "string" && body.ojUid !== "" ? { ojUid: body.ojUid } : {}
-    };
-  }
-  function parseStatusResponse(value) {
-    const body = object(value);
-    const done = body.done === void 0 ? false : boolean(body.done);
-    const connected = body.connected === void 0 ? false : boolean(body.connected);
-    const completionReason = body.completionReason === void 0 ? "" : body.completionReason;
-    // 后端 B3 的完成原因还有 page_limit（单会话页数/条数上限），同样要接受。
-    if (completionReason !== "" && completionReason !== "checkpoint" && completionReason !== "remote_end" && completionReason !== "page_limit") {
-      throw new Error("invalid response");
-    }
-    if (done && (!connected || completionReason === "")) throw new Error("invalid response");
-    return {
-      sessionId: nonEmptyString(body.sessionId),
-      nextPage: positiveInteger(body.nextPage),
-      inserted: nonNegativeInteger(body.inserted),
-      processedPages: nonNegativeInteger(body.processedPages),
-      totalPages: nonNegativeInteger(body.totalPages),
-      expiresAt: positiveInteger(body.expiresAt),
-      nextAvailableAt: nonNegativeInteger(body.nextAvailableAt),
-      connected,
-      done,
-      completionReason,
-      ...typeof body.ojUid === "string" && body.ojUid !== "" ? { ojUid: body.ojUid } : {}
-    };
-  }
-  function parsePageResponse(value) {
-    const body = object(value);
-    const completionReason = body.completionReason;
-    // 后端 B3 的完成原因还有 page_limit（单会话页数/条数上限），同样要接受。
-    if (completionReason !== "" && completionReason !== "checkpoint" && completionReason !== "remote_end" && completionReason !== "page_limit") {
-      throw new Error("invalid response");
-    }
-    return {
-      connected: boolean(body.connected),
-      done: boolean(body.done),
-      completionReason,
-      nextPage: positiveInteger(body.nextPage),
-      // 后端 B3 返回 int32（重启次数），旧版脚本是 boolean；两种都接受。
-      restart: typeof body.restart === "number" ? body.restart > 0 : boolean(body.restart),
-      pageInserted: nonNegativeInteger(body.pageInserted),
-      inserted: nonNegativeInteger(body.inserted),
-      processedPages: nonNegativeInteger(body.processedPages),
-      totalPages: nonNegativeInteger(body.totalPages),
-      nextAvailableAt: nonNegativeInteger(body.nextAvailableAt)
-    };
-  }
-  function parseTokenResponse(value) {
-    const body = object(value);
-    const authorizationId = body.authorizationId;
-    if (!isUnsignedIntegerIdentifier(authorizationId)) {
-      throw new Error("invalid response");
-    }
-    if (body.scope !== "oj.sync") throw new Error("invalid response");
-    return {
-      authorizationId,
-      deviceToken: nonEmptyString(body.deviceToken),
-      expiresAt: positiveInteger(body.expiresAt),
-      scope: "oj.sync"
-    };
-  }
-  function object(value) {
-    if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("invalid response");
-    return value;
-  }
-  function nonEmptyString(value) {
-    if (typeof value !== "string" || value.length === 0) throw new Error("invalid response");
-    return value;
-  }
-  function boolean(value) {
-    if (typeof value !== "boolean") throw new Error("invalid response");
-    return value;
-  }
-  function positiveInteger(value) {
-    const number = wireInteger(value);
-    if (number <= 0) throw new Error("invalid response");
-    return number;
-  }
-  function nonNegativeInteger(value) {
-    const number = wireInteger(value);
-    if (number < 0) throw new Error("invalid response");
-    return number;
-  }
-  function maybeNonNegativeInteger(value) {
-    try {
-      return nonNegativeInteger(value);
-    } catch {
-      return void 0;
-    }
-  }
-  function wireInteger(value) {
-    if (typeof value === "number" && Number.isSafeInteger(value)) return value;
-    if (typeof value === "string" && /^(?:0|[1-9]\d*)$/.test(value)) {
-      const number = Number(value);
-      if (Number.isSafeInteger(number)) return number;
-    }
-    throw new Error("invalid response");
-  }
-  function isUnsignedIntegerIdentifier(value) {
-    return typeof value === "string" && /^[1-9]\d*$/.test(value) || typeof value === "number" && Number.isSafeInteger(value) && value > 0;
-  }
-
-  // ../../packages/shared/src/sync/machine.ts
-  function createSyncState() {
-    return { phase: "disconnected", nextPage: 1, inserted: 0, processedPages: 0, totalPages: 0 };
-  }
-  function reduceSyncState(state, event) {
-    switch (event.type) {
-      case "DISCONNECTED":
-        return { ...createSyncState(), ...event.luoguUid ? { luoguUid: event.luoguUid } : {} };
-      case "READY":
-        return { ...createSyncState(), phase: "ready", luoguUid: event.luoguUid };
-      case "START":
-        return { ...state, phase: "starting", errorCode: void 0, nextAvailableAt: void 0 };
-      case "STARTED":
-        return {
-          ...state,
-          phase: "syncing",
-          nextPage: event.nextPage,
-          inserted: event.inserted,
-          processedPages: event.processedPages ?? 0,
-          totalPages: event.totalPages ?? 0,
-          errorCode: void 0,
-          nextAvailableAt: void 0
-        };
-      case "PROGRESS":
-        return { ...state, phase: "syncing", ...event, errorCode: void 0, nextAvailableAt: void 0 };
-      case "COMPLETED":
-        return { ...state, phase: "completed", ...event, errorCode: void 0 };
-      case "FAILED":
-        if (event.code === "SYNC_COOLDOWN") {
-          return { ...state, phase: "cooldown", errorCode: event.code, nextAvailableAt: event.nextAvailableAt };
-        }
-        return {
-          ...state,
-          phase: isRecoverable(event.code) ? "recoverable_error" : "blocking_error",
-          errorCode: event.code,
-          ...event.nextAvailableAt ? { nextAvailableAt: event.nextAvailableAt } : {}
-        };
-    }
-  }
-  function isRecoverable(code) {
-    return code === "NETWORK_ERROR" || code === "LUOGU_PAGE_UNAVAILABLE" || code === "QOJ_PAGE_UNAVAILABLE" || code === "SYNC_RESPONSE_INVALID" || code === "WORKER_MESSAGE_ERROR" || code === "SYNC_UNAVAILABLE" || code === "LUOGU_RECORDS_CHANGED" || code === "QOJ_RECORDS_CHANGED" || code === "SESSION_EXPIRED" || code === "SYNC_IN_PROGRESS";
-  }
-
-  // ../../packages/shared/src/sync/runner.ts
-  var systemClock = {
-    now: () => Date.now(),
-    sleep: (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds))
-  };
-  var QOJ_USERNAME = /^[A-Za-z0-9_]{1,64}$/;
-  var LuoguSyncRunner = class {
-    #adapter;
-    #api;
-    #onState;
-    #confirmUidMismatch;
-    #state = createSyncState();
-    #prefetched;
-    #expiredRestarted = false;
-    constructor(adapter, options = {}) {
-      this.#adapter = adapter;
-      this.#api = new LuoguSyncApi(adapter.transport, options.apiBase);
-      this.#clientVersion = options.clientVersion;
-      if (options.platform) this.#adapter.platform = options.platform;
-      this.#onState = options.onState;
-      this.#confirmUidMismatch = options.confirmUidMismatch;
-    }
-    #clientVersion;
-    get state() {
-      return this.#state;
-    }
-    async initialize() {
-      const session = await this.#adapter.storage.get(this.#storageKey("activeSession"));
-      return session ? this.resume() : this.#prepareReady();
-    }
-    async #prepareReady() {
-      try {
-        const current = this.#adapter.getCurrentUserId ? { uid: await this.#adapter.getCurrentUserId() } : parseCurrentLuoguUser(await this.#adapter.luogu.getCurrentPageHtml());
-        const authorization = await this.#authorization();
-        if (!authorization) return this.#transition({ type: "DISCONNECTED", luoguUid: current.uid });
-        if (this.#adapter.platform === "QOJ") return this.#transition({ type: "READY", luoguUid: current.uid || "QOJ" });
-        if (this.#storedAccountConflicts(authorization.luoguUid, current.uid)) {
-          return this.#transition({ type: "FAILED", code: "LUOGU_UID_MISMATCH" });
-        }
-        return this.#transition({ type: "READY", luoguUid: current.uid });
-      } catch (error) {
-        return this.#handleError(error);
-      }
-    }
-    async start() {
-      const stored = await this.#adapter.storage.get(this.#storageKey("activeSession"));
-      if (stored) return this.resume();
-      const authorization = await this.#authorization();
-      if (!authorization) {
-        const current = await this.#currentUserOrFallback("").catch(() => ({ uid: "" }));
-        return this.#transition({ type: "DISCONNECTED", luoguUid: current.uid });
-      }
-      try {
-        const current = await this.#currentUserOrFallback(authorization.luoguUid).catch(() => ({ uid: "" }));
-        const platform = this.#adapter.platform ?? "LuoGu";
-        const storedMatchesPlatform = /^[1-9]\d*$/.test(authorization.luoguUid);
-        let ojUid = platform === "QOJ" ? current.uid || authorization.luoguUid : authorization.luoguUid;
-        if (platform !== "QOJ" && storedMatchesPlatform && current.uid && current.uid !== authorization.luoguUid) {
-          const confirmed = await this.#confirmUidMismatch?.(current.uid, authorization.luoguUid) ?? false;
-          if (!confirmed) return this.#transition({ type: "READY", luoguUid: authorization.luoguUid });
-        } else if (platform !== "QOJ" && current.uid) {
-          ojUid = current.uid;
-        }
-        if (platform !== "QOJ" && !ojUid) return this.#transition({ type: "FAILED", code: "LUOGU_LOGIN_REQUIRED" });
-        this.#transition({ type: "READY", luoguUid: platform === "QOJ" ? "QOJ" : ojUid });
-        this.#transition({ type: "START" });
-        const requestId = await this.#startRequestId();
-        const versions = this.#clientVersion ? [this.#clientVersion] : authorization.clientVersion ? [authorization.clientVersion] : ["0.1.0", "0.1.1"];
-        let started;
-        for (const clientVersion of versions) {
-          try {
-            started = await this.#api.start(authorization.deviceToken, {
-              clientKind: this.#adapter.kind,
-              clientVersion,
-              requestId,
-              platform,
-              ojUid
-            });
-            break;
-          } catch (error) {
-            if (!(error instanceof SyncApiError) || error.code !== "CONNECT_REQUIRED" || clientVersion === versions.at(-1)) {
-              throw error;
-            }
-          }
-        }
-        if (!started) throw new SyncApiError(0, { code: "CONNECT_REQUIRED" });
-        if (platform === "QOJ") {
-          if (started.ojUid) {
-            ojUid = started.ojUid;
-          } else if (!QOJ_USERNAME.test(ojUid) || /^[1-9]\d*$/.test(ojUid)) {
-            return this.#transition({ type: "FAILED", code: "QOJ_BINDING_REQUIRED" });
-          }
-        }
-        const session = toActiveSession(
-          started,
-          ojUid,
-          (this.#adapter.clock ?? systemClock).now()
-        );
-        session.loggedInLuoguUid = platform === "QOJ" ? ojUid : current.uid;
-        await this.#saveSession(session);
-        this.#transition({
-          type: "STARTED",
-          nextPage: session.nextPage,
-          inserted: session.inserted,
-          processedPages: session.processedPages,
-          totalPages: session.totalPages
-        });
-        return await this.#runPages(session);
-      } catch (error) {
-        return this.#handleError(error);
-      }
-    }
-    async resume() {
-      const session = await this.#adapter.storage.get(this.#storageKey("activeSession"));
-      if (!session) return this.#prepareReady();
-      try {
-        if (this.#adapter.platform !== "QOJ") {
-          const current = await this.#currentUserOrFallback(session.loggedInLuoguUid ?? session.luoguUid);
-          if (current.uid !== (session.loggedInLuoguUid ?? session.luoguUid)) throw new LuoguParseError("LUOGU_UID_MISMATCH");
-        }
-        const status = await this.#api.status(session.sessionToken);
-        const restored = mergeStatus(session, status);
-        if (status.done) {
-          await this.#completeSession();
-          return this.#transition({
-            type: "COMPLETED",
-            inserted: status.inserted,
-            processedPages: status.processedPages,
-            totalPages: status.totalPages,
-            nextAvailableAt: status.nextAvailableAt
-          });
-        }
-        await this.#saveSession(restored);
-        this.#transition({
-          type: "STARTED",
-          nextPage: restored.nextPage,
-          inserted: restored.inserted,
-          processedPages: restored.processedPages,
-          totalPages: restored.totalPages
-        });
-        return await this.#runPages(restored);
-      } catch (error) {
-        if (error instanceof SyncApiError && error.code === "SESSION_EXPIRED") {
-          await this.#clearSession();
-          if (!this.#expiredRestarted) {
-            this.#expiredRestarted = true;
-            return this.start();
-          }
-        }
-        return this.#handleError(error);
-      }
-    }
-    async #runPages(initial) {
-      let session = initial;
-      try {
-        while (true) {
-          await this.#waitUntil(session.nextPageNotBefore);
-          const response = await this.#readRecordPage(session.luoguUid, session.nextPage);
-          const page = (this.#adapter.parseRecordPage ?? parseLuoguRecordPage)(response.html, {
-            expectedUid: session.luoguUid,
-            ...session.loggedInLuoguUid ? { loggedInUid: session.loggedInLuoguUid } : {},
-            page: session.nextPage,
-            requestedUrl: response.requestedUrl,
-            finalUrl: response.finalUrl
-          });
-          session = {
-            ...session,
-            nextPageNotBefore: (this.#adapter.clock ?? systemClock).now() + session.pageDelayMs
-          };
-          await this.#saveSession(session);
-          const uploaded = await this.#api.uploadPage(session.sessionToken, {
-            ...page,
-            // 后端 B3 契约要求 ojUid；parser 里叫 luoguUid，这里显式映射（QOJ 同样适用）。
-            ojUid: page.luoguUid,
-            page: session.nextPage,
-            platform: this.#adapter.platform ?? "LuoGu"
-          });
-          session = {
-            ...session,
-            nextPage: uploaded.nextPage,
-            inserted: uploaded.inserted,
-            processedPages: uploaded.processedPages,
-            totalPages: uploaded.totalPages,
-            nextAvailableAt: uploaded.nextAvailableAt
-          };
-          if (uploaded.done) {
-            await this.#completeSession();
-            return this.#transition({
-              type: "COMPLETED",
-              inserted: uploaded.inserted,
-              processedPages: uploaded.processedPages,
-              totalPages: uploaded.totalPages,
-              nextAvailableAt: uploaded.nextAvailableAt
-            });
-          }
-          await this.#saveSession(session);
-          this.#transition({
-            type: "PROGRESS",
-            nextPage: session.nextPage,
-            inserted: session.inserted,
-            processedPages: session.processedPages,
-            totalPages: session.totalPages
-          });
-        }
-      } catch (error) {
-        await this.#saveSession(session);
-        return this.#handleError(error);
-      }
-    }
-    #transition(event) {
-      this.#state = reduceSyncState(this.#state, event);
-      this.#onState?.(this.#state);
-      return this.#state;
-    }
-    #handleError(error) {
-      if (error instanceof SyncApiError) {
-        const code = this.#codeForPlatform(error.code);
-        if (code === "QOJ_SERVER_STALE") void this.#clearSession();
-        return this.#transition({
-          type: "FAILED",
-          code,
-          ...error.nextAvailableAt ? { nextAvailableAt: error.nextAvailableAt } : {}
-        });
-      }
-      if (error instanceof LuoguParseError) {
-        return this.#transition({ type: "FAILED", code: this.#codeForPlatform(error.code) });
-      }
-      return this.#transition({ type: "FAILED", code: "NETWORK_ERROR" });
-    }
-    #codeForPlatform(code) {
-      return code;
-    }
-    async #authorization() {
-      const shared = await this.#adapter.storage.get(STORAGE_KEYS.sharedAuthorization);
-      if (shared?.deviceToken) return shared;
-      const own = await this.#adapter.storage.get(this.#storageKey("authorization"));
-      if (own?.deviceToken) return own;
-      const other = this.#adapter.platform === "QOJ" ? "LuoGu" : "QOJ";
-      return this.#adapter.storage.get(platformStorageKey(other, "authorization"));
-    }
-    #storedAccountConflicts(storedUid, currentUid) {
-      if (!storedUid || !currentUid || storedUid === currentUid) return false;
-      const numeric = /^[1-9]\d*$/;
-      return numeric.test(storedUid) === numeric.test(currentUid);
-    }
-    async #readRecordPage(uid, page) {
-      if (this.#prefetched?.uid === uid && this.#prefetched.page === page) {
-        const cached = this.#prefetched.response;
-        this.#prefetched = void 0;
-        return cached;
-      }
-      return this.#adapter.luogu.fetchRecordPage(uid, page);
-    }
-    #storageKey(kind) {
-      return platformStorageKey(this.#adapter.platform, kind);
-    }
-    async #currentUserOrFallback(fallbackUid) {
-      if (this.#adapter.getCurrentUserId) return { uid: await this.#adapter.getCurrentUserId() };
-      try {
-        return parseCurrentLuoguUser(await this.#adapter.luogu.getCurrentPageHtml());
-      } catch (error) {
-        if (error instanceof LuoguParseError && error.code === "LUOGU_LOGIN_REQUIRED") {
-          return { uid: fallbackUid };
-        }
-        throw error;
-      }
-    }
-    #saveSession(session) {
-      return this.#adapter.storage.set(this.#storageKey("activeSession"), session);
-    }
-    async #startRequestId() {
-      const stored = await this.#adapter.storage.get(this.#storageKey("startRequestId"));
-      if (stored) return stored;
-      const created = createRandomState();
-      await this.#adapter.storage.set(this.#storageKey("startRequestId"), created);
-      return created;
-    }
-    async #clearSession() {
-      await this.#adapter.storage.remove(this.#storageKey("activeSession"));
-    }
-    async #completeSession() {
-      await this.#adapter.storage.set(
-        this.#storageKey("lastSuccessfulSyncAt"),
-        (this.#adapter.clock ?? systemClock).now()
-      );
-      await Promise.all([
-        this.#adapter.storage.remove(this.#storageKey("activeSession")),
-        this.#adapter.storage.remove(this.#storageKey("startRequestId"))
-      ]);
-    }
-    async #waitUntil(timestamp) {
-      const clock = this.#adapter.clock ?? systemClock;
-      const remaining = timestamp - clock.now();
-      if (remaining > 0) await clock.sleep(remaining);
-    }
-  };
-  function toActiveSession(response, fallbackUid, now) {
-    return {
-      sessionId: response.sessionId,
-      sessionToken: response.sessionToken,
-      luoguUid: fallbackUid,
-      nextPage: response.nextPage,
-      pageDelayMs: response.pageDelayMs,
-      inserted: response.inserted ?? 0,
-      processedPages: response.processedPages ?? 0,
-      totalPages: response.totalPages ?? 0,
-      expiresAt: response.expiresAt,
-      nextAvailableAt: response.nextAvailableAt,
-      nextPageNotBefore: now
-    };
-  }
-  function mergeStatus(session, status) {
-    return {
-      ...session,
-      ...status,
-      // The server knows the bound account; adopt it so a stale local uid (for
-      // example a Luogu id kept by a shared device token) cannot cause a mismatch.
-      luoguUid: status.ojUid ?? session.luoguUid,
-      pageDelayMs: session.pageDelayMs,
-      sessionToken: session.sessionToken,
-      nextPageNotBefore: session.nextPageNotBefore
-    };
-  }
-
-  // ../../packages/shared/src/sync/settings.ts
-  var DEFAULT_AUTO_SYNC_HOURS = 6;
-  var HOUR_IN_MILLISECONDS = 60 * 60 * 1e3;
-  function normalizeAutoSyncHours(value) {
-    if (typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 12) {
-      return value;
-    }
-    return DEFAULT_AUTO_SYNC_HOURS;
-  }
-  function shouldAutoSync({
-    hours,
-    lastSuccessfulSyncAt,
-    now
-  }) {
-    if (hours === 0) {
-      return false;
-    }
-    if (lastSuccessfulSyncAt === void 0) {
-      return true;
-    }
-    return now - lastSuccessfulSyncAt >= hours * HOUR_IN_MILLISECONDS;
-  }
-
-  // ../../packages/shared/src/ui/styles.ts
-  var FLOATING_PANEL_STYLES = `
-:host { all: initial; color-scheme: light dark; }
-.root { position: fixed; left: 0; top: 0; z-index: 2147483000; font: 14px/1.45 ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #18212f; touch-action: none; }
-.root.is-snapping { transition: transform 140ms cubic-bezier(.23,1,.32,1); }
-button { font: inherit; cursor: pointer; border: 0; }
-.capsule { box-sizing: border-box; display: flex; min-width: 40px; min-height: 96px; flex-direction: column; align-items: center; justify-content: center; gap: 9px; padding: 12px 9px; color: white; background: #2563eb; box-shadow: 0 8px 24px rgb(15 23 42 / 20%); white-space: nowrap; transition: transform 120ms cubic-bezier(.23,1,.32,1), opacity 120ms ease; }
-.capsule[hidden] { display: none; }
-.root[data-side="left"] .capsule { border-radius: 0 14px 14px 0; }
-.root[data-side="right"] .capsule { border-radius: 14px 0 0 14px; }
-.capsule:active { transform: scale(.97); }
-.capsule-label { writing-mode: vertical-rl; letter-spacing: .04em; }
-.capsule-status { box-sizing: border-box; width: 12px; height: 12px; flex: none; border: 2px solid rgb(255 255 255 / 58%); border-radius: 50%; background: rgb(255 255 255 / 92%); }
-.capsule-status[data-state="disconnected"] { border-style: solid; background: transparent; }
-.capsule-status[data-state="ready"] { border-radius: 3px; background: white; }
-.capsule-status[data-state="completed"] { border-radius: 50% 50% 3px 50%; background: white; transform: rotate(45deg); }
-.capsule-status[data-state="cooldown"] { border-style: dashed; background: transparent; }
-.capsule-status[data-state="recoverable-error"] { border-radius: 2px; background: transparent; transform: rotate(45deg); }
-.capsule-status[data-state="blocking-error"] { border-width: 3px 2px 2px; border-radius: 2px 2px 50% 50%; background: transparent; }
-.capsule-status[data-active="true"] { border-color: rgb(255 255 255 / 38%); border-top-color: white; border-radius: 50%; background: transparent; animation: jufe-spin 700ms linear infinite; }
-@keyframes jufe-spin { to { transform: rotate(360deg); } }
-.card { box-sizing: border-box; position: absolute; top: 0; width: min(300px, calc(100vw - 24px)); max-height: calc(100vh - 24px); overflow-y: auto; padding: 16px; border: 1px solid rgb(148 163 184 / 35%); border-radius: 14px; background: rgb(255 255 255 / 96%); box-shadow: 0 18px 50px rgb(15 23 42 / 22%); backdrop-filter: blur(14px); opacity: 0; transition: opacity 180ms cubic-bezier(.23,1,.32,1), transform 180ms cubic-bezier(.23,1,.32,1); }
-.root[data-side="left"] .card { left: 12px; transform: translate(-6px, var(--jufe-card-offset-y, 0px)) scale(.96); transform-origin: top left; }
-.root[data-side="right"] .card { right: 12px; transform: translate(6px, var(--jufe-card-offset-y, 0px)) scale(.96); transform-origin: top right; }
-.root .card.is-visible { opacity: 1; transform: translate(0, var(--jufe-card-offset-y, 0px)) scale(1); }
-.root[data-side="left"] .card.is-closing { opacity: 0; transform: translate(-6px, var(--jufe-card-offset-y, 0px)) scale(.96); }
-.root[data-side="right"] .card.is-closing { opacity: 0; transform: translate(6px, var(--jufe-card-offset-y, 0px)) scale(.96); }
-.card[hidden] { display: none; }
-.heading { margin: 0 0 8px; font-weight: 700; }
-.status { min-height: 42px; margin: 0 0 4px; color: #475569; }
-.last-sync { margin: 0 0 12px; font-size: 12px; color: #64748b; }
-.last-sync[hidden] { display: none; }
-.progress { display: block; width: 100%; height: 6px; margin: -4px 0 12px; accent-color: #2563eb; }
-.progress[hidden] { display: none; }
-.settings { display: flex; flex-direction: column; gap: 4px; margin: 0 0 12px; }
-.settings-label { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: #475569; }
-.settings-select { min-width: 92px; padding: 5px 7px; border: 1px solid rgb(148 163 184 / 45%); border-radius: 7px; background: transparent; color: inherit; }
-.actions { display: flex; gap: 8px; justify-content: flex-end; }
-.action { border-radius: 9px; padding: 8px 12px; background: #2563eb; color: white; }
-.close { background: transparent; color: #475569; }
-@media (max-width: 480px) { .card { width: min(300px, calc(100vw - 24px)); } }
-@media (prefers-reduced-motion: reduce) { .root.is-snapping { transition: none; } .card { transition: opacity 100ms ease; } .capsule { transition: opacity 100ms ease; } .capsule:active { transform: none; } .capsule-status[data-active="true"] { animation: none; } }
-@media (prefers-color-scheme: dark) { .card { color: #f8fafc; background: rgb(15 23 42 / 96%); } .status, .last-sync, .close { color: #cbd5e1; } }
-`;
-
-  // ../../packages/shared/src/ui/floating-panel.ts
-  var CAPSULE_CSS_WIDTH = 40;
-  var CAPSULE_CSS_HEIGHT = 96;
-  var ERROR_COPY = {
-    LUOGU_LOGIN_REQUIRED: "\u8BF7\u5148\u767B\u5F55\u6D1B\u8C37",
-    CONNECT_REQUIRED: "\u8BF7\u91CD\u65B0\u8FDE\u63A5 JUFE Algo",
-    TOKEN_EXPIRED: "\u8FDE\u63A5\u5DF2\u8FC7\u671F\uFF0C\u8BF7\u91CD\u65B0\u8FDE\u63A5 JUFE Algo",
-    RISK_REACCEPT_REQUIRED: "\u8BF7\u5728 JUFE Algo \u786E\u8BA4\u540C\u6B65\u98CE\u9669\u540E\u91CD\u8BD5",
-    LUOGU_UID_MISMATCH: "\u5F53\u524D\u767B\u5F55\u8D26\u53F7\u4E0E JUFE Algo \u7ED1\u5B9A\u4E0D\u4E00\u81F4\uFF0C\u540C\u6B65\u65F6\u5C06\u4EE5 JUFE Algo \u7ED1\u5B9A\u4E3A\u51C6",
-    LUOGU_UID_ALREADY_BOUND: "\u8BE5\u6D1B\u8C37\u8D26\u53F7\u5DF2\u88AB\u4F7F\u7528\uFF0C\u8BF7\u8054\u7CFB\u7BA1\u7406\u5458",
-    SUBMIT_OWNER_CONFLICT: "\u63D0\u4EA4\u5F52\u5C5E\u51B2\u7A81\uFF0C\u8BF7\u8054\u7CFB\u7BA1\u7406\u5458",
-    SYNC_COOLDOWN: "\u8BF7\u7A0D\u540E\u518D\u540C\u6B65",
-    SYNC_IN_PROGRESS: "\u540C\u6B65\u6B63\u5728\u542F\u52A8\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5",
-    SESSION_EXPIRED: "\u540C\u6B65\u5DF2\u8FC7\u671F\uFF0C\u8BF7\u7A0D\u540E\u91CD\u65B0\u5F00\u59CB",
-    LUOGU_LAYOUT_CHANGED: "\u8BF7\u66F4\u65B0 JUFE Algo \u540C\u6B65\u63D2\u4EF6",
-    LUOGU_RECORDS_CHANGED: "\u8BB0\u5F55\u6B63\u5728\u53D8\u5316\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5",
-    LUOGU_BINDING_INVALID_REMOVED: "\u539F\u6D1B\u8C37\u7ED1\u5B9A\u65E0\u6548\uFF0C\u76F8\u5173\u6570\u636E\u5DF2\u6E05\u7406\uFF0C\u8BF7\u91CD\u65B0\u7ED1\u5B9A",
-    LUOGU_PAGE_UNAVAILABLE: "\u6D1B\u8C37\u6682\u65F6\u65E0\u6CD5\u8BBF\u95EE\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5",
-    QOJ_LOGIN_REQUIRED: "\u8BF7\u5148\u767B\u5F55 QOJ",
-    QOJ_BINDING_REQUIRED: "\u8BF7\u5148\u5728 JUFE Algo \u7ED1\u5B9A QOJ \u8D26\u53F7",
-    QOJ_ACCOUNT_MISMATCH: "\u5F53\u524D QOJ \u8D26\u53F7\u4E0E\u540C\u6B65\u8D26\u53F7\u4E0D\u4E00\u81F4",
-    QOJ_SERVER_STALE: "\u540C\u6B65\u670D\u52A1\u8FD8\u4E0D\u80FD\u5199\u5165 QOJ \u8BB0\u5F55",
-    QOJ_LAYOUT_CHANGED: "\u8BF7\u66F4\u65B0 JUFE Algo \u540C\u6B65\u63D2\u4EF6",
-    QOJ_PAGE_UNAVAILABLE: "QOJ \u9875\u9762\u6682\u65F6\u4E0D\u53EF\u7528\uFF0C\u8BF7\u5728\u6D4F\u89C8\u5668\u5B8C\u6210\u9A8C\u8BC1\u540E\u7EE7\u7EED",
-    QOJ_RECORDS_CHANGED: "QOJ \u8BB0\u5F55\u6B63\u5728\u53D8\u5316\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5",
-    SYNC_RESPONSE_INVALID: "\u540C\u6B65\u670D\u52A1\u8FD4\u56DE\u5F02\u5E38\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5",
-    WORKER_MESSAGE_ERROR: "\u540C\u6B65\u63D2\u4EF6\u6682\u65F6\u65E0\u6CD5\u54CD\u5E94\uFF0C\u8BF7\u5237\u65B0\u9875\u9762\u540E\u91CD\u8BD5",
-    SYNC_UNAVAILABLE: "\u540C\u6B65\u670D\u52A1\u6682\u4E0D\u53EF\u7528\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5",
-    NETWORK_ERROR: "\u7F51\u7EDC\u4E2D\u65AD\uFF0C\u8BF7\u91CD\u8BD5"
-  };
-  function mountFloatingPanel(options) {
-    const host = options.document.createElement("div");
-    host.dataset.jufeLuoguSync = "";
-    const shadowRoot = host.attachShadow({ mode: "open" });
-    const style = options.document.createElement("style");
-    style.textContent = FLOATING_PANEL_STYLES;
-    shadowRoot.append(style);
-    const root = element(options.document, "div", "root");
-    host.dataset.side = "right";
-    root.dataset.side = "right";
-    const capsule = button(options.document, "", "capsule");
-    const capsuleLabel = element(options.document, "span", "capsule-label", "JUFE Algo \u540C\u6B65");
-    const capsuleStatus = element(options.document, "span", "capsule-status");
-    capsuleStatus.setAttribute("aria-hidden", "true");
-    capsule.append(capsuleLabel, capsuleStatus);
-    capsule.setAttribute("aria-expanded", "false");
-    const card = element(options.document, "section", "card");
-    card.hidden = true;
-    card.setAttribute("aria-label", "JUFE Algo \u540C\u6B65\u63D2\u4EF6");
-    const heading = element(options.document, "h2", "heading", "JUFE Algo \u540C\u6B65\u63D2\u4EF6");
-    const status = element(options.document, "p", "status");
-    status.setAttribute("aria-live", "polite");
-    const lastSync = element(options.document, "p", "last-sync");
-    lastSync.hidden = true;
-    const progress = options.document.createElement("progress");
-    progress.className = "progress";
-    progress.setAttribute("aria-label", "\u540C\u6B65\u8FDB\u5EA6");
-    progress.hidden = true;
-    const settings = element(options.document, "div", "settings");
-    const settingsLabel = element(options.document, "label", "settings-label", "\u81EA\u52A8\u540C\u6B65");
-    const autoSyncHours = options.document.createElement("select");
-    autoSyncHours.className = "settings-select";
-    autoSyncHours.dataset.setting = "auto-sync-hours";
-    autoSyncHours.setAttribute("aria-label", "\u81EA\u52A8\u540C\u6B65\u95F4\u9694");
-    for (let hours = 0; hours <= 12; hours += 1) {
-      const option = options.document.createElement("option");
-      option.value = String(hours);
-      option.textContent = hours === 0 ? "\u5173\u95ED" : `${hours} \u5C0F\u65F6`;
-      autoSyncHours.append(option);
-    }
-    autoSyncHours.value = String(DEFAULT_AUTO_SYNC_HOURS);
-    settingsLabel.append(autoSyncHours);
-    settings.append(settingsLabel);
-    const actions = element(options.document, "div", "actions");
-    const primary = button(options.document, "\u8FDE\u63A5 JUFE Algo", "action");
-    primary.dataset.action = "connect";
-    const checkUpdate = button(options.document, "\u68C0\u67E5\u66F4\u65B0", "close");
-    checkUpdate.dataset.action = "check-update";
-    const close = button(options.document, "\u6536\u8D77", "close");
-    close.dataset.action = "close";
-    actions.append(close, checkUpdate, primary);
-    card.append(heading, status, lastSync, progress, settings, actions);
-    root.append(capsule, card);
-    shadowRoot.append(root);
-    options.document.body.append(host);
-    let state = createSyncState();
-    const now = options.now ?? Date.now;
-    let cooldownTimer;
-    let autoCollapseTimer;
-    let cardAnimationTimer;
-    let snapTimer;
-    let relativeTimeTimer;
-    const viewport = () => options.viewport ?? {
-      width: options.document.defaultView?.innerWidth ?? 1024,
-      height: options.document.defaultView?.innerHeight ?? 768
-    };
-    let currentPosition = { side: "right", offsetY: 0 };
-    let hasExplicitPosition = false;
-    const capsuleSize = () => {
-      const rect = capsule.getBoundingClientRect();
-      if (rect.width > 0 && rect.height > 0) return { width: rect.width, height: rect.height };
-      const styles = options.document.defaultView?.getComputedStyle(capsule);
-      return {
-        width: Number.parseFloat(styles?.width ?? "0") || capsule.offsetWidth || CAPSULE_CSS_WIDTH,
-        height: Number.parseFloat(styles?.height ?? "0") || capsule.offsetHeight || CAPSULE_CSS_HEIGHT
-      };
-    };
-    const setPosition = (position) => {
-      const size = viewport();
-      const capsuleDimensions = capsuleSize();
-      const offsetY = clamp(position.offsetY, 0, Math.max(0, size.height - capsuleDimensions.height));
-      host.dataset.side = position.side;
-      host.style.setProperty("--jufe-offset-y", `${offsetY}px`);
-      root.dataset.side = position.side;
-      root.style.setProperty("--jufe-offset-y", `${offsetY}px`);
-      root.style.transform = restingTransform(position.side, offsetY, size.width, capsuleDimensions.width);
-      currentPosition = { side: position.side, offsetY };
-      hasExplicitPosition = true;
-      return currentPosition;
-    };
-    const handleResize = () => {
-      if (hasExplicitPosition) setPosition(currentPosition);
-      if (!card.hidden) keepCardInViewport();
-    };
-    setPosition({ side: "right", offsetY: viewport().height * 0.44 });
-    options.document.defaultView?.addEventListener("resize", handleResize);
-    let hasDragged = false;
-    if (options.position) {
-      void Promise.resolve(options.position.get()).then((saved) => {
-        if (hasDragged) return;
-        if (isPanelPosition(saved)) {
-          setPosition(saved);
-        } else if (isLegacyPanelPosition(saved)) {
-          const size = viewport();
-          const dimensions = capsuleSize();
-          const migrated = setPosition({
-            side: saved.right + dimensions.width / 2 >= size.width / 2 ? "left" : "right",
-            offsetY: size.height - saved.bottom - dimensions.height
-          });
-          void options.position?.set(migrated);
-        }
-      });
-    }
-    let drag;
-    let suppressClick = false;
-    capsule.addEventListener("pointerdown", (event) => {
-      if (event.button !== 0) return;
-      const size = viewport();
-      const rect = capsule.getBoundingClientRect();
-      drag = {
-        pointerId: event.pointerId,
-        startX: event.clientX,
-        startY: event.clientY,
-        startLeft: rect.left,
-        startTop: rect.top,
-        width: rect.width || capsuleSize().width,
-        last: currentPosition,
-        lastLeft: rect.left,
-        lastTop: rect.top,
-        moved: false
-      };
-      capsule.setPointerCapture?.(event.pointerId);
+  function buildAuthorizeUrl(input) {
+    const base = input.apiOrigin.trim().replace(/\/+$/, "");
+    const query = new URLSearchParams({
+      state: input.state,
+      code_challenge: input.codeChallenge,
+      code_challenge_method: "S256",
+      platform: input.platform,
+      client_kind: PLUGIN_CLIENT_KIND,
+      client_version: input.clientVersion,
+      scope: PLUGIN_SCOPE
     });
-    capsule.addEventListener("pointermove", (event) => {
-      if (!drag || event.pointerId !== drag.pointerId) return;
-      const dx = event.clientX - drag.startX;
-      const dy = event.clientY - drag.startY;
-      drag.moved ||= Math.abs(dx) > 4 || Math.abs(dy) > 4;
-      const size = viewport();
-      drag.lastLeft = clamp(drag.startLeft + dx, 0, Math.max(0, size.width - drag.width));
-      drag.lastTop = clamp(drag.startTop + dy, 0, Math.max(0, size.height - capsuleSize().height));
-      drag.last = {
-        side: drag.lastLeft + drag.width / 2 < size.width / 2 ? "left" : "right",
-        offsetY: drag.lastTop
-      };
-      root.dataset.dragging = "true";
-      root.style.transform = `translate3d(${drag.lastLeft}px, ${drag.lastTop}px, 0)`;
-    });
-    const clearDrag = () => {
-      delete root.dataset.dragging;
-      drag = void 0;
-    };
-    const cancelDrag = () => {
-      if (!drag) return;
-      clearDrag();
-      setPosition(currentPosition);
-    };
-    capsule.addEventListener("pointerup", (event) => {
-      if (!drag || event.pointerId !== drag.pointerId) return;
-      const moved = drag.moved;
-      let position = drag.last;
-      if (moved) {
-        root.classList.add("is-snapping");
-        position = setPosition(position);
-        if (snapTimer !== void 0) clearTimeout(snapTimer);
-        snapTimer = setTimeout(() => {
-          root.classList.remove("is-snapping");
-          snapTimer = void 0;
-        }, 140);
-      }
-      if (moved && options.position) {
-        hasDragged = true;
-        void options.position.set(position);
-      }
-      suppressClick = moved;
-      clearDrag();
-    });
-    capsule.addEventListener("pointercancel", cancelDrag);
-    capsule.addEventListener("lostpointercapture", cancelDrag);
-    capsule.addEventListener("click", (event) => {
-      if (suppressClick) {
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        suppressClick = false;
-      }
-    }, true);
-    const toggle = (open = card.hidden) => {
-      if (cardAnimationTimer !== void 0) {
-        clearTimeout(cardAnimationTimer);
-        cardAnimationTimer = void 0;
-      }
-      if (open) {
-        card.hidden = false;
-        card.classList.remove("is-closing");
-        keepCardInViewport();
-        window.setTimeout(() => card.classList.add("is-visible"), 0);
-      } else {
-        card.classList.remove("is-visible");
-        card.classList.add("is-closing");
-        cardAnimationTimer = setTimeout(() => {
-          card.hidden = true;
-          card.classList.remove("is-closing");
-          cardAnimationTimer = void 0;
-        }, 180);
-      }
-      capsule.hidden = open;
-      capsule.setAttribute("aria-expanded", String(open));
-      if (open) primary.focus();
-      else capsule.focus();
-    };
-    capsule.addEventListener("click", () => toggle(true));
-    close.addEventListener("click", () => toggle(false));
-    capsule.addEventListener("keydown", (event) => handleToggleKey(event, () => toggle(true)));
-    close.addEventListener("keydown", (event) => handleToggleKey(event, () => toggle(false)));
-    primary.addEventListener("click", () => {
-      if (primary.dataset.action === "connect") options.onConnect?.();
-      if (primary.dataset.action === "sync") options.onSync?.();
-    });
-    checkUpdate.addEventListener("click", () => {
-      if (!options.onCheckUpdate || checkUpdate.disabled) return;
-      checkUpdate.disabled = true;
-      checkUpdate.textContent = "\u68C0\u67E5\u4E2D";
-      void options.onCheckUpdate().then(
-        (message) => {
-          status.textContent = message;
-        },
-        () => {
-          status.textContent = "\u68C0\u67E5\u66F4\u65B0\u5931\u8D25\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5";
-        }
-      ).finally(() => {
-        checkUpdate.disabled = false;
-        checkUpdate.textContent = "\u68C0\u67E5\u66F4\u65B0";
-      });
-    });
-    const panelSettings = options.settings ?? { get: () => void 0, set: () => void 0 };
-    let settingChanged = false;
-    autoSyncHours.addEventListener("change", () => {
-      settingChanged = true;
-      void panelSettings.set(STORAGE_KEYS.autoSyncHours, Number(autoSyncHours.value));
-    });
-    void Promise.resolve(panelSettings.get(STORAGE_KEYS.autoSyncHours)).then((stored) => {
-      if (!settingChanged) autoSyncHours.value = String(normalizeAutoSyncHours(stored));
-    });
-    let destroyed = false;
-    let completedSinceMount = false;
-    let lastSuccessfulSyncAt;
-    const renderLastSync = () => {
-      if (lastSuccessfulSyncAt === void 0) return;
-      lastSync.textContent = `\u4E0A\u6B21\u540C\u6B65 ${formatRelativeTime(lastSuccessfulSyncAt, now())}`;
-      lastSync.hidden = false;
-    };
-    const startRelativeTimeTimer = () => {
-      if (relativeTimeTimer !== void 0) clearInterval(relativeTimeTimer);
-      relativeTimeTimer = setInterval(renderLastSync, 6e4);
-    };
-    void Promise.resolve(panelSettings.get(STORAGE_KEYS.lastSuccessfulSyncAt)).then((stored) => {
-      if (destroyed || completedSinceMount || typeof stored !== "number" || !Number.isFinite(stored)) return;
-      lastSuccessfulSyncAt = stored;
-      renderLastSync();
-      startRelativeTimeTimer();
-    });
-    const update = (next) => {
-      const enteredCompleted = state.phase !== "completed" && next.phase === "completed";
-      state = next;
-      if (cooldownTimer !== void 0) {
-        clearInterval(cooldownTimer);
-        cooldownTimer = void 0;
-      }
-      if (autoCollapseTimer !== void 0) {
-        clearTimeout(autoCollapseTimer);
-        autoCollapseTimer = void 0;
-      }
-      const render = () => {
-        const currentTime = now();
-        const determinate = Number.isFinite(state.processedPages) && Number.isFinite(state.totalPages) && state.totalPages > 0 && state.processedPages >= 0;
-        status.textContent = statusText(state, currentTime, options.accountLabel ?? "\u6D1B\u8C37 UID");
-        const capsuleState = capsuleStateDetails(state);
-        capsuleStatus.dataset.state = capsuleState.token;
-        capsuleStatus.dataset.active = String(capsuleState.active);
-        capsule.setAttribute("aria-label", `JUFE Algo \u540C\u6B65\uFF0C${capsuleState.label}`);
-        progress.hidden = state.phase !== "starting" && state.phase !== "syncing" && state.phase !== "completed";
-        if (determinate) {
-          progress.value = Math.min(100, Math.max(0, state.processedPages / state.totalPages * 100));
-          progress.max = 100;
-        } else {
-          progress.removeAttribute("value");
-        }
-        primary.disabled = state.phase === "starting" || state.phase === "syncing" || (state.phase === "cooldown" || state.phase === "completed") && countdownSeconds(state.nextAvailableAt, currentTime) > 0;
-      };
-      if (enteredCompleted) {
-        completedSinceMount = true;
-        lastSuccessfulSyncAt = now();
-        renderLastSync();
-        startRelativeTimeTimer();
-      }
-      render();
-      if (state.phase === "cooldown" || state.phase === "completed") {
-        cooldownTimer = setInterval(() => {
-          render();
-          if (countdownSeconds(state.nextAvailableAt, now()) === 0 && cooldownTimer !== void 0) {
-            clearInterval(cooldownTimer);
-            cooldownTimer = void 0;
-          }
-        }, 1e3);
-      }
-      if (state.phase === "completed") {
-        autoCollapseTimer = setTimeout(() => toggle(false), 2500);
-      }
-      const needsConnect = state.phase === "disconnected" || state.errorCode === "CONNECT_REQUIRED" || state.errorCode === "TOKEN_EXPIRED" || state.errorCode === "RISK_REACCEPT_REQUIRED" || state.errorCode === "LUOGU_BINDING_INVALID_REMOVED";
-      primary.dataset.action = needsConnect ? "connect" : "sync";
-      primary.textContent = needsConnect ? "\u8FDE\u63A5 JUFE Algo" : "\u540C\u6B65";
-    };
-    update(state);
-    return {
-      host,
-      shadowRoot,
-      status,
-      toggle,
-      update,
-      showError: (message) => {
-        status.textContent = message;
-      },
-      settings: panelSettings,
-      destroy: () => {
-        destroyed = true;
-        if (cooldownTimer !== void 0) clearInterval(cooldownTimer);
-        if (autoCollapseTimer !== void 0) clearTimeout(autoCollapseTimer);
-        if (cardAnimationTimer !== void 0) clearTimeout(cardAnimationTimer);
-        if (snapTimer !== void 0) clearTimeout(snapTimer);
-        if (relativeTimeTimer !== void 0) clearInterval(relativeTimeTimer);
-        cooldownTimer = void 0;
-        autoCollapseTimer = void 0;
-        cardAnimationTimer = void 0;
-        snapTimer = void 0;
-        relativeTimeTimer = void 0;
-        options.document.defaultView?.removeEventListener("resize", handleResize);
-        host.remove();
-      }
-    };
-    function keepCardInViewport() {
-      card.style.removeProperty("--jufe-card-offset-y");
-      const rect = card.getBoundingClientRect();
-      const height = viewport().height;
-      const offsetY = clamp(0, 12 - rect.top, height - 12 - rect.bottom);
-      card.style.setProperty("--jufe-card-offset-y", `${offsetY}px`);
+    if (input.openerOrigin) query.set("origin", input.openerOrigin);
+    return base + AUTHORIZE_PAGE_PATH + "?" + query.toString();
+  }
+  function buildPopupFeatures(width = AUTHORIZE_POPUP_WIDTH, height = AUTHORIZE_POPUP_HEIGHT) {
+    const left = Math.max(0, Math.round((globalThis.screen?.width ?? width * 2) / 2 - width / 2));
+    const top = Math.max(0, Math.round((globalThis.screen?.height ?? height * 2) / 2 - height / 2));
+    return "popup=yes,width=" + width + ",height=" + height + ",left=" + left + ",top=" + top;
+  }
+  function isRecordValue(value) {
+    return typeof value === "object" && value !== null;
+  }
+  function normalizePluginPlatformName(value) {
+    if (typeof value !== "string") return null;
+    const text = value.trim().toUpperCase();
+    return text === "LUOGU" || text === "QOJ" ? text : null;
+  }
+  function evaluateAuthorizeMessage(input) {
+    const event = input.event ?? {};
+    const expectedOrigin = input.apiOrigin.trim().replace(/\/+$/, "");
+    if (typeof event.origin !== "string" || event.origin !== expectedOrigin) {
+      return { accept: false, reason: "origin_mismatch" };
     }
-  }
-  function restingTransform(side, offsetY, viewportWidth, width) {
-    const offsetX = side === "left" ? 0 : Math.max(0, viewportWidth - width);
-    return `translate3d(${offsetX}px, ${offsetY}px, 0)`;
-  }
-  function isPanelPosition(value) {
-    if (!value || typeof value !== "object") return false;
-    const position = value;
-    return (position.side === "left" || position.side === "right") && Number.isFinite(position.offsetY);
-  }
-  function isLegacyPanelPosition(value) {
-    if (!value || typeof value !== "object") return false;
-    const position = value;
-    return Number.isFinite(position.right) && Number.isFinite(position.bottom);
-  }
-  function capsuleStateDetails(state) {
-    if (state.phase === "starting" || state.phase === "syncing") return { token: "syncing", label: "\u6B63\u5728\u540C\u6B65", active: true };
-    if (state.phase === "completed") return { token: "completed", label: "\u540C\u6B65\u5B8C\u6210", active: false };
-    if (state.phase === "ready") return { token: "ready", label: "\u53EF\u4EE5\u540C\u6B65", active: false };
-    if (state.phase === "cooldown") return { token: "cooldown", label: "\u540C\u6B65\u51B7\u5374\u4E2D", active: false };
-    if (state.phase === "recoverable_error") return { token: "recoverable-error", label: "\u540C\u6B65\u53EF\u91CD\u8BD5", active: false };
-    if (state.phase === "blocking_error") return { token: "blocking-error", label: "\u540C\u6B65\u9700\u8981\u5904\u7406", active: false };
-    return { token: "disconnected", label: "\u672A\u8FDE\u63A5", active: false };
-  }
-  function formatRelativeTime(timestamp, now) {
-    const elapsed = Math.max(0, now - timestamp);
-    if (elapsed < 6e4) return "\u521A\u521A";
-    if (elapsed < 36e5) return `${Math.floor(elapsed / 6e4)} \u5206\u949F\u524D`;
-    if (elapsed < 864e5) return `${Math.floor(elapsed / 36e5)} \u5C0F\u65F6\u524D`;
-    return `${Math.floor(elapsed / 864e5)} \u5929\u524D`;
-  }
-  function clamp(value, minimum, maximum) {
-    return Math.min(maximum, Math.max(minimum, value));
-  }
-  function statusText(state, now, accountLabel = "\u6D1B\u8C37 UID") {
-    if (state.errorCode && state.phase !== "cooldown") return ERROR_COPY[state.errorCode];
-    switch (state.phase) {
-      case "disconnected":
-        return state.luoguUid ? `${accountLabel} ${state.luoguUid} \xB7 \u672A\u8FDE\u63A5 JUFE Algo` : "\u672A\u8FDE\u63A5 JUFE Algo";
-      case "ready":
-        return `${accountLabel} ${state.luoguUid ?? "-"} \xB7 \u5DF2\u8FDE\u63A5 JUFE Algo`;
-      case "starting":
-        return "\u6B63\u5728\u5F00\u59CB\u540C\u6B65";
-      case "syncing":
-        return `\u7B2C ${state.nextPage} \u9875 \xB7 \u5171 ${state.totalPages || "-"} \u9875 \xB7 \u65B0\u589E ${state.inserted}`;
-      case "completed":
-        return completionText(state, now);
-      case "cooldown":
-        return `\u8BF7\u7A0D\u540E\u518D\u540C\u6B65 \xB7 ${countdown(state.nextAvailableAt, now)}`;
-      case "recoverable_error":
-      case "blocking_error":
-        return state.errorCode ? ERROR_COPY[state.errorCode] : "\u540C\u6B65\u5931\u8D25";
-    }
-  }
-  function completionText(state, now) {
-    const remaining = countdownSeconds(state.nextAvailableAt, now);
-    return remaining > 0 ? `\u540C\u6B65\u5B8C\u6210 \xB7 \u65B0\u589E ${state.inserted} \xB7 ${formatCountdown(remaining)} \u540E\u53EF\u518D\u6B21\u540C\u6B65` : `\u540C\u6B65\u5B8C\u6210 \xB7 \u65B0\u589E ${state.inserted}`;
-  }
-  function countdown(timestamp, now) {
-    return formatCountdown(countdownSeconds(timestamp, now));
-  }
-  function formatCountdown(remaining) {
-    const minutes = Math.floor(remaining / 60).toString().padStart(2, "0");
-    const seconds = (remaining % 60).toString().padStart(2, "0");
-    return `${minutes}:${seconds}`;
-  }
-  function countdownSeconds(timestamp, now) {
-    return Math.max(0, Math.ceil(((timestamp === void 0 ? now : timestamp * 1e3) - now) / 1e3));
-  }
-  function element(document, tag, className, text2) {
-    const value = document.createElement(tag);
-    value.className = className;
-    if (text2 !== void 0) value.textContent = text2;
-    return value;
-  }
-  function button(document, text2, className) {
-    const value = document.createElement("button");
-    value.type = "button";
-    value.className = className;
-    value.textContent = text2;
-    return value;
-  }
-  function handleToggleKey(event, activate) {
-    if (event.key !== "Enter" && event.key !== " " && event.key !== "Spacebar") return;
-    event.preventDefault();
-    activate();
-  }
-
-  // src/gm-adapter.ts
-  var storedKeys = new Set(Object.values(STORAGE_KEYS));
-  function createGmAdapter(options) {
-    const pageOrigin = options.pageOrigin ?? options.document.location?.origin ?? "https://www.luogu.com.cn";
-    if (options.platform === "QOJ") {
-      if (pageOrigin !== "https://qoj.ac") throw new Error("Unsupported QOJ page origin");
-    } else if (pageOrigin !== "https://www.luogu.com.cn" && pageOrigin !== "https://luogu.com.cn") {
-      throw new Error("Unsupported Luogu page origin");
-    }
-    return {
-      kind: "userscript",
-      version: options.version ?? "0.1.0",
-      platform: options.platform ?? "LuoGu",
-      ...options.platform === "QOJ" ? {
-        getCurrentUserId: async () => parseCurrentQojUser(options.document.documentElement.outerHTML).username,
-        parseRecordPage: (html, parseOptions) => parseQojRecordPage(html, {
-          page: parseOptions.page,
-          requestedUrl: parseOptions.requestedUrl,
-          finalUrl: parseOptions.finalUrl,
-          expectedUsername: parseOptions.expectedUid
-        })
-      } : {},
-      storage: createGmStorage(options.gm),
-      transport: createGmTransport(options.gm),
-      luogu: {
-        getCurrentPageHtml: async () => options.document.documentElement.outerHTML,
-        fetchRecordPage: async (uid, page) => {
-          const requestedUrl = options.platform === "QOJ" ? `https://qoj.ac/submissions?submitter=${encodeURIComponent(uid)}&page=${page}` : `${pageOrigin}/record/list?user=${encodeURIComponent(uid)}&page=${page}`;
-          for (let attempt = 0; attempt < 3; attempt += 1) {
-            try {
-              if (options.platform === "QOJ") {
-                const result = await fetchQojInPage(options.document, requestedUrl, options.fetchInPage, options.gm);
-                if (result.status >= 200 && result.status < 300) {
-                  return { html: result.html, requestedUrl, finalUrl: result.finalUrl || requestedUrl };
-                }
-                if (attempt === 2 || result.status !== 408 && result.status < 500) {
-                  throw new LuoguParseError("QOJ_PAGE_UNAVAILABLE");
-                }
-              } else {
-                const response = await options.fetch(requestedUrl, { credentials: "include", redirect: "follow" });
-                if (response.ok || response.status === void 0) return { html: await response.text(), requestedUrl, finalUrl: response.url || requestedUrl };
-                if (attempt === 2 || response.status !== 408 && response.status < 500) {
-                  throw new LuoguParseError("LUOGU_PAGE_UNAVAILABLE");
-                }
-              }
-            } catch (error) {
-              if (error instanceof LuoguParseError || attempt === 2) {
-                throw error instanceof LuoguParseError ? error : new LuoguParseError(options.platform === "QOJ" ? "QOJ_PAGE_UNAVAILABLE" : "LUOGU_PAGE_UNAVAILABLE");
-              }
-            }
-            await (options.sleep ?? ((milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds))))(500 * (attempt + 1));
-          }
-          throw new LuoguParseError(options.platform === "QOJ" ? "QOJ_PAGE_UNAVAILABLE" : "LUOGU_PAGE_UNAVAILABLE");
-        }
+    if (!isRecordValue(event.data)) return { accept: false, reason: "invalid_payload" };
+    const data = event.data;
+    if (data.type === AUTHORIZE_MESSAGE_PKCE) {
+      const verifier = typeof data.code_verifier === "string" ? data.code_verifier : "";
+      if (!PKCE_VERIFIER_PATTERN.test(verifier)) return { accept: false, reason: "invalid_payload" };
+      const platform = normalizePluginPlatformName(data.platform);
+      if (input.expectedPlatform && platform && platform !== input.expectedPlatform) {
+        return { accept: false, reason: "platform_mismatch" };
       }
-    };
-  }
-  async function fetchQojInPage(document, url, fetchInPage, gm) {
-    const attempts = [];
-    if (fetchInPage) {
-      attempts.push(() => fetchInPage(url));
-    } else {
-      attempts.push(() => fetchQojPageInIframe(document, url));
-      if (pageScriptNonce(document)) attempts.push(() => fetchQojPageInDocument(document, url));
-      if (gm) attempts.push(() => fetchQojViaGm(gm, url));
+      return { accept: true, kind: "pkce", platform, verifier };
     }
+    if (data.type === AUTHORIZE_MESSAGE_CLAIM) {
+      const claimCode = typeof data.claim_code === "string" ? data.claim_code.trim() : "";
+      if (!CLAIM_CODE_PATTERN.test(claimCode)) return { accept: false, reason: "invalid_payload" };
+      const platform = normalizePluginPlatformName(data.platform);
+      if (input.expectedPlatform && platform && platform !== input.expectedPlatform) {
+        return { accept: false, reason: "platform_mismatch" };
+      }
+      const expiresAt = typeof data.expires_at === "string" ? data.expires_at : void 0;
+      return { accept: true, kind: "claim", platform, claimCode, expiresAt };
+    }
+    if (data.type === LEGACY_AUTHORIZED_MESSAGE) {
+      const state = typeof data.state === "string" ? data.state : "";
+      const code = typeof data.code === "string" ? data.code : "";
+      if (!state || !code) return { accept: false, reason: "invalid_payload" };
+      if (input.expectedState && state !== input.expectedState) {
+        return { accept: false, reason: "state_mismatch" };
+      }
+      return { accept: true, kind: "code", code, state };
+    }
+    if (data.type === LEGACY_DENIED_MESSAGE) {
+      const state = typeof data.state === "string" ? data.state : "";
+      const code = typeof data.code === "string" ? data.code : "";
+      if (!state) return { accept: false, reason: "invalid_payload" };
+      if (input.expectedState && state !== input.expectedState) {
+        return { accept: false, reason: "state_mismatch" };
+      }
+      return { accept: true, kind: "denied", code, state };
+    }
+    return { accept: false, reason: "invalid_payload" };
+  }
+  function isRetryableClaimError(error) {
+    if (!(error instanceof PluginApiError)) return false;
+    if (error.kind === "network" || error.kind === "timeout") return true;
+    if (error.kind === "rate-limited" || error.kind === "server") return true;
+    if (error.kind === "conflict") return error.code === "IDEMPOTENCY_IN_PROGRESS";
+    return false;
+  }
+  async function claimWithRetry(options) {
+    const sleep = options.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
+    const intervalMs = options.intervalMs ?? CLAIM_POLL_INTERVAL_MS;
+    const maxAttempts = Math.max(1, options.maxAttempts ?? CLAIM_POLL_MAX_ATTEMPTS);
     let lastError;
-    for (const attempt of attempts) {
+    for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+      options.onAttempt?.(attempt);
       try {
-        const result = await attempt();
-        if (isQojChallenge(result.html)) throw new Error("qoj challenge page");
-        return { status: result.status || 200, html: result.html, finalUrl: result.finalUrl || url };
+        return await options.client.claim({ claimCode: options.claimCode });
       } catch (error) {
         lastError = error;
+        if (!isRetryableClaimError(error) || attempt === maxAttempts) throw error;
+        await sleep(intervalMs);
       }
     }
-    throw lastError instanceof Error ? lastError : new Error("qoj page request failed");
+    throw lastError;
   }
-  function fetchQojPageInIframe(document, url, timeoutMs = 15e3) {
-    return new Promise((resolve, reject) => {
-      const iframe = document.createElement("iframe");
-      iframe.hidden = true;
-      iframe.setAttribute("aria-hidden", "true");
-      iframe.style.display = "none";
+  var CLAIM_CODE_PATTERN = new RegExp(
+    "^[A-Za-z0-9_-]{" + CLAIM_CODE_MIN_LENGTH + "," + CLAIM_CODE_MAX_LENGTH + "}$"
+  );
+  function createAuthorizationFlow(deps) {
+    const now = deps.now ?? (() => Date.now());
+    const originOf = deps.locationOrigin ?? (() => globalThis.location?.origin ?? "");
+    const openPopup = deps.openPopup ?? ((url, target, features) => {
+      globalThis.open?.(url, target, features);
+    });
+    const riskVersion = deps.riskVersion ?? PLUGIN_RISK_VERSION;
+    let pending = null;
+    let snapshot = {
+      phase: "idle",
+      platform: null,
+      message: "未连接：点「连接授权」打开授权页。"
+    };
+    const emit = (next) => {
+      snapshot = next;
+      deps.onChange?.(snapshot);
+      return snapshot;
+    };
+    const fail = (platform, error, errorCode) => {
+      const message = toUserMessage(error);
+      emit({ phase: "error", platform, message, errorCode });
+      return { ok: false, message };
+    };
+    const exchangePending = async () => {
+      if (!pending)
+        return fail(null, new Error("没有进行中的授权，请先点「连接授权」。"), "NO_PENDING");
+      const platform = pending.platform;
+      const code = pending.code ?? await claimPendingCode();
+      const verifier = pending.pageVerifier ?? pending.localVerifier;
+      if (!verifier) {
+        return fail(
+          platform,
+          new Error("没收到授权页的 PKCE 校验参数：请允许弹出窗口后重新点「连接授权」。"),
+          "PKCE_VERIFIER_MISSING"
+        );
+      }
+      emit({ phase: "exchanging", platform, message: "正在换取设备令牌…" });
+      try {
+        const response = await deps.client.exchangeToken({
+          code,
+          codeVerifier: verifier,
+          riskVersion: riskVersion || void 0
+        });
+        const token = {
+          token: response.token,
+          expiresAt: response.expires_at,
+          platform,
+          scope: response.scope,
+          savedAt: now()
+        };
+        deps.tokens.save(platform, token);
+        pending = null;
+        emit({
+          phase: "connected",
+          platform,
+          message: "已连接：本机保存了 90 天有效的同步凭据。",
+          expiresAt: token.expiresAt
+        });
+        return { ok: true, message: snapshot.message, token };
+      } catch (error) {
+        return fail(
+          platform,
+          error,
+          error instanceof PluginApiError ? error.code : "TOKEN_EXCHANGE_FAILED"
+        );
+      }
+    };
+    const claimPendingCode = async () => {
+      if (!pending) throw new Error("没有进行中的授权");
+      const claimCode = pending.claimCode;
+      if (!claimCode) throw new Error("还没有领取码：请把授权页上的领取码粘贴到插件面板。");
+      const response = await claimWithRetry({
+        client: deps.client,
+        claimCode,
+        sleep: deps.sleep,
+        intervalMs: deps.claimIntervalMs,
+        maxAttempts: deps.claimMaxAttempts
+      });
+      pending.code = response.plugin_code;
+      return response.plugin_code;
+    };
+    const flow = {
+      async begin(platform) {
+        emit({ phase: "awaiting-claim-code", platform, message: "正在打开授权页…" });
+        let pair;
+        try {
+          pair = await createPkcePair();
+        } catch (error) {
+          const result = fail(platform, error, "PKCE_UNAVAILABLE");
+          throw new Error(result.message, { cause: error });
+        }
+        const state = createAuthorizeState();
+        const url = buildAuthorizeUrl({
+          apiOrigin: deps.apiOrigin,
+          platform,
+          state,
+          codeChallenge: pair.challenge,
+          clientVersion: deps.clientVersion,
+          openerOrigin: originOf()
+        });
+        pending = {
+          platform,
+          state,
+          localVerifier: pair.verifier,
+          openedAt: now()
+        };
+        const target = "jufe-authorize-" + Math.random().toString(36).slice(2, 10);
+        try {
+          openPopup(url, target, buildPopupFeatures());
+        } catch {
+        }
+        emit({
+          phase: "awaiting-claim-code",
+          platform,
+          message: "已打开授权页：在网页上点「发起授权」，再把领取码粘贴到插件面板。"
+        });
+        return { authorizationUrl: url, state };
+      },
+      acceptMessage(event) {
+        const verdict = evaluateAuthorizeMessage({
+          event,
+          apiOrigin: deps.apiOrigin,
+          expectedState: pending?.state,
+          expectedPlatform: pending?.platform ?? null
+        });
+        if (!verdict.accept) return verdict;
+        if (!pending) {
+          return { accept: false, reason: "state_mismatch" };
+        }
+        if (verdict.kind === "pkce") {
+          pending.pageVerifier = verdict.verifier;
+          emit({
+            phase: "awaiting-claim-code",
+            platform: pending.platform,
+            message: "已收到授权页的校验参数，请粘贴领取码。"
+          });
+          return verdict;
+        }
+        if (verdict.kind === "claim") {
+          pending.claimCode = verdict.claimCode;
+          emit({
+            phase: "claiming",
+            platform: pending.platform,
+            message: "已收到授权页的领取码，正在领取授权码…"
+          });
+          void flow.submitClaimCode(verdict.claimCode, pending.platform);
+          return verdict;
+        }
+        if (verdict.kind === "code") {
+          pending.code = verdict.code;
+          emit({
+            phase: "exchanging",
+            platform: pending.platform,
+            message: "已收到授权码，正在换取设备令牌…"
+          });
+          void exchangePending();
+          return verdict;
+        }
+        pending = null;
+        emit({
+          phase: "error",
+          platform: snapshot.platform,
+          message: "授权被取消" + (verdict.code ? "（" + verdict.code + "）" : "") + "。",
+          errorCode: verdict.code || "USER_CANCELLED"
+        });
+        return verdict;
+      },
+      async submitClaimCode(claimCode, platform) {
+        const trimmed = String(claimCode ?? "").trim();
+        if (!CLAIM_CODE_PATTERN.test(trimmed)) {
+          emit({
+            phase: "error",
+            platform: pending?.platform ?? platform ?? snapshot.platform,
+            message: "领取码格式不对：应为 16~128 位字母/数字/下划线/短横线。",
+            errorCode: "INVALID_CLAIM_CODE"
+          });
+          return { ok: false, message: snapshot.message };
+        }
+        if (!pending) {
+          if (!platform) {
+            emit({
+              phase: "error",
+              platform: null,
+              message: "请先选择平台并点「连接授权」，再粘贴领取码。",
+              errorCode: "NO_PENDING"
+            });
+            return { ok: false, message: snapshot.message };
+          }
+          emit({ phase: "claiming", platform, message: "正在领取授权码…" });
+          pending = {
+            platform,
+            state: "",
+            localVerifier: "",
+            claimCode: trimmed,
+            openedAt: now()
+          };
+        } else {
+          pending.claimCode = trimmed;
+          emit({ phase: "claiming", platform: pending.platform, message: "正在领取授权码…" });
+        }
+        try {
+          await claimPendingCode();
+        } catch (error) {
+          return fail(
+            pending.platform,
+            error,
+            error instanceof PluginApiError ? error.code : "CLAIM_FAILED"
+          );
+        }
+        return exchangePending();
+      },
+      forget(platform) {
+        deps.tokens.clear(platform);
+        if (pending && pending.platform === platform) pending = null;
+        emit({
+          phase: "idle",
+          platform,
+          message: "已在本机忘记授权。要彻底撤销，请到网页「插件授权」页撤销该设备。"
+        });
+      },
+      token(platform) {
+        const stored = deps.tokens.load(platform);
+        if (!stored) return null;
+        const expiresAt = Date.parse(stored.expiresAt);
+        if (!Number.isFinite(expiresAt) || expiresAt <= now()) {
+          deps.tokens.clear(platform);
+          return null;
+        }
+        return stored;
+      },
+      snapshot() {
+        return snapshot;
+      }
+    };
+    const platformHint = snapshot.platform;
+    if (!platformHint) {
+      for (const platform of ["LUOGU", "QOJ"]) {
+        const stored = flow.token(platform);
+        if (stored) {
+          snapshot = {
+            phase: "connected",
+            platform,
+            message: "已连接：本机有有效的同步凭据。",
+            expiresAt: stored.expiresAt
+          };
+          break;
+        }
+      }
+    }
+    return flow;
+  }
+
+  // packages/userscript/src/gm.ts
+  function resolveGmGlobals(scope = globalThis) {
+    const candidate = scope ?? {};
+    const globals = {};
+    if (typeof candidate.GM_getValue === "function") {
+      globals.getValue = candidate.GM_getValue;
+    }
+    if (typeof candidate.GM_setValue === "function") {
+      globals.setValue = candidate.GM_setValue;
+    }
+    if (typeof candidate.GM_deleteValue === "function") {
+      globals.deleteValue = candidate.GM_deleteValue;
+    }
+    if (typeof candidate.GM_xmlhttpRequest === "function") {
+      globals.xmlHttpRequest = candidate.GM_xmlhttpRequest;
+    }
+    return globals;
+  }
+  function createMemoryStore(initial) {
+    const map = new Map(Object.entries(initial ?? {}));
+    return {
+      persistent: false,
+      get: (key) => map.get(key),
+      set: (key, value) => {
+        map.set(key, value);
+      },
+      remove: (key) => {
+        map.delete(key);
+      }
+    };
+  }
+  function createKeyValueStore(gm) {
+    if (!gm.getValue || !gm.setValue || !gm.deleteValue) return createMemoryStore();
+    return {
+      persistent: true,
+      get: (key) => {
+        try {
+          return gm.getValue?.(key, void 0);
+        } catch {
+          return void 0;
+        }
+      },
+      set: (key, value) => {
+        try {
+          gm.setValue?.(key, value);
+        } catch {
+        }
+      },
+      remove: (key) => {
+        try {
+          gm.deleteValue?.(key);
+        } catch {
+        }
+      }
+    };
+  }
+  function tokenStorageKey(apiOrigin, platform) {
+    return "jufe-algo.token." + normalizeOriginKey(apiOrigin) + "." + platform;
+  }
+  function normalizeOriginKey(apiOrigin) {
+    return apiOrigin.trim().replace(/\/+$/, "");
+  }
+  function isTokenExpired(token, now = Date.now()) {
+    const expiresAt = Date.parse(token.expiresAt);
+    if (!Number.isFinite(expiresAt)) return true;
+    return expiresAt <= now;
+  }
+  function readStoredToken(raw, platform) {
+    let value = raw;
+    if (typeof raw === "string") {
+      try {
+        value = JSON.parse(raw);
+      } catch {
+        return null;
+      }
+    }
+    if (!value || typeof value !== "object") return null;
+    const record = value;
+    const token = typeof record.token === "string" ? record.token : "";
+    const expiresAt = typeof record.expiresAt === "string" ? record.expiresAt : "";
+    if (!token || !expiresAt) return null;
+    return {
+      token,
+      expiresAt,
+      platform,
+      scope: typeof record.scope === "string" ? record.scope : void 0,
+      savedAt: typeof record.savedAt === "number" ? record.savedAt : 0
+    };
+  }
+  function createTokenStore(store, apiOrigin) {
+    const key = (platform) => tokenStorageKey(apiOrigin, platform);
+    return {
+      load: (platform) => readStoredToken(store.get(key(platform)), platform),
+      save: (platform, token) => store.set(key(platform), token),
+      clear: (platform) => store.remove(key(platform)),
+      clearAll: () => {
+        store.remove(key("LUOGU"));
+        store.remove(key("QOJ"));
+      }
+    };
+  }
+  function parseResponseHeaders(raw) {
+    const headers = {};
+    if (!raw) return headers;
+    for (const line of raw.split(/\r?\n/)) {
+      const index = line.indexOf(":");
+      if (index <= 0) continue;
+      const name = line.slice(0, index).trim().toLowerCase();
+      const value = line.slice(index + 1).trim();
+      if (name) headers[name] = value;
+    }
+    return headers;
+  }
+  function abortError(message = "请求已取消") {
+    const error = new Error(message);
+    error.name = "AbortError";
+    return error;
+  }
+  function normalizeRequestHeaders(headers) {
+    if (!headers) return {};
+    if (typeof Headers !== "undefined" && headers instanceof Headers) {
+      const record2 = {};
+      headers.forEach((value, name) => {
+        record2[name.toLowerCase()] = value;
+      });
+      return record2;
+    }
+    if (Array.isArray(headers)) {
+      const record2 = {};
+      for (const [name, value] of headers) record2[String(name).toLowerCase()] = String(value);
+      return record2;
+    }
+    const record = {};
+    for (const [name, value] of Object.entries(headers)) {
+      record[name.toLowerCase()] = String(value);
+    }
+    return record;
+  }
+  function toFetchResponse(response) {
+    const headers = parseResponseHeaders(response.responseHeaders);
+    const text = typeof response.responseText === "string" ? response.responseText : "";
+    return {
+      ok: response.status >= 200 && response.status < 300,
+      status: response.status,
+      statusText: response.statusText ?? "",
+      headers: {
+        get: (name) => headers[name.toLowerCase()] ?? null
+      },
+      text: async () => text,
+      json: async () => JSON.parse(text)
+    };
+  }
+  function createGmFetch(xmlHttpRequest, defaultTimeoutMs = 15e3) {
+    return (url, init) => new Promise((resolve, reject) => {
+      const signal = init.signal;
+      if (signal?.aborted) {
+        reject(abortError());
+        return;
+      }
+      const headers = normalizeRequestHeaders(init.headers);
       let settled = false;
-      const cleanup = () => {
-        if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
+      let handle;
+      const onAbort = () => {
+        handle?.abort?.();
+        finish(() => reject(abortError()));
       };
       const finish = (fn) => {
         if (settled) return;
         settled = true;
-        clearTimeout(timer);
+        signal?.removeEventListener("abort", onAbort);
         fn();
       };
-      const timer = setTimeout(() => finish(() => {
-        cleanup();
-        reject(new Error("qoj page request timed out"));
-      }), timeoutMs);
-      iframe.addEventListener("load", () => {
-        let href = "";
-        try {
-          href = iframe.contentWindow?.location?.href ?? "";
-        } catch {
-          href = "";
-        }
-        if (!href.startsWith("https://qoj.ac/")) return;
-        finish(() => {
-          try {
-            const html = iframe.contentDocument?.documentElement?.outerHTML ?? "";
-            cleanup();
-            if (!html) reject(new Error("qoj page request failed"));
-            else resolve({ status: 200, html, finalUrl: href });
-          } catch (error) {
-            cleanup();
-            reject(error instanceof Error ? error : new Error("qoj page request failed"));
-          }
+      signal?.addEventListener("abort", onAbort, { once: true });
+      try {
+        handle = xmlHttpRequest({
+          method: (init.method ?? "GET").toUpperCase(),
+          url,
+          headers,
+          data: typeof init.body === "string" ? init.body : void 0,
+          timeout: defaultTimeoutMs,
+          anonymous: true,
+          onload: (response) => finish(() => resolve(toFetchResponse(response))),
+          onerror: () => finish(() => reject(new Error("GM_xmlhttpRequest 网络错误（无法连接服务器）"))),
+          ontimeout: () => finish(() => reject(abortError("请求超时"))),
+          onabort: () => finish(() => reject(abortError()))
         });
-      });
-      iframe.addEventListener("error", () => finish(() => {
-        cleanup();
-        reject(new Error("qoj page request failed"));
-      }));
-      iframe.src = url;
-      document.documentElement.appendChild(iframe);
+      } catch (error) {
+        finish(() => reject(error));
+      }
     });
   }
-  function fetchQojViaGm(gm, url, timeoutMs = 2e4) {
-    if (!gm) return Promise.reject(new Error("qoj page request unavailable"));
-    return new Promise((resolve, reject) => {
-      let settled = false;
-      const timer = setTimeout(() => {
-        if (settled) return;
-        settled = true;
-        reject(new Error("qoj page request timed out"));
-      }, timeoutMs);
-      const done = (fn) => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        fn();
-      };
-      gm.xmlHttpRequest({
-        method: "GET",
-        url,
-        headers: { Accept: "text/html" },
-        anonymous: false,
-        onload: (response) => done(() => resolve({
-          status: response.status || 200,
-          html: response.responseText,
-          finalUrl: url
-        })),
-        onerror: () => done(() => reject(new Error("qoj page request failed"))),
-        ontimeout: () => done(() => reject(new Error("qoj page request timed out")))
-      });
-    });
-  }
-  function fetchQojPageInDocument(document, url, timeoutMs = 2e4) {
-    return new Promise((resolve, reject) => {
-      const id = `jufe-qoj-${Math.random().toString(36).slice(2)}`;
-      const holder = document.createElement("textarea");
-      holder.id = id;
-      holder.hidden = true;
-      document.documentElement.appendChild(holder);
-      const script = document.createElement("script");
-      const nonce = pageScriptNonce(document);
-      if (nonce) script.nonce = nonce;
-      script.textContent = `fetch(${JSON.stringify(url)},{credentials:"include",redirect:"follow"}).then(async(response)=>{const holder=document.getElementById(${JSON.stringify(id)});if(!holder)return;holder.value=await response.text();holder.dataset.status=String(response.status);holder.dataset.finalUrl=response.url;holder.dataset.done="1";}).catch((error)=>{const holder=document.getElementById(${JSON.stringify(id)});if(!holder)return;holder.dataset.error=String(error);holder.dataset.done="1";});`;
-      document.documentElement.appendChild(script);
-      script.remove();
-      const started = Date.now();
-      const timer = setInterval(() => {
-        if (holder.dataset.done === "1") {
-          clearInterval(timer);
-          const error = holder.dataset.error;
-          const status = Number(holder.dataset.status || "0");
-          const html = holder.value;
-          const finalUrl = holder.dataset.finalUrl || url;
-          holder.remove();
-          if (error) reject(new Error(error));
-          else resolve({ status, html, finalUrl });
-          return;
-        }
-        if (Date.now() - started > timeoutMs) {
-          clearInterval(timer);
-          holder.remove();
-          reject(new Error("qoj page request timed out"));
-        }
-      }, 50);
-    });
-  }
-  function pageScriptNonce(document) {
-    const reference = document.querySelector("script[nonce]");
-    if (!reference) return void 0;
-    return reference.nonce || reference.getAttribute("nonce") || void 0;
-  }
-  function createGmStorage(gm) {
-    return {
-      get: async (key) => {
-        requireStoredKey(key);
-        return gm.getValue(key);
-      },
-      set: async (key, value) => {
-        requireStoredKey(key);
-        gm.setValue(key, value);
-      },
-      remove: async (key) => {
-        requireStoredKey(key);
-        gm.deleteValue(key);
-      }
-    };
-  }
-  function createGmTransport(gm) {
-    return {
-      request: (request) => new Promise((resolve, reject) => {
-        if (new URL(request.url).origin !== JUFE_AUTH_ORIGIN) {
-          reject(new Error("JUFE Algo transport only permits the configured origin"));
-          return;
-        }
-        try {
-          gm.xmlHttpRequest({
-            method: request.method,
-            url: request.url,
-            headers: request.headers,
-            ...request.body === void 0 ? {} : { data: request.body },
-            anonymous: true,
-            onload: (response) => resolve({ status: response.status, body: parseResponse(response.responseText) }),
-            onerror: () => reject(new Error("GM request failed")),
-            ontimeout: () => reject(new Error("GM request timed out"))
-          });
-        } catch (error) {
-          reject(error);
-        }
-      })
-    };
-  }
-  var USERSCRIPT_UPDATE_URL = "https://47.98.117.254/userscript/jufe-algo-sync.meta.js";
-  var USERSCRIPT_DOWNLOAD_URL = "https://47.98.117.254/userscript/jufe-algo-sync.user.js";
-  function checkUserscriptUpdate(gm, currentVersion, now = Date.now) {
-    return new Promise((resolve, reject) => {
-      gm.xmlHttpRequest({
-        method: "GET",
-        url: `${USERSCRIPT_UPDATE_URL}?t=${now()}`,
-        headers: { Accept: "text/plain" },
-        anonymous: true,
-        onload: (response) => {
-          try {
-            if (response.status < 200 || response.status >= 300) throw new Error("update request failed");
-            const match = /@version\s+(\d+\.\d+\.\d+)/.exec(String(response.responseText || ""));
-            if (!match) throw new Error("invalid update response");
-            const version = match[1];
-            resolve(compareVersions(version, currentVersion) > 0 ? { kind: "update", version, downloadUrl: USERSCRIPT_DOWNLOAD_URL } : { kind: "latest", version: currentVersion });
-          } catch (error) {
-            reject(error);
-          }
-        },
-        onerror: () => reject(new Error("update request failed")),
-        ontimeout: () => reject(new Error("update request timed out"))
-      });
-    });
-  }
-  function compareVersions(left, right) {
-    const a = left.split(".").map(Number);
-    const b = right.split(".").map(Number);
-    for (let index = 0; index < 3; index += 1) {
-      if (a[index] !== b[index]) return (a[index] ?? 0) - (b[index] ?? 0);
-    }
-    return 0;
-  }
-  // F9：授权码领取轮询参数（postMessage 收不到时的兜底；谁先到用谁，settleAttempt 去重）。
-  var AUTHORIZE_POLL_INTERVAL_MS = 1500;
-  var AUTHORIZE_POLL_BACKOFF_MS = 3000;
-  var AUTHORIZE_POLL_TIMEOUT_MS = 120000;
-  var AUTHORIZE_POLL_MAX_ATTEMPTS = 60;
-  function createGmAuthorization(options) {
-    let removeListener;
-    let currentAttempt;
-    // 一次连接只允许结算一次：postMessage 快路径与轮询可能同时到达，避免重复换 token。
-    const settleAttempt = (attempt) => {
-      if (!attempt || attempt.settled) return false;
-      attempt.settled = true;
-      attempt.polling?.stop();
-      attempt.polling = void 0;
-      return true;
-    };
-    const finishWithCode = (code) => {
-      const attempt = currentAttempt;
-      if (!attempt || !settleAttempt(attempt)) return;
-      void exchange(code, attempt.pending);
-    };
-    const failAttempt = (message) => {
-      const attempt = currentAttempt;
-      if (!attempt || !settleAttempt(attempt)) return;
-      void clearPendingAuthorization();
-      reportError(message);
-    };
-    const startClaimCodePolling = (attempt) => {
-      const api = new LuoguSyncApi(options.transport);
-      let stopped = false;
-      let attempts = 0;
-      let closedGrace = 0;
-      let timer = void 0;
-      const deadline = Date.now() + AUTHORIZE_POLL_TIMEOUT_MS;
-      const stop = () => {
-        stopped = true;
-        if (timer !== void 0) options.window.clearTimeout(timer);
-        timer = void 0;
-      };
-      const schedule = (delay) => {
-        if (stopped || attempt.settled) return;
-        timer = options.window.setTimeout(tick, delay);
-      };
-      const tick = async () => {
-        timer = void 0;
-        if (stopped || attempt.settled) return;
-        if (Date.now() >= deadline || attempts >= AUTHORIZE_POLL_MAX_ATTEMPTS) {
-          failAttempt("授权超时，请重试");
-          return;
-        }
-        if (attempt.popup.closed) {
-          // 弹窗已关闭：再给 2 次轮询机会（用户可能刚确认，授权码仍在写入 Redis）。
-          if (closedGrace < 2) {
-            closedGrace += 1;
-            schedule(AUTHORIZE_POLL_INTERVAL_MS);
-            return;
-          }
-          failAttempt("已取消或授权未完成，请重试");
-          return;
-        }
-        attempts += 1;
-        let delay = AUTHORIZE_POLL_INTERVAL_MS;
-        try {
-          const code = await api.claimCode(attempt.pending.state);
-          if (stopped || attempt.settled) return;
-          if (code) {
-            finishWithCode(code);
-            return;
-          }
-        } catch (error) {
-          // 400 INVALID_STATE：state 非法说明本次连接状态已坏，立即停止并提示重新连接。
-          if (error instanceof SyncApiError && error.status === 400) {
-            failAttempt("连接状态已失效，请重新连接 JUFE Algo。");
-            return;
-          }
-          // 其余（网络错误 / 429 CLAIM_RATE_LIMITED / 5xx）：退避后重试，不打断 postMessage 快路径。
-          delay = AUTHORIZE_POLL_BACKOFF_MS;
-        }
-        schedule(delay);
-      };
-      schedule(AUTHORIZE_POLL_INTERVAL_MS);
-      return { stop };
-    };
-    const installReceiver = (pending, popup) => {
-      removeListener?.();
-      currentAttempt?.polling?.stop();
-      const attempt = { pending, popup, settled: false, polling: void 0 };
-      currentAttempt = attempt;
-      const receive = createAuthorizationMessageReceiver({
-        expectedState: pending.state,
-        expectedSource: popup,
-        accept: (message) => {
-          finishWithCode(message.code);
-        }
-      });
-      const listener = (event) => {
-        if (receive(event)) return;
-        // F7：denied 同样只要求 origin 精确 + state 匹配；event.source 不再硬校验。
-        if (event.origin !== JUFE_AUTH_ORIGIN) return;
-        const denied = event.data;
-        if (!denied || typeof denied !== "object" || denied.type !== "jufe.sync.denied" || denied.state !== pending.state) return;
-        failAttempt(denied.code === "USER_CANCELLED" ? "已取消授权" : "授权未完成，请重新连接 JUFE Algo。");
-      };
-      options.window.addEventListener("message", listener);
-      removeListener = () => options.window.removeEventListener("message", listener);
-      // postMessage 仍为快路径；同时开始轮询兜底（先到先用，settleAttempt 去重）。
-      attempt.polling = startClaimCodePolling(attempt);
-    };
-    const exchange = async (code, pending) => {
-      try {
-        const exchanged = await new LuoguSyncApi(options.transport).exchangeToken({
-          code,
-          verifier: pending.verifier,
-          state: pending.state,
-          scope: "oj.sync"
-        });
-        const authorization = {
-          deviceToken: exchanged.deviceToken,
-          luoguUid: pending.luoguUid,
-          expiresAt: exchanged.expiresAt,
-          riskVersion: RISK_VERSION,
-          clientVersion: options.clientVersion
-        };
-        await options.storage.set(STORAGE_KEYS.sharedAuthorization, authorization);
-        await options.storage.set(platformStorageKey(pending.platform, "authorization"), authorization);
-        await options.storage.set(platformStorageKey(pending.platform === "QOJ" ? "LuoGu" : "QOJ", "authorization"), authorization);
-      } catch {
-        await clearPendingAuthorization();
-        reportError("\u6388\u6743\u672A\u5B8C\u6210\uFF0C\u8BF7\u91CD\u65B0\u8FDE\u63A5 JUFE Algo\u3002");
-        return;
-      }
-      await clearPendingAuthorization();
-      try {
-        await options.onAuthorized();
-      } catch {
-        reportError("\u5DF2\u8FDE\u63A5 JUFE Algo\uFF0C\u8BF7\u5237\u65B0\u9875\u9762\u540E\u91CD\u8BD5\u540C\u6B65\u3002");
-      }
-    };
-    const reportError = (message) => options.onError?.(message);
-    const clearPendingAuthorization = async () => {
-      try {
-        await options.storage.remove(platformStorageKey(options.platform, "pendingAuthorization"));
-      } catch {
-      }
-      removeListener?.();
-      removeListener = void 0;
-    };
-    const openPopup = () => {
-      // F7：固定 window name 会复用旧弹窗（opener 可能指向已刷新的旧页面），每次用唯一名字保证新窗口。
-      const popupName = "jufe-authorize-" + Math.random().toString(36).slice(2, 10);
-      const popup = options.window.open("about:blank", popupName, "popup=yes,width=520,height=720");
-      if (!popup) {
-        reportError("\u65E0\u6CD5\u6253\u5F00\u6388\u6743\u7A97\u53E3\u3002\u8BF7\u5141\u8BB8\u5F39\u7A97\u540E\u91CD\u65B0\u8FDE\u63A5 JUFE Algo\u3002");
-        return void 0;
-      }
-      return popup;
-    };
-    const continueConnect = async (popup, luoguUid) => {
-      try {
-        const platform = options.platform ?? "LuoGu";
-        if (platform === "QOJ" ? !/^[A-Za-z0-9_]{1,64}$/.test(luoguUid) : !/^[1-9]\d*$/.test(luoguUid)) {
-          throw new Error("invalid OJ account");
-        }
-        const pkce = await (options.createPkce ?? createPkce)();
-        const pending = {
-          state: (options.createState ?? createRandomState)(),
-          verifier: pkce.verifier,
-          luoguUid,
-          platform
-        };
-        await options.storage.set(platformStorageKey(platform, "pendingAuthorization"), pending);
-        installReceiver(pending, popup);
-        const query = new URLSearchParams({
-          state: pending.state,
-          code_challenge: pkce.challenge,
-          code_challenge_method: "S256",
-          oj_uid: pending.luoguUid,
-          client_kind: "userscript",
-          client_version: options.clientVersion,
-          risk_version: RISK_VERSION,
-          scope: "oj.sync",
-          platform: pending.platform ?? "LuoGu",
-          // 授权页据此计算 postMessage 的 targetOrigin（接收方 = 当前洛谷/QOJ 页面）。
-          origin: options.window.location.origin
-        });
-        popup.location.href = `${DEFAULT_API_BASE}/plugin/sync/authorize?${query}`;
-      } catch {
-        popup.close();
-        reportError(options.platform === "QOJ" ? "\u65E0\u6CD5\u8FDE\u63A5 JUFE Algo\u3002\u8BF7\u786E\u8BA4\u5DF2\u767B\u5F55 QOJ \u540E\u91CD\u65B0\u8FDE\u63A5\u3002" : "\u65E0\u6CD5\u8FDE\u63A5 JUFE Algo\u3002\u8BF7\u786E\u8BA4\u5DF2\u767B\u5F55\u6D1B\u8C37\u540E\u91CD\u65B0\u8FDE\u63A5\u3002");
-      }
-    };
-    return {
-      connect: async (luoguUid) => {
-        const popup = openPopup();
-        if (popup) await continueConnect(popup, luoguUid);
-      },
-      connectFromUserGesture: async (resolveLuoguUid) => {
-        const popup = openPopup();
-        if (!popup) return;
-        try {
-          await continueConnect(popup, await resolveLuoguUid());
-        } catch {
-          popup.close();
-          reportError(options.platform === "QOJ" ? "\u8BF7\u5148\u767B\u5F55 QOJ \u540E\u91CD\u65B0\u8FDE\u63A5 JUFE Algo\u3002" : "\u8BF7\u5148\u767B\u5F55\u6D1B\u8C37\u540E\u91CD\u65B0\u8FDE\u63A5 JUFE Algo\u3002");
-        }
-      },
-      resumePending: async () => {
-        await options.storage.remove(platformStorageKey(options.platform, "pendingAuthorization"));
-      },
-      destroy: () => {
-        if (currentAttempt) settleAttempt(currentAttempt);
-        removeListener?.();
-        removeListener = void 0;
-        currentAttempt = void 0;
-      }
-    };
-  }
-  async function currentLuoguUid(adapter) {
-    // D14：UID 只从页面解析，不回退读 Cookie；解析失败按「请先登录洛谷」提示。
-    return parseCurrentLuoguUser(await adapter.luogu.getCurrentPageHtml()).uid;
-  }
-  function requireStoredKey(key) {
-    if (!storedKeys.has(key)) throw new Error("unsupported GM storage key");
-  }
-  function parseResponse(responseText) {
-    try {
-      return JSON.parse(responseText);
-    } catch {
-      return responseText;
-    }
+  function resolveFetchImpl(gm, fallbackTimeoutMs = 15e3) {
+    if (gm.xmlHttpRequest) return createGmFetch(gm.xmlHttpRequest, fallbackTimeoutMs);
+    const globalFetch = globalThis.fetch;
+    if (typeof globalFetch === "function") return globalFetch.bind(globalThis);
+    throw new Error("当前环境没有可用的网络能力（既没有 GM_xmlhttpRequest 也没有 fetch）");
   }
 
-  // src/version.ts
-  var CLIENT_VERSION = "0.1.5";
-
-  // src/main.ts
-  function initializeUserscript(runner) {
-    return runner.initialize();
-  }
-  async function mountUserscript(options = {}) {
-    const document = options.document ?? globalThis.document;
-    const window2 = options.window ?? globalThis.window;
-    const platform = detectPlatform(window2.location);
-    if (!platform) return;
-    const gm = options.gm ?? browserGmApi();
-    const adapter = createGmAdapter({
-      gm,
-      document,
-      fetch: options.fetch ?? globalThis.fetch,
-      version: CLIENT_VERSION,
-      platform
-    });
-    let panel;
-    const runner = new LuoguSyncRunner(adapter, {
-      clientVersion: CLIENT_VERSION,
-      platform,
-      onState: (state) => panel.update(state),
-      confirmUidMismatch: async (loggedInUid, remoteUid) => window2.confirm(
-        platform === "QOJ" ? `\u5F53\u524D\u767B\u5F55 QOJ \u7528\u6237 ${loggedInUid} \u4E0E\u5DF2\u6388\u6743\u7528\u6237 ${remoteUid} \u4E0D\u4E00\u81F4\uFF0C\u5C06\u4EE5\u5DF2\u6388\u6743\u7528\u6237 ${remoteUid} \u4E3A\u51C6\u3002\u662F\u5426\u7EE7\u7EED\uFF1F` : `\u5F53\u524D\u767B\u5F55\u6D1B\u8C37 UID ${loggedInUid} \u4E0E JUFE Algo \u7ED1\u5B9A UID ${remoteUid} \u4E0D\u4E00\u81F4\uFF0C\u5C06\u4EE5 JUFE Algo \u7ED1\u5B9A UID ${remoteUid} \u4E3A\u51C6\u3002\u662F\u5426\u7EE7\u7EED\uFF1F`
-      )
-    });
-    const authorization = createGmAuthorization({
-      gm,
-      storage: adapter.storage,
-      transport: adapter.transport,
-      window: window2,
-      clientVersion: CLIENT_VERSION,
-      platform,
-      onAuthorized: () => initializeUserscript(runner).then(() => void 0),
-      onError: (message) => panel.showError(message)
-    });
-    const beginSync = async () => {
-      await runner.start();
-    };
-    panel = mountFloatingPanel({
-      document,
-      position: {
-        get: () => adapter.storage.get(STORAGE_KEYS.panelPosition),
-        set: (position) => adapter.storage.set(STORAGE_KEYS.panelPosition, position)
-      },
-      settings: {
-        get: (key) => adapter.storage.get(key),
-        set: (key, value) => {
-          void adapter.storage.set(key, value);
-        }
-      },
-      accountLabel: platform === "QOJ" ? "QOJ \u7528\u6237" : "\u6D1B\u8C37 UID",
-      onConnect: () => {
-        void authorization.connectFromUserGesture(() => currentAccount(adapter, platform));
-      },
-      onSync: () => {
-        void beginSync();
-      },
-      onCheckUpdate: async () => {
-        const popup = window2.open("about:blank", "jufe-luogu-update", "popup,width=520,height=720");
-        try {
-          const result = await checkUserscriptUpdate(gm, CLIENT_VERSION);
-          if (result.kind === "latest") {
-            popup?.close();
-            return `\u5F53\u524D\u5DF2\u662F\u6700\u65B0\u7248\u672C v${result.version}`;
-          }
-          if (!popup) return `\u53D1\u73B0\u65B0\u7248\u672C v${result.version}\uFF0C\u8BF7\u5141\u8BB8\u5F39\u7A97\u540E\u518D\u68C0\u67E5`;
-          popup.location.href = result.downloadUrl;
-          return `\u53D1\u73B0\u65B0\u7248\u672C v${result.version}\uFF0C\u5DF2\u6253\u5F00\u5B89\u88C5\u9875`;
-        } catch {
-          popup?.close();
-          return "\u68C0\u67E5\u66F4\u65B0\u5931\u8D25\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5";
-        }
-      }
-    });
-    await authorization.resumePending();
-    await initializeUserscript(runner);
-    panel.update(runner.state);
-    try {
-      if (!(await adapter.storage.get(STORAGE_KEYS.migrationOldScriptWarned))) {
-        window2.alert("JUFE Algo 同步插件已启用。\n如果你之前安装过 JUFE Algo 同步脚本，请先在 Tampermonkey 中删除旧脚本，避免两个脚本重复同步。");
-        await adapter.storage.set(STORAGE_KEYS.migrationOldScriptWarned, true);
-      }
-    } catch {
+  // packages/userscript/src/ojpages.ts
+  var OjPageError = class extends Error {
+    constructor(code, message) {
+      super(message);
+      __publicField(this, "code");
+      this.name = "OjPageError";
+      this.code = code;
     }
-    if (platform === "QOJ" && await adapter.storage.get(STORAGE_KEYS.qojPendingSync)) {
-      await adapter.storage.remove(STORAGE_KEYS.qojPendingSync);
-      await runner.start();
-      panel.update(runner.state);
-    }
-    let autoSyncTimer;
-    const maybeAutoSync = async () => {
-      if (runner.state.phase === "starting" || runner.state.phase === "syncing") return;
-      const hours = normalizeAutoSyncHours(await adapter.storage.get(STORAGE_KEYS.autoSyncHours));
-      const last = await adapter.storage.get(platformStorageKey(platform, "lastSuccessfulSyncAt"));
-      if (typeof last !== "undefined" && typeof last !== "number") return;
-      if (shouldAutoSync({ hours, lastSuccessfulSyncAt: last, now: Date.now() })) await runner.start();
-    };
-    await maybeAutoSync();
-    autoSyncTimer = window2.setInterval(() => {
-      void maybeAutoSync();
-    }, 6e4);
-    window2.addEventListener("pagehide", () => {
-      if (autoSyncTimer !== void 0) window2.clearInterval(autoSyncTimer);
-    }, { once: true });
+  };
+  var OJ_ORIGINS = {
+    LUOGU: ["https://www.luogu.com.cn", "https://luogu.com.cn"],
+    QOJ: ["https://qoj.ac"]
+  };
+  var OJ_MAX_PAGES = {
+    LUOGU: 500,
+    QOJ: 200
+  };
+  function asRecord2(value) {
+    return value !== null && typeof value === "object" && !Array.isArray(value) ? value : void 0;
   }
-  function isLuoguPage(location) {
-    return location.protocol === "https:" && (location.hostname === "www.luogu.com.cn" || location.hostname === "luogu.com.cn");
+  function positiveInteger(value) {
+    return typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? value : void 0;
   }
-  function detectPlatform(location) {
-    if (isLuoguPage(location)) return "LuoGu";
-    if (location.protocol === "https:" && location.hostname === "qoj.ac") return "QOJ";
+  function nonNegativeInteger(value) {
+    return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : void 0;
+  }
+  function numericUid(value) {
+    if (typeof value === "number" && Number.isSafeInteger(value) && value > 0) return String(value);
+    if (typeof value === "string" && /^[1-9][0-9]*$/.test(value)) return value;
     return void 0;
   }
-  async function currentAccount(adapter, platform) {
-    if (platform === "QOJ" && adapter.getCurrentUserId) return adapter.getCurrentUserId();
-    return currentLuoguUid(adapter);
+  function luoguStatusToVerdict(status) {
+    switch (status) {
+      case 12:
+        return "AC";
+      case 2:
+        return "COMPILE_ERROR";
+      case 3:
+        return "OUTPUT_LIMIT_EXCEEDED";
+      case 4:
+        return "MEMORY_LIMIT_EXCEEDED";
+      case 5:
+        return "TIME_LIMIT_EXCEEDED";
+      case 6:
+      case 11:
+      case 14:
+        return "WRONG_ANSWER";
+      case 7:
+        return "RUNTIME_ERROR";
+      default:
+        return "UNKNOWN";
+    }
   }
-  function browserGmApi() {
+  function qojVerdictFromText(value) {
+    const text = value.trim().toLowerCase();
+    if (!text) return "UNKNOWN";
+    if (text === "accepted" || text === "ac") return "AC";
+    if (text.startsWith("wrong answer") || text.startsWith("wrong")) return "WRONG_ANSWER";
+    if (text.startsWith("time limit")) return "TIME_LIMIT_EXCEEDED";
+    if (text.startsWith("memory limit")) return "MEMORY_LIMIT_EXCEEDED";
+    if (text.startsWith("runtime error")) return "RUNTIME_ERROR";
+    if (text.startsWith("compil")) return "COMPILE_ERROR";
+    if (text.startsWith("output limit")) return "OUTPUT_LIMIT_EXCEEDED";
+    if (text.startsWith("presentation")) return "PRESENTATION_ERROR";
+    if (text.startsWith("unaccepted") || text.startsWith("fail")) return "WRONG_ANSWER";
+    return "UNKNOWN";
+  }
+  function luoguLanguage(language) {
+    return language === 34 ? "C++" : "Others";
+  }
+  function extractLuoguContext(html) {
+    if (/<title[^>]*>[^<]*(?:登录|login)[^<]*<\/title>/i.test(html)) {
+      throw new OjPageError("LOGIN_REQUIRED", "请先在洛谷登录后再同步。");
+    }
+    const injected = /window\._feInjection\s*=\s*JSON\.parse\(decodeURIComponent\("((?:\\.|[^"\\])*)"\)\)/s.exec(
+      html
+    )?.[1];
+    if (injected) {
+      try {
+        const context = asRecord2(JSON.parse(decodeURIComponent(injected)));
+        if (context) return context;
+      } catch {
+      }
+      throw new OjPageError("LAYOUT_CHANGED", "洛谷页面结构发生变化，插件无法解析；请升级插件版本。");
+    }
+    const lentille = /<script\b[^>]*\bid=["']lentille-context["'][^>]*>([\s\S]*?)<\/script\s*>/i.exec(
+      html
+    )?.[1];
+    if (lentille) {
+      try {
+        const parsed = asRecord2(JSON.parse(lentille.trim()));
+        if (parsed) {
+          const nested = asRecord2(parsed.data);
+          return nested ? { ...parsed, data: nested } : parsed;
+        }
+      } catch {
+      }
+    }
+    throw new OjPageError("LAYOUT_CHANGED", "洛谷页面结构发生变化，插件无法解析；请升级插件版本。");
+  }
+  function parseLuoguCurrentUid(html) {
+    const context = extractLuoguContext(html);
+    const data = asRecord2(context.data);
+    const direct = asRecord2(context.currentUser) ?? asRecord2(context.user) ?? asRecord2(data?.currentUser) ?? asRecord2(data?.user);
+    const uid = numericUid(direct?.uid);
+    if (!uid) throw new OjPageError("LOGIN_REQUIRED", "请先在洛谷登录后再同步。");
+    return uid;
+  }
+  function parseLuoguRecordPage(html, options) {
+    const context = extractLuoguContext(html);
+    const data = asRecord2(context.data);
+    const currentData = asRecord2(context.currentData);
+    const container = asRecord2(currentData?.records) ?? asRecord2(data?.records);
+    const rawRecords = container?.result;
+    const perPage = positiveInteger(container?.perPage);
+    const remoteCount = nonNegativeInteger(container?.count);
+    if (!Array.isArray(rawRecords) || perPage === void 0 || remoteCount === void 0) {
+      throw new OjPageError(
+        "LAYOUT_CHANGED",
+        "洛谷记录页结构发生变化，插件无法解析；请升级插件版本。"
+      );
+    }
+    if (perPage > 20 || rawRecords.length > perPage) {
+      throw new OjPageError("LAYOUT_CHANGED", "洛谷记录页每页条数异常，插件已停止解析。");
+    }
+    if (rawRecords.length === 0 && remoteCount > (options.page - 1) * perPage) {
+      throw new OjPageError("PAGE_UNAVAILABLE", "洛谷记录页返回空页但仍有记录，请稍后重试。");
+    }
+    const records = [];
+    const seen = /* @__PURE__ */ new Set();
+    for (const raw of rawRecords) {
+      const record = asRecord2(raw);
+      const problem = asRecord2(record?.problem);
+      const user = asRecord2(record?.user);
+      if (!record || !problem || !user) {
+        throw new OjPageError(
+          "LAYOUT_CHANGED",
+          "洛谷记录页结构发生变化，插件无法解析；请升级插件版本。"
+        );
+      }
+      const rowUid = numericUid(user.uid);
+      if (rowUid !== options.expectedUid) {
+        throw new OjPageError(
+          "ACCOUNT_MISMATCH",
+          "洛谷记录页里的提交不属于当前登录账号，已停止同步。"
+        );
+      }
+      const submitId = positiveInteger(record.id);
+      const submitTime = positiveInteger(record.submitTime);
+      const language = nonNegativeInteger(record.language);
+      const status = typeof record.status === "number" && Number.isSafeInteger(record.status) ? record.status : void 0;
+      const title = typeof problem.title === "string" ? problem.title : problem.name;
+      const pid = typeof problem.pid === "string" ? problem.pid : "";
+      if (submitId === void 0 || submitTime === void 0 || language === void 0 || status === void 0 || !/^[A-Za-z0-9_-]{1,64}$/.test(pid) || typeof title !== "string") {
+        throw new OjPageError(
+          "LAYOUT_CHANGED",
+          "洛谷记录页结构发生变化，插件无法解析；请升级插件版本。"
+        );
+      }
+      const externalId = String(submitId);
+      if (seen.has(externalId)) {
+        throw new OjPageError("LAYOUT_CHANGED", "洛谷记录页出现重复提交号，插件已停止解析。");
+      }
+      seen.add(externalId);
+      records.push({
+        external_submit_id: externalId,
+        problem_key: pid,
+        problem_name: title.slice(0, 200),
+        verdict: luoguStatusToVerdict(status),
+        language: luoguLanguage(language),
+        submitted_at: new Date(submitTime * 1e3).toISOString()
+      });
+    }
     return {
-      getValue: (key) => GM_getValue(key, void 0),
-      setValue: (key, value) => GM_setValue(key, value),
-      deleteValue: (key) => GM_deleteValue(key),
-      xmlHttpRequest: (request) => GM_xmlhttpRequest(request)
+      remoteCount,
+      perPage,
+      records,
+      hasNext: options.page * perPage < remoteCount
     };
   }
-  if (typeof window !== "undefined" && detectPlatform(window.location)) {
-    void mountUserscript();
+  function isQojChallenge(html) {
+    return /Just a moment|cf-chl-|challenge-platform|cf-browser-verification|Attention Required/i.test(
+      html
+    );
   }
+  function parseQojCurrentUsername(html) {
+    if (isQojChallenge(html)) {
+      throw new OjPageError(
+        "CHALLENGE",
+        "QOJ 触发了人机验证：请先在浏览器里手动完成验证，再点重试（不会自动重试）。"
+      );
+    }
+    const logoutAt = html.search(/href=["'][^"']*\/logout(?:\?|["'])/i);
+    if (logoutAt < 0) throw new OjPageError("LOGIN_REQUIRED", "请先在 QOJ 登录后再同步。");
+    const profiles = [
+      ...html.slice(0, logoutAt).matchAll(/href=["'][^"']*\/user\/profile\/([A-Za-z0-9_]{1,64})["']/gi)
+    ];
+    const username = profiles.at(-1)?.[1];
+    if (!username) throw new OjPageError("LOGIN_REQUIRED", "请先在 QOJ 登录后再同步。");
+    return username;
+  }
+  function htmlText(value) {
+    return value.replace(/<[^>]*>/g, " ").replace(/&nbsp;/g, " ").replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/\s+/g, " ").trim();
+  }
+  function qojTimeToIso(value) {
+    const match = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2})$/.exec(value.trim());
+    if (!match) return void 0;
+    const [, year, month, day, hour, minute, second] = match;
+    const milliseconds = Date.UTC(
+      Number(year),
+      Number(month) - 1,
+      Number(day),
+      Number(hour) - 8,
+      Number(minute),
+      Number(second)
+    );
+    return Number.isFinite(milliseconds) ? new Date(milliseconds).toISOString() : void 0;
+  }
+  function parseQojRecordPage(html, options) {
+    if (isQojChallenge(html)) {
+      throw new OjPageError(
+        "CHALLENGE",
+        "QOJ 触发了人机验证：请先在浏览器里手动完成验证，再点重试（不会自动重试）。"
+      );
+    }
+    if (/\/login(?:\?|["'])/i.test(html) && !/\/logout(?:\?|["'])/i.test(html)) {
+      throw new OjPageError("LOGIN_REQUIRED", "请先在 QOJ 登录后再同步。");
+    }
+    const tbody = /<tbody\b[^>]*>([\s\S]*?)<\/tbody>/i.exec(html)?.[1];
+    if (!tbody) {
+      throw new OjPageError(
+        "LAYOUT_CHANGED",
+        "QOJ 提交页结构发生变化，插件无法解析；请升级插件版本。"
+      );
+    }
+    const rows = [...tbody.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)];
+    const records = [];
+    const seen = /* @__PURE__ */ new Set();
+    for (const row of rows) {
+      const rowHtml = row[1] ?? "";
+      const cells = [...rowHtml.matchAll(/<td\b([^>]*)>([\s\S]*?)<\/td>/gi)];
+      if (cells.length < 9) {
+        throw new OjPageError(
+          "LAYOUT_CHANGED",
+          "QOJ 提交页结构发生变化，插件无法解析；请升级插件版本。"
+        );
+      }
+      const submitterIndex = cells.findIndex((cell) => /\/user\/profile\//i.test(cell[2] ?? ""));
+      if (submitterIndex < 0) {
+        throw new OjPageError(
+          "LAYOUT_CHANGED",
+          "QOJ 提交页结构发生变化，插件无法解析；请升级插件版本。"
+        );
+      }
+      const submitter = /\/user\/profile\/([A-Za-z0-9_]{1,64})/i.exec(
+        cells[submitterIndex]?.[2] ?? ""
+      )?.[1];
+      if (!submitter) {
+        throw new OjPageError(
+          "LAYOUT_CHANGED",
+          "QOJ 提交页结构发生变化，插件无法解析；请升级插件版本。"
+        );
+      }
+      if (submitter !== options.expectedUsername) {
+        throw new OjPageError(
+          "ACCOUNT_MISMATCH",
+          "当前 QOJ 账号与同步账号不一致，已停止同步（不会写入数据）。"
+        );
+      }
+      const submitId = /\/submission\/(\d+)/i.exec(rowHtml)?.[1] ?? htmlText(cells[0]?.[2] ?? "").replace(/^#/, "");
+      if (!/^[1-9][0-9]*$/.test(submitId)) {
+        throw new OjPageError("LAYOUT_CHANGED", "QOJ 提交页缺少提交号，插件已停止解析。");
+      }
+      const problemCell = cells[submitterIndex - 1]?.[2] ?? rowHtml;
+      const pid = /href=["'][^"']*\/problem\/(\d+)["']/i.exec(problemCell)?.[1];
+      if (!pid) {
+        throw new OjPageError("LAYOUT_CHANGED", "QOJ 提交页缺少题号，插件已停止解析。");
+      }
+      const labelText = htmlText(
+        /href=["'][^"']*\/problem\/\d+["'][^>]*>([\s\S]*?)<\/a>/i.exec(problemCell)?.[1] ?? ""
+      );
+      const verdictText = htmlText(cells[submitterIndex + 1]?.[2] ?? "");
+      const languageName = htmlText(cells[submitterIndex + 4]?.[2] ?? "");
+      const timeText = htmlText(cells[submitterIndex + 6]?.[2] ?? "");
+      const submittedAt = qojTimeToIso(timeText);
+      if (!verdictText || !languageName || !submittedAt) {
+        throw new OjPageError("LAYOUT_CHANGED", "QOJ 提交页字段不完整，插件已停止解析。");
+      }
+      if (seen.has(submitId)) {
+        throw new OjPageError("LAYOUT_CHANGED", "QOJ 提交页出现重复提交号，插件已停止解析。");
+      }
+      seen.add(submitId);
+      records.push({
+        external_submit_id: submitId,
+        problem_key: pid,
+        problem_name: (labelText && labelText !== pid ? labelText : "#" + pid).slice(0, 200),
+        verdict: qojVerdictFromText(verdictText),
+        language: languageName,
+        submitted_at: submittedAt
+      });
+    }
+    const hasNext = new RegExp("(?:[?&]|&amp;)page=" + (options.page + 1) + "(?:[^0-9]|$)", "i").test(
+      html
+    );
+    return { remoteCount: records.length, perPage: Math.max(1, records.length), records, hasNext };
+  }
+  function assertOjOrigin(platform, origin) {
+    let parsed;
+    try {
+      parsed = new URL(origin);
+    } catch {
+      throw new OjPageError("PAGE_UNAVAILABLE", "OJ 站点地址不合法，已停止同步。");
+    }
+    if (!OJ_ORIGINS[platform].includes(parsed.origin)) {
+      throw new OjPageError("PAGE_UNAVAILABLE", "OJ 站点不在允许抓取的范围内，已停止同步。");
+    }
+    return parsed.origin;
+  }
+  function buildOjRecordUrl(platform, origin, account, page) {
+    const base = assertOjOrigin(platform, origin);
+    if (platform === "LUOGU") {
+      return base + "/record/list?user=" + encodeURIComponent(account) + "&page=" + String(page);
+    }
+    return base + "/submissions?page=" + String(page) + "&submitter=" + encodeURIComponent(account);
+  }
+  function createOjPageSource(options) {
+    const platform = options.platform;
+    const perPage = options.perPage ?? PLUGIN_PER_PAGE_LIMITS[platform];
+    const maxPages = OJ_MAX_PAGES[platform];
+    const cache = /* @__PURE__ */ new Map();
+    let totalRecords = null;
+    const load = async (page) => {
+      const cached = cache.get(page);
+      if (cached) return cached;
+      const requestedUrl = buildOjRecordUrl(platform, options.origin, options.account, page);
+      const response = await options.fetchPage(requestedUrl);
+      if (response.status === 401 || response.status === 403) {
+        throw new OjPageError("LOGIN_REQUIRED", "OJ 登录态已失效，请重新登录后再同步。");
+      }
+      if (response.status === 404) {
+        throw new OjPageError("PAGE_UNAVAILABLE", "OJ 记录页暂时不可用，请稍后重试。");
+      }
+      if (response.status < 200 || response.status >= 300) {
+        throw new OjPageError(
+          "PAGE_UNAVAILABLE",
+          "OJ 记录页返回 HTTP " + response.status + "，请稍后重试。"
+        );
+      }
+      const parsed = platform === "LUOGU" ? parseLuoguRecordPage(response.text, { expectedUid: options.account, page }) : parseQojRecordPage(response.text, {
+        expectedUsername: options.account,
+        page,
+        requestedUrl,
+        finalUrl: response.url || requestedUrl
+      });
+      cache.set(page, parsed);
+      return parsed;
+    };
+    return {
+      platform,
+      perPage,
+      async remoteCount() {
+        if (totalRecords !== null) return totalRecords;
+        let page = 1;
+        let total = 0;
+        while (page <= maxPages) {
+          const slice = await load(page);
+          total += slice.records.length;
+          if (!slice.hasNext) {
+            totalRecords = total;
+            return total;
+          }
+          page += 1;
+        }
+        throw new OjPageError(
+          "PAGE_LIMIT",
+          "提交记录超过单次同步上限（" + maxPages + " 页），本次已停止；请稍后再试或联系管理员。"
+        );
+      },
+      async fetchPage(page) {
+        const slice = await load(page);
+        return { records: slice.records, hasNext: slice.hasNext };
+      }
+    };
+  }
+  async function discoverOjAccount(input) {
+    const base = assertOjOrigin(input.platform, input.origin);
+    const url = input.platform === "LUOGU" ? base + "/" : base + "/submissions";
+    const response = await input.fetchPage(url);
+    if (response.status < 200 || response.status >= 300) {
+      throw new OjPageError("PAGE_UNAVAILABLE", "OJ 页面暂时无法访问，请稍后重试。");
+    }
+    return input.platform === "LUOGU" ? parseLuoguCurrentUid(response.text) : parseQojCurrentUsername(response.text);
+  }
+
+  // packages/userscript/src/sync.ts
+  var SyncRunError = class extends Error {
+    constructor(code, message, retryAt) {
+      super(message);
+      __publicField(this, "code");
+      __publicField(this, "retryAt");
+      this.name = "SyncRunError";
+      this.code = code;
+      this.retryAt = retryAt;
+    }
+  };
+  var MAX_PAGE_DELAY_SECONDS = 60;
+  var defaultSleep = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
+  function createInitialProgress(platform = null) {
+    return {
+      phase: "idle",
+      platform,
+      pagesReceived: 0,
+      recordsReceived: 0,
+      nextPage: 1,
+      totalPages: 0,
+      restarts: 0,
+      message: "未同步：点「开始同步」上传你的提交记录。"
+    };
+  }
+  function plannedPages(remoteCount, perPage) {
+    if (perPage <= 0 || remoteCount <= 0) return 0;
+    return Math.ceil(remoteCount / perPage);
+  }
+  function validateSlice(slice, perPage, page) {
+    if (!Array.isArray(slice.records)) {
+      throw new SyncRunError("SOURCE_INVALID", "OJ 页面解析失败：第 " + page + " 页不是记录数组。");
+    }
+    if (slice.records.length > perPage) {
+      throw new SyncRunError(
+        "SOURCE_INVALID",
+        "OJ 页面解析失败：第 " + page + " 页记录数 " + slice.records.length + " 超过每页上限 " + perPage + "。"
+      );
+    }
+    const seen = /* @__PURE__ */ new Set();
+    for (const record of slice.records) {
+      if (!record || typeof record.external_submit_id !== "string" || record.external_submit_id === "") {
+        throw new SyncRunError("SOURCE_INVALID", "OJ 页面解析失败：存在缺少提交号的记录。");
+      }
+      if (seen.has(record.external_submit_id)) {
+        throw new SyncRunError("SOURCE_INVALID", "OJ 页面解析失败：同一页出现重复提交号。");
+      }
+      seen.add(record.external_submit_id);
+    }
+    if (typeof slice.hasNext !== "boolean") {
+      throw new SyncRunError("SOURCE_INVALID", "OJ 页面解析失败：缺少 has_next 信息。");
+    }
+  }
+  var COOLDOWN_DEFAULT_SECONDS = 5 * 60;
+  function describeSyncError(error, nowMs = Date.now()) {
+    if (isSyncRestartExceeded(error)) {
+      return {
+        message: "同步重启次数已达上限，请稍后再试。",
+        errorCode: "SYNC_RESTART_EXCEEDED",
+        cooldown: false
+      };
+    }
+    if (error instanceof PluginApiError) {
+      if (error.kind === "unauthorized") {
+        return {
+          message: "同步凭据已失效：请回到 JUFE Algo 网页重新授权。",
+          errorCode: error.code ?? "UNAUTHORIZED",
+          cooldown: false
+        };
+      }
+      if (error.kind === "upgrade-required") {
+        return {
+          message: "插件协议版本过旧：请升级到最新版脚本后重试。",
+          errorCode: error.code ?? "UPGRADE_REQUIRED",
+          cooldown: false
+        };
+      }
+      if (error.kind === "rate-limited" || error.kind === "conflict" && error.retryAfterSeconds !== void 0) {
+        const seconds = error.retryAfterSeconds ?? COOLDOWN_DEFAULT_SECONDS;
+        return {
+          message: error.message,
+          errorCode: error.code ?? "RATE_LIMITED",
+          retryAt: nowMs + seconds * 1e3,
+          cooldown: true
+        };
+      }
+      if (error.kind === "conflict" && (error.code === "SYNC_COOLDOWN" || error.code === "SYNC_IN_PROGRESS")) {
+        return {
+          message: error.message,
+          errorCode: error.code,
+          retryAt: nowMs + COOLDOWN_DEFAULT_SECONDS * 1e3,
+          cooldown: true
+        };
+      }
+      if (error.kind === "network" || error.kind === "timeout") {
+        return { message: error.message, errorCode: error.code ?? "NETWORK_ERROR", cooldown: false };
+      }
+      return {
+        message: error.message,
+        errorCode: error.code ?? "SYNC_UNAVAILABLE",
+        cooldown: false
+      };
+    }
+    if (error instanceof SyncRunError) {
+      return {
+        message: error.message,
+        errorCode: error.code,
+        retryAt: error.retryAt,
+        cooldown: false
+      };
+    }
+    if (error instanceof Error) {
+      const code = typeof error.code === "string" ? String(error.code) : "OJ_PAGE_ERROR";
+      return { message: error.message || toUserMessage(error), errorCode: code, cooldown: false };
+    }
+    return { message: toUserMessage(error), errorCode: "UNKNOWN", cooldown: false };
+  }
+  var DEFAULT_AUTO_SYNC_HOURS = 6;
+  var MAX_AUTO_SYNC_HOURS = 12;
+  var HOUR_MS = 60 * 60 * 1e3;
+  function normalizeAutoSyncHours(value) {
+    if (typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= MAX_AUTO_SYNC_HOURS) {
+      return value;
+    }
+    return DEFAULT_AUTO_SYNC_HOURS;
+  }
+  function shouldAutoSync(input) {
+    if (input.hours === 0) return false;
+    if (input.lastSuccessfulSyncAt === void 0) return true;
+    return input.now - input.lastSuccessfulSyncAt >= input.hours * HOUR_MS;
+  }
+  async function runSync(options) {
+    const now = options.now ?? (() => Date.now());
+    const sleep = options.sleep ?? defaultSleep;
+    const source = options.source;
+    const platform = source.platform;
+    const perPage = source.perPage;
+    let progress = createInitialProgress(platform);
+    const emit = (patch) => {
+      progress = { ...progress, ...patch };
+      options.onProgress?.(progress);
+      return progress;
+    };
+    let session = options.session ?? null;
+    let pageDelayMs = 0;
+    let totalPages = session?.totalPages ?? 0;
+    let restarts = session?.restarts ?? 0;
+    let currentPage = session?.expectedPage ?? 1;
+    const interruption = () => {
+      if (options.isCancelled?.()) {
+        throw new SyncRunError("CANCELLED", "同步已取消。");
+      }
+      if (options.shouldPause?.()) {
+        throw new SyncRunError("PAUSED", "同步已暂停。");
+      }
+    };
+    const continuation = () => {
+      if (!session) throw new SyncRunError("NO_SESSION", "没有可继续的同步会话。");
+      return {
+        requestId: options.requestId,
+        platform,
+        sessionId: session.sessionId,
+        sessionToken: session.sessionToken,
+        expectedPage: currentPage,
+        totalPages,
+        restarts
+      };
+    };
+    try {
+      if (!session) {
+        emit({ phase: "starting", message: "正在统计提交记录…" });
+        const remoteCount = await source.remoteCount();
+        const pages = plannedPages(remoteCount, perPage);
+        totalPages = pages;
+        emit({ phase: "starting", message: "正在创建同步会话…", totalPages });
+        const started = await options.client.createSyncSession({
+          token: options.token,
+          platform,
+          requestId: options.requestId,
+          perPage,
+          remoteCount
+        });
+        const limits = started.session.limits;
+        const maxPages = limits.max_pages > 0 ? limits.max_pages : pages;
+        if (pages > maxPages) {
+          throw new SyncRunError(
+            "PAGE_LIMIT",
+            "记录数超过单次同步上限（" + maxPages + " 页 / " + limits.max_records + " 条），本次已停止；请稍后再试或联系管理员。"
+          );
+        }
+        pageDelayMs = Math.min(
+          MAX_PAGE_DELAY_SECONDS,
+          Math.max(0, Math.floor(started.session.page_delay_seconds))
+        ) * 1e3;
+        session = {
+          requestId: options.requestId,
+          platform,
+          sessionId: started.session.session_id,
+          sessionToken: started.session.session_token,
+          expectedPage: started.session.expected_page,
+          totalPages,
+          restarts
+        };
+        currentPage = started.session.expected_page;
+        emit({
+          phase: "syncing",
+          sessionId: session.sessionId,
+          nextPage: currentPage,
+          totalPages,
+          message: started.replayed ? "已恢复上次同步，从第 " + currentPage + " 页继续。" : "开始同步…"
+        });
+      } else {
+        emit({
+          phase: "syncing",
+          sessionId: session.sessionId,
+          nextPage: currentPage,
+          totalPages,
+          restarts,
+          message: "继续上次同步，从第 " + currentPage + " 页接着上传。"
+        });
+      }
+      let firstPage = true;
+      let emptyPageSent = false;
+      while (true) {
+        interruption();
+        if (!firstPage && pageDelayMs > 0) {
+          emit({
+            phase: "syncing",
+            message: "限速等待 " + Math.round(pageDelayMs / 1e3) + " 秒后继续（第 " + currentPage + " 页）…"
+          });
+          await sleep(pageDelayMs);
+          interruption();
+        }
+        firstPage = false;
+        emit({
+          phase: "syncing",
+          nextPage: currentPage,
+          message: "正在读取第 " + currentPage + " 页…"
+        });
+        const slice = await source.fetchPage(currentPage);
+        validateSlice(slice, perPage, currentPage);
+        if (slice.records.length === 0 && !slice.hasNext) {
+          if (emptyPageSent) {
+            throw new SyncRunError(
+              "PAGE_LIMIT",
+              "远端记录数与服务端预期不一致：已到最后一页但服务端仍要求继续上传。"
+            );
+          }
+          emptyPageSent = true;
+        }
+        const digest = await computePageDigest(slice.records);
+        const receipt = await options.client.submitPage({
+          sessionToken: session.sessionToken,
+          sessionId: session.sessionId,
+          page: currentPage,
+          records: slice.records,
+          hasNext: slice.hasNext,
+          checkpoint: slice.checkpoint,
+          digest
+        });
+        if (!receipt.duplicated) {
+          progress = {
+            ...progress,
+            pagesReceived: progress.pagesReceived + 1,
+            recordsReceived: progress.recordsReceived + receipt.accepted
+          };
+        }
+        if (receipt.completed) {
+          const state = await readFinalState(options.client, session, receipt);
+          const finalProgress = emit({
+            phase: "completed",
+            sessionId: void 0,
+            nextPage: 1,
+            pagesReceived: state.pages_received,
+            recordsReceived: state.records_received,
+            message: "同步完成：服务端已接收 " + state.records_received + " 条记录（" + state.pages_received + " 页）。"
+          });
+          return { status: "completed", state, progress: finalProgress };
+        }
+        const nextExpected = receipt.next_expected_page ?? currentPage + 1;
+        if (nextExpected === 1 && currentPage > 1) {
+          restarts += 1;
+          if (restarts > PLUGIN_MAX_SYNC_RESTARTS) {
+            throw new SyncRunError(
+              "RESTART_EXCEEDED",
+              "同步重启次数已达上限（最多 " + PLUGIN_MAX_SYNC_RESTARTS + " 次），请稍后再试。"
+            );
+          }
+          currentPage = 1;
+          emit({
+            phase: "restarting",
+            restarts,
+            nextPage: 1,
+            message: "远端记录发生变化，从第 1 页重扫（第 " + restarts + "/" + PLUGIN_MAX_SYNC_RESTARTS + " 次）。"
+          });
+          continue;
+        }
+        if (nextExpected <= currentPage) {
+          throw new SyncRunError(
+            "PAGE_ORDER",
+            "服务端回执页码异常（next_expected_page=" + nextExpected + "），已停止本次同步。"
+          );
+        }
+        currentPage = nextExpected;
+        if (totalPages > 0 && currentPage > totalPages + 1) {
+          throw new SyncRunError("PAGE_LIMIT", "服务端要求的页码超过远端总页数，已停止本次同步。");
+        }
+        emit({
+          phase: "syncing",
+          nextPage: currentPage,
+          pagesReceived: progress.pagesReceived,
+          recordsReceived: progress.recordsReceived,
+          restarts,
+          message: "已上传 " + progress.pagesReceived + " 页，继续第 " + currentPage + " 页…"
+        });
+      }
+    } catch (error) {
+      if (error instanceof SyncRunError && error.code === "PAUSED") {
+        const paused = emit({
+          phase: "paused",
+          nextPage: currentPage,
+          sessionId: session?.sessionId,
+          message: "已暂停：点「继续同步」从第 " + currentPage + " 页接着上传。"
+        });
+        return { status: "paused", continuation: continuation(), progress: paused };
+      }
+      if (error instanceof SyncRunError && error.code === "CANCELLED") {
+        emit({
+          phase: "idle",
+          nextPage: currentPage,
+          sessionId: session?.sessionId,
+          message: "已取消同步：下次点「开始同步」会从服务端断点继续。"
+        });
+        return { status: "paused", continuation: continuation(), progress };
+      }
+      const info = describeSyncError(error, now());
+      emit({
+        phase: info.cooldown ? "cooldown" : "error",
+        errorCode: info.errorCode,
+        retryAt: info.retryAt,
+        nextPage: currentPage,
+        sessionId: session?.sessionId,
+        message: info.message
+      });
+      if (error instanceof PluginApiError || error instanceof SyncRunError) throw error;
+      throw new SyncRunError(info.errorCode, info.message, info.retryAt);
+    }
+  }
+  async function readFinalState(client, session, receipt) {
+    try {
+      return await client.getSyncSession({
+        sessionToken: session.sessionToken,
+        sessionId: session.sessionId
+      });
+    } catch {
+      const expiresAt = new Date(Date.now() + 30 * 60 * 1e3).toISOString();
+      return {
+        session_id: session.sessionId,
+        platform: session.platform,
+        status: "DONE",
+        pages_received: receipt.page,
+        records_received: receipt.accepted,
+        expected_page: receipt.page,
+        completed: true,
+        expires_at: expiresAt,
+        last_error: null
+      };
+    }
+  }
+
+  // packages/userscript/src/ui.ts
+  var PANEL_STYLES = [
+    ":host{all:initial;color-scheme:light dark}",
+    ".root{position:fixed;right:0;top:42%;z-index:2147483000;font:13px/1.5 ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;color:#18212f}",
+    "button{font:inherit;cursor:pointer;border:0}",
+    ".capsule{box-sizing:border-box;display:flex;min-width:40px;min-height:96px;flex-direction:column;align-items:center;justify-content:center;gap:9px;padding:12px 9px;color:#fff;background:#2563eb;border-radius:14px 0 0 14px;box-shadow:0 8px 24px rgb(15 23 42/20%);white-space:nowrap}",
+    ".capsule-label{writing-mode:vertical-rl;letter-spacing:.04em}",
+    ".capsule-status{box-sizing:border-box;width:12px;height:12px;flex:none;border:2px solid rgb(255 255 255/58%);border-radius:50%;background:rgb(255 255 255/92%)}",
+    ".capsule-status[data-state=syncing],.capsule-status[data-state=starting],.capsule-status[data-state=restarting]{border-color:rgb(255 255 255/38%);border-top-color:#fff;border-radius:50%;background:transparent;animation:jufe-spin .7s linear infinite}",
+    ".capsule-status[data-state=error]{border-radius:2px;background:transparent;transform:rotate(45deg)}",
+    ".capsule-status[data-state=cooldown]{border-style:dashed;background:transparent}",
+    ".capsule-status[data-state=completed]{border-radius:50% 50% 3px 50%;background:#fff;transform:rotate(45deg)}",
+    "@keyframes jufe-spin{to{transform:rotate(360deg)}}",
+    ".card{box-sizing:border-box;position:fixed;right:12px;top:42%;width:min(320px,calc(100vw - 24px));max-height:calc(100vh - 24px);overflow-y:auto;padding:14px;border:1px solid rgb(148 163 184/35%);border-radius:14px;background:rgb(255 255 255/97%);box-shadow:0 18px 50px rgb(15 23 42/22%)}",
+    ".card[hidden]{display:none}",
+    ".heading{margin:0 0 2px;font-weight:700}",
+    ".version{margin:0 0 8px;font-size:11px;color:#64748b}",
+    ".status{min-height:42px;margin:0 0 6px;color:#475569}",
+    ".meta{margin:0 0 10px;font-size:11px;color:#64748b}",
+    ".progress{display:block;width:100%;height:6px;margin:0 0 12px;accent-color:#2563eb}",
+    ".progress[hidden]{display:none}",
+    ".settings{display:flex;flex-direction:column;gap:4px;margin:0 0 10px;font-size:12px;color:#475569}",
+    ".settings-label{display:flex;align-items:center;justify-content:space-between;gap:12px}",
+    ".settings-select{min-width:92px;padding:5px 7px;border:1px solid rgb(148 163 184/45%);border-radius:7px;background:transparent;color:inherit}",
+    ".actions{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}",
+    ".action{border-radius:9px;padding:7px 12px;background:#2563eb;color:#fff}",
+    ".action:disabled{opacity:.55;cursor:default}",
+    ".link{background:transparent;color:#475569;padding:7px 4px}",
+    "@media (prefers-reduced-motion:reduce){.capsule-status{animation:none}}"
+  ].join("");
+  function createElement(document, tag, className, text) {
+    const element = document.createElement(tag);
+    if (className) element.className = className;
+    if (text !== void 0) element.textContent = text;
+    return element;
+  }
+  function primaryActionFor(view) {
+    const { progress, authorized } = view;
+    switch (progress.phase) {
+      case "starting":
+      case "syncing":
+      case "restarting":
+        return { action: "pause", label: "暂停", disabled: false };
+      case "paused":
+        return {
+          action: authorized ? "resume" : "connect",
+          label: authorized ? "继续同步" : "重新连接",
+          disabled: false
+        };
+      case "cooldown":
+        return { action: "retry", label: "稍后重试", disabled: true };
+      case "error":
+        return {
+          action: authorized ? "retry" : "connect",
+          label: authorized ? "重试" : "重新连接",
+          disabled: false
+        };
+      case "completed":
+        return {
+          action: authorized ? "sync" : "connect",
+          label: authorized ? "再次同步" : "重新连接",
+          disabled: false
+        };
+      case "idle":
+      default:
+        return {
+          action: authorized ? "sync" : "connect",
+          label: authorized ? "开始同步" : "连接 JUFE Algo",
+          disabled: false
+        };
+    }
+  }
+  function cooldownText(retryAt, now) {
+    if (!retryAt || retryAt <= now) return "";
+    const seconds = Math.ceil((retryAt - now) / 1e3);
+    if (seconds >= 60) return "约 " + Math.ceil(seconds / 60) + " 分钟后可重试";
+    return "约 " + seconds + " 秒后可重试";
+  }
+  function formatTime(iso) {
+    if (!iso) return "";
+    const parsed = Date.parse(iso);
+    if (!Number.isFinite(parsed)) return "";
+    return new Date(parsed).toLocaleString("zh-CN", { hour12: false });
+  }
+  function mountSyncPanel(options) {
+    const document = options.document;
+    const now = options.now ?? (() => Date.now());
+    const host = createElement(document, "div");
+    host.dataset.jufeAlgoSync = "";
+    const shadow = host.attachShadow({ mode: "open" });
+    const style = createElement(document, "style");
+    style.textContent = PANEL_STYLES;
+    shadow.append(style);
+    const root = createElement(document, "div", "root");
+    const capsule = createElement(document, "button", "capsule");
+    capsule.type = "button";
+    capsule.setAttribute("aria-expanded", "false");
+    const capsuleLabel = createElement(document, "span", "capsule-label", "JUFE 同步");
+    const capsuleStatus = createElement(document, "span", "capsule-status");
+    capsuleStatus.setAttribute("aria-hidden", "true");
+    capsule.append(capsuleLabel, capsuleStatus);
+    const card = createElement(document, "section", "card");
+    card.hidden = true;
+    card.setAttribute("aria-label", "JUFE Algo 同步插件");
+    const heading = createElement(document, "h2", "heading", "JUFE Algo 同步插件");
+    const versionLine = createElement(
+      document,
+      "p",
+      "version",
+      options.version ? "脚本版本 " + options.version : ""
+    );
+    const status = createElement(document, "p", "status");
+    status.setAttribute("aria-live", "polite");
+    status.dataset.testid = "sync-status";
+    const meta = createElement(document, "p", "meta");
+    meta.dataset.testid = "sync-meta";
+    const progress = document.createElement("progress");
+    progress.className = "progress";
+    progress.setAttribute("aria-label", "同步进度");
+    progress.hidden = true;
+    const settings = createElement(document, "div", "settings");
+    const settingsLabel = createElement(document, "label", "settings-label", "自动同步");
+    const autoSync = document.createElement("select");
+    autoSync.className = "settings-select";
+    autoSync.dataset.setting = "auto-sync-hours";
+    autoSync.setAttribute("aria-label", "自动同步间隔");
+    for (let hours = 0; hours <= MAX_AUTO_SYNC_HOURS; hours += 1) {
+      const option = document.createElement("option");
+      option.value = String(hours);
+      option.textContent = hours === 0 ? "关闭" : hours + " 小时";
+      autoSync.append(option);
+    }
+    autoSync.value = String(normalizeAutoSyncHours(options.autoSyncHours ?? DEFAULT_AUTO_SYNC_HOURS));
+    autoSync.addEventListener("change", () => {
+      options.onAutoSyncChange?.(normalizeAutoSyncHours(Number(autoSync.value)));
+    });
+    settingsLabel.append(autoSync);
+    settings.append(settingsLabel);
+    const actions = createElement(document, "div", "actions");
+    const forgetButton = createElement(document, "button", "link", "忘记授权");
+    forgetButton.type = "button";
+    forgetButton.dataset.action = "forget";
+    forgetButton.addEventListener("click", () => options.onAction("forget"));
+    const closeButton = createElement(document, "button", "link", "收起");
+    closeButton.type = "button";
+    closeButton.dataset.action = "close";
+    closeButton.addEventListener("click", () => toggle(false));
+    const primary = createElement(document, "button", "action");
+    primary.type = "button";
+    primary.dataset.action = "primary";
+    primary.addEventListener("click", () => {
+      const action = primary.dataset.intent;
+      if (action) options.onAction(action);
+    });
+    actions.append(forgetButton, closeButton, primary);
+    card.append(heading, versionLine, status, meta, progress, settings, actions);
+    root.append(capsule, card);
+    shadow.append(root);
+    document.body.append(host);
+    const toggle = (open) => {
+      const next = open === void 0 ? card.hidden : open;
+      card.hidden = !next;
+      capsule.setAttribute("aria-expanded", next ? "true" : "false");
+    };
+    capsule.addEventListener("click", () => toggle());
+    let timer;
+    let lastView = null;
+    const render = () => {
+      const view = lastView;
+      if (!view) return;
+      const { progress: state } = view;
+      const action = primaryActionFor(view);
+      capsuleStatus.dataset.state = state.phase;
+      capsule.dataset.state = state.phase;
+      status.textContent = state.message;
+      const pieces = [];
+      if (view.platformLabel) pieces.push("平台：" + view.platformLabel);
+      pieces.push("已上传 " + state.pagesReceived + " 页 / " + state.recordsReceived + " 条");
+      if (state.restarts > 0) pieces.push("重扫 " + state.restarts + " 次");
+      if (view.authorized && view.expiresAt) pieces.push("凭据有效至 " + formatTime(view.expiresAt));
+      if (!view.authorized) pieces.push("本机未保存有效凭据");
+      const cooldown = cooldownText(state.retryAt, now());
+      if (cooldown) pieces.push(cooldown);
+      meta.textContent = pieces.join(" · ");
+      if (state.totalPages > 0) {
+        progress.hidden = false;
+        progress.max = state.totalPages;
+        progress.value = Math.min(state.pagesReceived, state.totalPages);
+      } else {
+        progress.hidden = true;
+        progress.max = 1;
+        progress.value = 0;
+      }
+      primary.textContent = action.label;
+      primary.disabled = action.disabled;
+      primary.dataset.intent = action.action;
+      forgetButton.hidden = !view.authorized;
+    };
+    const handle = {
+      host,
+      update(view) {
+        lastView = view;
+        render();
+        if (options.countdown !== false && !timer) {
+          timer = setInterval(render, 1e3);
+        }
+      },
+      isOpen() {
+        return !card.hidden;
+      },
+      toggle(open) {
+        toggle(open);
+      },
+      destroy() {
+        if (timer !== void 0) {
+          clearInterval(timer);
+          timer = void 0;
+        }
+        host.remove();
+      }
+    };
+    return handle;
+  }
+
+  // packages/userscript/src/index.ts
+  var STORAGE_KEYS = {
+    /** API 基址覆盖（部署迁移用；默认用构建注入值）。 */
+    apiOrigin: "jufe-algo.api-origin",
+    /** 自动同步间隔（小时，0=关闭）。 */
+    autoSyncHours: "jufe-algo.auto-sync-hours",
+    /** 上次成功同步时间（毫秒）。 */
+    lastSuccessAt: "jufe-algo.last-success-at",
+    /** 同步断点 request_id（同 id 重放会恢复服务端会话）。 */
+    requestId: "jufe-algo.sync-request-id",
+    /** 面板位置（可选，旧脚本对齐；当前固定右侧）。 */
+    panelOpen: "jufe-algo.panel-open"
+  };
+  var PLATFORM_LABEL = { LUOGU: "洛谷", QOJ: "QOJ" };
+  var PLATFORM_ORIGIN = {
+    LUOGU: "https://www.luogu.com.cn",
+    QOJ: "https://qoj.ac"
+  };
+  function detectPlatform(location) {
+    const host = (location?.hostname ?? "").toLowerCase();
+    if (host === "www.luogu.com.cn" || host === "luogu.com.cn") return "LUOGU";
+    if (host === "qoj.ac") return "QOJ";
+    return null;
+  }
+  function resolveApiOrigin(store, fallback = DEFAULT_API_ORIGIN) {
+    const raw = store.get(STORAGE_KEYS.apiOrigin);
+    if (typeof raw !== "string" || raw.trim() === "") return fallback;
+    try {
+      const parsed = new URL(raw.trim());
+      if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return fallback;
+      return parsed.origin;
+    } catch {
+      return fallback;
+    }
+  }
+  function createBrowserOjFetcher(gm, fetchImpl = globalThis.fetch) {
+    const viaFetch = async (url) => {
+      if (typeof fetchImpl !== "function") throw new Error("fetch 不可用");
+      const response = await fetchImpl(url, {
+        credentials: "include",
+        cache: "no-store",
+        headers: { Accept: "text/html,application/xhtml+xml" }
+      });
+      return {
+        url: response.url || url,
+        status: response.status,
+        text: await response.text()
+      };
+    };
+    const viaGm = (url) => {
+      const request = gm.xmlHttpRequest;
+      if (!request) return Promise.reject(new Error("GM_xmlhttpRequest 不可用"));
+      return new Promise((resolve, reject) => {
+        try {
+          request({
+            method: "GET",
+            url,
+            headers: { Accept: "text/html,application/xhtml+xml" },
+            timeout: 2e4,
+            // OJ 页面需要登录态 Cookie；/api/plugin/* 才要求 anonymous:true。
+            anonymous: false,
+            onload: (response) => resolve({
+              url,
+              status: response.status,
+              text: typeof response.responseText === "string" ? response.responseText : ""
+            }),
+            onerror: () => reject(new Error("OJ 页面网络错误")),
+            ontimeout: () => reject(new Error("OJ 页面请求超时"))
+          });
+        } catch (error) {
+          reject(error instanceof Error ? error : new Error("OJ 页面请求失败"));
+        }
+      });
+    };
+    return async (url) => {
+      try {
+        return await viaFetch(url);
+      } catch (error) {
+        try {
+          return await viaGm(url);
+        } catch {
+          throw error instanceof Error ? error : new Error("OJ 页面请求失败");
+        }
+      }
+    };
+  }
+  async function startUserscript(input = {}) {
+    const document = input.document ?? globalThis.document;
+    const location = input.location ?? globalThis.location;
+    if (!document || !location) return null;
+    const detected = detectPlatform(location);
+    if (!detected) return null;
+    const platform = detected;
+    const gm = input.gm ?? resolveGmGlobals(globalThis);
+    const store = createKeyValueStore(gm);
+    const apiOrigin = resolveApiOrigin(store);
+    const fetchImpl = resolveFetchImpl(gm);
+    const tokens = createTokenStore(store, apiOrigin);
+    const client = createPluginClient({
+      baseUrl: apiOrigin,
+      clientVersion: USERSCRIPT_VERSION,
+      fetchImpl
+    });
+    let progress = createInitialProgress(platform);
+    let continuation = null;
+    let running = false;
+    let pauseRequested = false;
+    let cancelled = false;
+    let panel = null;
+    let disposed = false;
+    const lastSuccessKey = STORAGE_KEYS.lastSuccessAt + "." + apiOrigin + "." + platform;
+    const requestIdKey = STORAGE_KEYS.requestId + "." + apiOrigin + "." + platform;
+    const autoSyncHours = normalizeAutoSyncHours(store.get(STORAGE_KEYS.autoSyncHours));
+    const currentToken = () => {
+      const stored = tokens.load(platform);
+      return stored && !isTokenExpired(stored) ? stored.token : null;
+    };
+    const render = () => {
+      const stored = tokens.load(platform);
+      const valid = stored !== null && !isTokenExpired(stored);
+      panel?.update({
+        progress,
+        authorized: valid,
+        expiresAt: valid && stored ? stored.expiresAt : void 0,
+        platformLabel: PLATFORM_LABEL[platform]
+      });
+    };
+    const ensureRequestId = () => {
+      const existing = store.get(requestIdKey);
+      if (typeof existing === "string" && existing.length >= 8 && existing.length <= 64)
+        return existing;
+      const bytes = new Uint8Array(16);
+      globalThis.crypto.getRandomValues(bytes);
+      let id = "";
+      for (const byte of bytes) id += byte.toString(16).padStart(2, "0");
+      store.set(requestIdKey, id);
+      return id;
+    };
+    const clearRequestId = () => {
+      store.remove(requestIdKey);
+      continuation = null;
+    };
+    const readLastSuccess = () => {
+      const raw = store.get(lastSuccessKey);
+      return typeof raw === "number" && Number.isFinite(raw) ? raw : void 0;
+    };
+    async function startSync(reason) {
+      if (running || disposed) return;
+      const token = currentToken();
+      if (!token) {
+        progress = {
+          ...progress,
+          phase: "idle",
+          message: "未连接：点「连接 JUFE Algo」打开授权页，完成授权后再同步。"
+        };
+        render();
+        return;
+      }
+      running = true;
+      pauseRequested = false;
+      cancelled = false;
+      try {
+        if (reason) progress = { ...progress, message: reason };
+        const origin = PLATFORM_ORIGIN[platform];
+        const fetchPage = createBrowserOjFetcher(gm);
+        const account = await discoverOjAccount({ platform, origin, fetchPage });
+        const source = createOjPageSource({ platform, account, origin, fetchPage });
+        const result = await runSync({
+          client,
+          token,
+          source,
+          requestId: ensureRequestId(),
+          session: continuation,
+          onProgress: (next) => {
+            progress = next;
+            render();
+          },
+          shouldPause: () => pauseRequested,
+          isCancelled: () => cancelled
+        });
+        if (result.status === "completed") {
+          store.set(lastSuccessKey, Date.now());
+          clearRequestId();
+        } else {
+          continuation = result.continuation;
+          progress = result.progress;
+        }
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "同步失败，请稍后重试。";
+        progress = { ...progress, phase: "error", message };
+        continuation = null;
+      } finally {
+        running = false;
+        render();
+      }
+    }
+    const flow = createAuthorizationFlow({
+      apiOrigin,
+      client,
+      tokens,
+      clientVersion: USERSCRIPT_VERSION,
+      locationOrigin: () => location.origin,
+      openPopup: (url, target, features) => {
+        globalThis.open?.(url, target, features);
+      },
+      onChange: (snapshot) => {
+        progress = { ...progress, message: snapshot.message };
+        render();
+        if (snapshot.phase === "connected") {
+          void startSync("授权成功，正在自动同步…");
+        }
+      }
+    });
+    const onMessage = (event) => {
+      const verdict = flow.acceptMessage(event);
+      if (verdict.accept && (verdict.kind === "pkce" || verdict.kind === "claim")) {
+        if (verdict.kind === "claim") {
+          progress = { ...progress, message: "已收到授权页的领取码，正在换取设备令牌…" };
+          render();
+        }
+      }
+    };
+    globalThis.addEventListener?.("message", onMessage);
+    const onAction = (action) => {
+      switch (action) {
+        case "connect":
+          void flow.begin(platform);
+          break;
+        case "sync":
+        case "resume":
+        case "retry":
+          void startSync();
+          break;
+        case "pause":
+          pauseRequested = true;
+          break;
+        case "cancel":
+          cancelled = true;
+          break;
+        case "forget":
+          tokens.clear(platform);
+          clearRequestId();
+          progress = createInitialProgress(platform);
+          render();
+          break;
+        case "close":
+          panel?.toggle(false);
+          break;
+        default:
+          break;
+      }
+    };
+    const mount = input.mountPanel ?? mountSyncPanel;
+    panel = mount({
+      document,
+      onAction: (action) => onAction(action),
+      onAutoSyncChange: (hours) => store.set(STORAGE_KEYS.autoSyncHours, normalizeAutoSyncHours(hours)),
+      autoSyncHours,
+      version: USERSCRIPT_VERSION
+    });
+    render();
+    if (currentToken() && shouldAutoSync({
+      hours: autoSyncHours,
+      lastSuccessfulSyncAt: readLastSuccess(),
+      now: Date.now()
+    })) {
+      void startSync("开始自动同步…");
+    }
+    return {
+      platform,
+      apiOrigin,
+      flow,
+      panel,
+      startSync,
+      pause() {
+        pauseRequested = true;
+      },
+      cancel() {
+        cancelled = true;
+      },
+      forget() {
+        onAction("forget");
+      },
+      dispose() {
+        disposed = true;
+        globalThis.removeEventListener?.("message", onMessage);
+        panel?.destroy();
+        panel = null;
+      },
+      progress: () => progress
+    };
+  }
+  function createUserscriptClient(overrides = { baseUrl: DEFAULT_API_ORIGIN }) {
+    const gm = resolveGmGlobals(globalThis);
+    return createPluginClient({ ...overrides, fetchImpl: resolveFetchImpl(gm) });
+  }
+  void startUserscript();
 })();
