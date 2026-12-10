@@ -606,6 +606,9 @@ watch(choice, syncTheme)
   gap: 4px;
   flex: 1 1 auto;
   min-height: 0;
+  /* 抽屉/桌面高度不足时导航区自己滚动：底部账号区保持固定，不被导航项压住。 */
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .nav-section {
   display: flex;
