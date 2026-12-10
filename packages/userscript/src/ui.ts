@@ -23,6 +23,14 @@ export interface SyncPanelView {
   expiresAt?: string
   /** 当前平台展示名（洛谷 / QOJ）。 */
   platformLabel?: string
+  /** 上次成功同步时间（epoch ms）；无记录时面板隐藏「上次同步」行。 */
+  lastSuccessAt?: number
+}
+
+/** 面板位置（胶囊吸附在左侧或右侧，offsetY 为距顶部像素）。 */
+export interface PanelPosition {
+  side: "left" | "right"
+  offsetY: number
 }
 
 export interface SyncPanelOptions {
@@ -38,6 +46,11 @@ export interface SyncPanelOptions {
   now?: () => number
   /** 每秒重绘冷却倒计时（默认 true；测试可关掉）。 */
   countdown?: boolean
+  /** 面板位置持久化（GM 存储由 index 注入；面板自身不读存储）。 */
+  position?: {
+    get: () => unknown
+    set: (position: PanelPosition) => void | Promise<void>
+  }
 }
 
 export interface SyncPanelHandle {
@@ -51,9 +64,12 @@ export interface SyncPanelHandle {
 
 const PANEL_STYLES = [
   ":host{all:initial;color-scheme:light dark}",
-  ".root{position:fixed;right:0;top:42%;z-index:2147483000;font:13px/1.5 ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;color:#18212f}",
+  ".root{position:fixed;left:0;top:0;z-index:2147483000;font:13px/1.5 ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;color:#18212f;touch-action:none;will-change:transform}",
+  ".root.is-snapping{transition:transform 140ms cubic-bezier(.23,1,.32,1)}",
+  ".root[data-dragging] .capsule{cursor:grabbing}",
   "button{font:inherit;cursor:pointer;border:0}",
-  ".capsule{box-sizing:border-box;display:flex;min-width:40px;min-height:96px;flex-direction:column;align-items:center;justify-content:center;gap:9px;padding:12px 9px;color:#fff;background:#2563eb;border-radius:14px 0 0 14px;box-shadow:0 8px 24px rgb(15 23 42/20%);white-space:nowrap}",
+  ".capsule{box-sizing:border-box;display:flex;min-width:40px;min-height:96px;flex-direction:column;align-items:center;justify-content:center;gap:9px;padding:12px 9px;color:#fff;background:#2563eb;border-radius:14px 0 0 14px;box-shadow:0 8px 24px rgb(15 23 42/20%);white-space:nowrap;cursor:grab}",
+  ".root[data-side=left] .capsule{border-radius:0 14px 14px 0}",
   ".capsule-label{writing-mode:vertical-rl;letter-spacing:.04em}",
   ".capsule-status{box-sizing:border-box;width:12px;height:12px;flex:none;border:2px solid rgb(255 255 255/58%);border-radius:50%;background:rgb(255 255 255/92%)}",
   ".capsule-status[data-state=syncing],.capsule-status[data-state=starting],.capsule-status[data-state=restarting]{border-color:rgb(255 255 255/38%);border-top-color:#fff;border-radius:50%;background:transparent;animation:jufe-spin .7s linear infinite}",
@@ -61,11 +77,16 @@ const PANEL_STYLES = [
   ".capsule-status[data-state=cooldown]{border-style:dashed;background:transparent}",
   ".capsule-status[data-state=completed]{border-radius:50% 50% 3px 50%;background:#fff;transform:rotate(45deg)}",
   "@keyframes jufe-spin{to{transform:rotate(360deg)}}",
-  ".card{box-sizing:border-box;position:fixed;right:12px;top:42%;width:min(320px,calc(100vw - 24px));max-height:calc(100vh - 24px);overflow-y:auto;padding:14px;border:1px solid rgb(148 163 184/35%);border-radius:14px;background:rgb(255 255 255/97%);box-shadow:0 18px 50px rgb(15 23 42/22%)}",
+  ".card{box-sizing:border-box;position:absolute;top:0;right:0;width:min(320px,calc(100vw - 24px));max-height:calc(100vh - 24px);overflow-y:auto;padding:14px;border:1px solid rgb(148 163 184/35%);border-radius:14px;background:rgb(255 255 255/97%);box-shadow:0 18px 50px rgb(15 23 42/22%);opacity:0;transform:translateY(4px) scale(.98);transition:opacity 140ms ease,transform 140ms ease;pointer-events:none}",
+  ".root[data-side=left] .card{right:auto;left:0}",
+  ".card.is-visible{opacity:1;transform:none;pointer-events:auto}",
+  ".card.is-closing{opacity:0;transform:translateY(4px) scale(.96);transition-duration:180ms}",
   ".card[hidden]{display:none}",
   ".heading{margin:0 0 2px;font-weight:700}",
   ".version{margin:0 0 8px;font-size:11px;color:#64748b}",
   ".status{min-height:42px;margin:0 0 6px;color:#475569}",
+  ".last-sync{margin:0 0 6px;font-size:11px;color:#64748b}",
+  ".last-sync[hidden]{display:none}",
   ".meta{margin:0 0 10px;font-size:11px;color:#64748b}",
   ".progress{display:block;width:100%;height:6px;margin:0 0 12px;accent-color:#2563eb}",
   ".progress[hidden]{display:none}",
@@ -148,6 +169,27 @@ function formatTime(iso: string | undefined): string {
   return new Date(parsed).toLocaleString("zh-CN", { hour12: false })
 }
 
+/** 校验 GM 里读出的位置形状。 */
+export function isPanelPosition(value: unknown): value is PanelPosition {
+  if (!value || typeof value !== "object") return false
+  const position = value as { side?: unknown; offsetY?: unknown }
+  return (
+    (position.side === "left" || position.side === "right") &&
+    typeof position.offsetY === "number" &&
+    Number.isFinite(position.offsetY)
+  )
+}
+
+/** 相对时间（上次同步）：刚刚 / N 分钟前 / N 小时前 / N 天前。 */
+export function formatRelativeTime(timestamp: number, current: number): string {
+  const minutes = Math.floor(Math.max(0, current - timestamp) / 60_000)
+  if (minutes < 1) return "刚刚"
+  if (minutes < 60) return minutes + " 分钟前"
+  const hours = Math.floor(minutes / 60)
+  if (hours < 24) return hours + " 小时前"
+  return Math.floor(hours / 24) + " 天前"
+}
+
 /**
  * 挂载浮动面板。
  *
@@ -186,6 +228,9 @@ export function mountSyncPanel(options: SyncPanelOptions): SyncPanelHandle {
   const status = createElement<HTMLElement>(document, "p", "status")
   status.setAttribute("aria-live", "polite")
   status.dataset.testid = "sync-status"
+  const lastSync = createElement<HTMLElement>(document, "p", "last-sync")
+  lastSync.dataset.testid = "last-sync"
+  lastSync.hidden = true
   const meta = createElement<HTMLElement>(document, "p", "meta")
   meta.dataset.testid = "sync-meta"
   const progress = document.createElement("progress") as HTMLProgressElement
@@ -255,20 +300,209 @@ export function mountSyncPanel(options: SyncPanelOptions): SyncPanelHandle {
     if (action) options.onAction(action)
   })
   actions.append(updateButton, forgetButton, closeButton, primary)
-  card.append(heading, versionLine, status, meta, updateNote, progress, settings, actions)
+  card.append(heading, versionLine, status, lastSync, meta, updateNote, progress, settings, actions)
   root.append(capsule, card)
   shadow.append(root)
   document.body.append(host)
 
+  const ANIMATION_OPEN_MS = 140
+  const ANIMATION_CLOSE_MS = 180
+  const AUTO_COLLAPSE_MS = 2500
+  const RELATIVE_REFRESH_MS = 60_000
+  const CAPSULE_FALLBACK = { width: 40, height: 96 }
+
+  const viewport = () => ({
+    width: document.defaultView?.innerWidth ?? 1024,
+    height: document.defaultView?.innerHeight ?? 768,
+  })
+  const capsuleSize = () => {
+    const rect = capsule.getBoundingClientRect()
+    return {
+      width: rect.width || capsule.offsetWidth || CAPSULE_FALLBACK.width,
+      height: rect.height || capsule.offsetHeight || CAPSULE_FALLBACK.height,
+    }
+  }
+  const clamp = (value: number, min: number, max: number): number =>
+    Math.min(max, Math.max(min, value))
+
+  let currentPosition: PanelPosition = { side: "right", offsetY: viewport().height * 0.42 }
+  let hasExplicitPosition = false
+  let hasDragged = false
+
+  const setPosition = (position: PanelPosition): PanelPosition => {
+    const size = viewport()
+    const dimensions = capsuleSize()
+    const offsetY = clamp(position.offsetY, 0, Math.max(0, size.height - dimensions.height))
+    host.dataset.side = position.side
+    root.dataset.side = position.side
+    root.style.transform =
+      position.side === "left"
+        ? "translate3d(0, " + offsetY + "px, 0)"
+        : "translate3d(" + Math.max(0, size.width - dimensions.width) + "px, " + offsetY + "px, 0)"
+    currentPosition = { side: position.side, offsetY }
+    hasExplicitPosition = true
+    return currentPosition
+  }
+  const handleResize = (): void => {
+    if (hasExplicitPosition) setPosition(currentPosition)
+  }
+  document.defaultView?.addEventListener("resize", handleResize)
+  setPosition({ side: "right", offsetY: viewport().height * 0.42 })
+  if (options.position) {
+    void Promise.resolve(options.position.get()).then((saved) => {
+      if (hasDragged) return
+      if (isPanelPosition(saved)) setPosition(saved)
+    })
+  }
+
+  interface DragState {
+    startX: number
+    startY: number
+    startLeft: number
+    startTop: number
+    width: number
+    height: number
+    moved: boolean
+    lastLeft: number
+    lastTop: number
+    position: PanelPosition
+  }
+  let drag: DragState | null = null
+  let suppressClick = false
+  let snapTimer: ReturnType<typeof setTimeout> | undefined
+
+  const stopDragListeners = (): void => {
+    document.removeEventListener("pointermove", onMouseMove)
+    document.removeEventListener("pointerup", onMouseUp)
+    document.removeEventListener("mousemove", onMouseMove)
+    document.removeEventListener("mouseup", onMouseUp)
+  }
+  const onMouseMove = (event: MouseEvent): void => {
+    if (!drag) return
+    const size = viewport()
+    const dx = event.clientX - drag.startX
+    const dy = event.clientY - drag.startY
+    drag.moved ||= Math.abs(dx) > 4 || Math.abs(dy) > 4
+    drag.lastLeft = clamp(drag.startLeft + dx, 0, Math.max(0, size.width - drag.width))
+    drag.lastTop = clamp(drag.startTop + dy, 0, Math.max(0, size.height - drag.height))
+    drag.position = {
+      side: drag.lastLeft + drag.width / 2 < size.width / 2 ? "left" : "right",
+      offsetY: drag.lastTop,
+    }
+    root.dataset.dragging = "true"
+    root.classList.remove("is-snapping")
+    root.style.transform = "translate3d(" + drag.lastLeft + "px, " + drag.lastTop + "px, 0)"
+  }
+  const onMouseUp = (): void => {
+    if (!drag) return
+    const moved = drag.moved
+    const position = drag.position
+    stopDragListeners()
+    drag = null
+    delete root.dataset.dragging
+    if (!moved) {
+      setPosition(currentPosition)
+      return
+    }
+    suppressClick = true
+    hasDragged = true
+    root.classList.add("is-snapping")
+    const saved = setPosition(position)
+    if (snapTimer !== undefined) clearTimeout(snapTimer)
+    snapTimer = setTimeout(() => root.classList.remove("is-snapping"), ANIMATION_OPEN_MS)
+    void options.position?.set(saved)
+  }
+  const startDrag = (event: MouseEvent): void => {
+    if (event.button !== 0 || drag) return
+    const size = viewport()
+    const dimensions = capsuleSize()
+    const rect = capsule.getBoundingClientRect()
+    const startLeft =
+      rect.width > 0
+        ? rect.left
+        : currentPosition.side === "left"
+          ? 0
+          : Math.max(0, size.width - dimensions.width)
+    const startTop = rect.height > 0 ? rect.top : currentPosition.offsetY
+    drag = {
+      startX: event.clientX,
+      startY: event.clientY,
+      startLeft,
+      startTop,
+      width: dimensions.width,
+      height: dimensions.height,
+      moved: false,
+      lastLeft: startLeft,
+      lastTop: startTop,
+      position: currentPosition,
+    }
+    document.addEventListener("pointermove", onMouseMove)
+    document.addEventListener("pointerup", onMouseUp)
+    document.addEventListener("mousemove", onMouseMove)
+    document.addEventListener("mouseup", onMouseUp)
+  }
+  // 鼠标与触屏都走同一套拖动状态；真实浏览器 pointerdown 先触发，mousedown 因 drag 已存在而忽略。
+  capsule.addEventListener("pointerdown", startDrag)
+  capsule.addEventListener("mousedown", startDrag)
+
+  let openTimer: ReturnType<typeof setTimeout> | undefined
+  let closeTimer: ReturnType<typeof setTimeout> | undefined
+  let autoCollapseTimer: ReturnType<typeof setTimeout> | undefined
+  let relativeTimer: ReturnType<typeof setInterval> | undefined
+
+  const isOpen = (): boolean => !card.hidden && !card.classList.contains("is-closing")
+
   const toggle = (open?: boolean): void => {
-    const next = open === undefined ? card.hidden : open
-    card.hidden = !next
+    const next = open === undefined ? !isOpen() : open
+    if (next) {
+      if (closeTimer !== undefined) {
+        clearTimeout(closeTimer)
+        closeTimer = undefined
+      }
+      card.hidden = false
+      card.classList.remove("is-closing")
+      card.classList.remove("is-visible")
+      if (openTimer !== undefined) clearTimeout(openTimer)
+      openTimer = setTimeout(() => {
+        card.classList.add("is-visible")
+        openTimer = undefined
+      }, 0)
+    } else {
+      if (openTimer !== undefined) {
+        clearTimeout(openTimer)
+        openTimer = undefined
+      }
+      card.classList.remove("is-visible")
+      card.classList.add("is-closing")
+      if (closeTimer !== undefined) clearTimeout(closeTimer)
+      closeTimer = setTimeout(() => {
+        card.hidden = true
+        card.classList.remove("is-closing")
+        closeTimer = undefined
+      }, ANIMATION_CLOSE_MS)
+    }
     capsule.setAttribute("aria-expanded", next ? "true" : "false")
   }
-  capsule.addEventListener("click", () => toggle())
+  capsule.addEventListener("click", () => {
+    if (suppressClick) {
+      suppressClick = false
+      return
+    }
+    toggle()
+  })
 
   let timer: ReturnType<typeof setInterval> | undefined
   let lastView: SyncPanelView | null = null
+
+  const renderLastSync = (): void => {
+    const timestamp = lastView?.lastSuccessAt
+    if (typeof timestamp !== "number" || !Number.isFinite(timestamp)) {
+      lastSync.hidden = true
+      return
+    }
+    lastSync.hidden = false
+    lastSync.textContent = "上次同步 " + formatRelativeTime(timestamp, now())
+  }
 
   const render = (): void => {
     const view = lastView
@@ -300,19 +534,34 @@ export function mountSyncPanel(options: SyncPanelOptions): SyncPanelHandle {
     primary.disabled = action.disabled
     primary.dataset.intent = action.action
     forgetButton.hidden = !view.authorized
+    renderLastSync()
   }
+
+  relativeTimer = setInterval(renderLastSync, RELATIVE_REFRESH_MS)
 
   const handle: SyncPanelHandle = {
     host,
     update(view) {
+      const enteredCompleted =
+        lastView?.progress.phase !== "completed" && view.progress.phase === "completed"
       lastView = view
       render()
+      if (autoCollapseTimer !== undefined) {
+        clearTimeout(autoCollapseTimer)
+        autoCollapseTimer = undefined
+      }
+      if (enteredCompleted) {
+        autoCollapseTimer = setTimeout(() => {
+          autoCollapseTimer = undefined
+          toggle(false)
+        }, AUTO_COLLAPSE_MS)
+      }
       if (options.countdown !== false && !timer) {
         timer = setInterval(render, 1000)
       }
     },
     isOpen() {
-      return !card.hidden
+      return isOpen()
     },
     toggle(open) {
       toggle(open)
@@ -322,6 +571,16 @@ export function mountSyncPanel(options: SyncPanelOptions): SyncPanelHandle {
         clearInterval(timer)
         timer = undefined
       }
+      if (relativeTimer !== undefined) {
+        clearInterval(relativeTimer)
+        relativeTimer = undefined
+      }
+      if (openTimer !== undefined) clearTimeout(openTimer)
+      if (closeTimer !== undefined) clearTimeout(closeTimer)
+      if (autoCollapseTimer !== undefined) clearTimeout(autoCollapseTimer)
+      if (snapTimer !== undefined) clearTimeout(snapTimer)
+      stopDragListeners()
+      document.defaultView?.removeEventListener("resize", handleResize)
       host.remove()
     },
   }

@@ -54,8 +54,8 @@ export const STORAGE_KEYS = {
   lastSuccessAt: "jufe-algo.last-success-at",
   /** 同步断点 request_id（同 id 重放会恢复服务端会话）。 */
   requestId: "jufe-algo.sync-request-id",
-  /** 面板位置（可选，旧脚本对齐；当前固定右侧）。 */
-  panelOpen: "jufe-algo.panel-open",
+  /** 面板位置（胶囊吸附左侧/右侧 + offsetY，JSON）。 */
+  panelPosition: "jufe-algo.panel-position",
 } as const
 
 const PLATFORM_LABEL: Record<PluginPlatform, string> = { LUOGU: "洛谷", QOJ: "QOJ" }
@@ -218,6 +218,7 @@ export async function startUserscript(
       authorized: valid,
       expiresAt: valid && stored ? stored.expiresAt : undefined,
       platformLabel: PLATFORM_LABEL[platform],
+      lastSuccessAt: readLastSuccess(),
     })
   }
 
@@ -391,6 +392,10 @@ export async function startUserscript(
     autoSyncHours,
     version: USERSCRIPT_VERSION,
     onCheckUpdate: checkUpdate,
+    position: {
+      get: () => store.get(STORAGE_KEYS.panelPosition),
+      set: (position) => store.set(STORAGE_KEYS.panelPosition, position),
+    },
   })
   render()
 

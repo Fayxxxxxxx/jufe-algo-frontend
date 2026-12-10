@@ -11,12 +11,12 @@
 
 | 项                     | 值                                                           | 说明                                                                           |
 | ---------------------- | ------------------------------------------------------------ | ------------------------------------------------------------------------------ |
-| 当前脚本版本           | `0.3.2`（`package.json` 的 `version`，单一配置源）           | banner 的 `@version` 与 `client_version` 同源                                  |
+| 当前脚本版本           | `0.3.3`（`package.json` 的 `version`，单一配置源）           | banner 的 `@version` 与 `client_version` 同源                                  |
 | 插件协议版本           | `1`（`X-Plugin-Protocol-Version`）                           | 服务端版本闸门不匹配时返回 426/兼容                                            |
 | **最低支持的脚本版本** | **`0.2.0`**                                                  | 更低版本只对接旧 GET 端点，**新协议下无法授权**；升级提示由 426 与面板文案兜底 |
 | 支持的平台             | 洛谷（`www.luogu.com.cn` / `luogu.com.cn`）、QOJ（`qoj.ac`） | `@match` 与 OJ origin 白名单一致                                               |
 
-> `public/userscript/jufe-algo-sync.user.js` 由源码 `--release` 生成（当前 0.3.2）；默认构建
+> `public/userscript/jufe-algo-sync.user.js` 由源码 `--release` 生成（当前 0.3.3）；默认构建
 > 绝不覆盖它，只有显式 `--release` 且版本号严格递增才会替换（见下文「发布」）。
 
 ## 目录

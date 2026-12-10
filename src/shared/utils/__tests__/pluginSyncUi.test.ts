@@ -146,3 +146,91 @@ describe("ui：检查更新入口", () => {
     expect(button.disabled).toBe(false)
   })
 })
+
+describe("ui：上次同步 / 拖动吸附 / 自动收起", () => {
+  it("上次同步：有记录显示相对时间并 60s 刷新，无记录隐藏", () => {
+    vi.useFakeTimers()
+    try {
+      let now = 1_000_000_000
+      const panel = mountSyncPanel({
+        document,
+        countdown: false,
+        onAction: vi.fn(),
+        now: () => now,
+      })
+      panels.push(panel)
+      panel.update({
+        ...view({ phase: "idle" }),
+        lastSuccessAt: now - 5 * 60_000,
+      })
+      const lastSync = panel.host.shadowRoot?.querySelector(
+        '[data-testid="last-sync"]',
+      ) as HTMLElement
+      expect(lastSync.hidden).toBe(false)
+      expect(lastSync.textContent).toContain("5 分钟前")
+
+      now += 60 * 60_000
+      vi.advanceTimersByTime(60_000)
+      expect(lastSync.textContent).toContain("1 小时前")
+
+      panel.update({ ...view({ phase: "idle" }), lastSuccessAt: undefined })
+      expect(lastSync.hidden).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("位置：读取保存的左侧位置；拖动到右侧后吸附并持久化", async () => {
+    const position = {
+      get: vi.fn(() => ({ side: "left", offsetY: 120 })),
+      set: vi.fn(),
+    }
+    const panel = mountSyncPanel({
+      document,
+      countdown: false,
+      onAction: vi.fn(),
+      position,
+    })
+    panels.push(panel)
+    panel.update(view({ phase: "idle" }))
+    await Promise.resolve()
+
+    expect(panel.host.dataset.side).toBe("left")
+    const rootElement = panel.host.shadowRoot?.querySelector(".root") as HTMLElement
+    expect(rootElement.style.transform).toContain("120px")
+
+    const capsule = panel.host.shadowRoot?.querySelector(".capsule") as HTMLElement
+    capsule.dispatchEvent(
+      new MouseEvent("mousedown", { button: 0, clientX: 10, clientY: 120, bubbles: true }),
+    )
+    document.dispatchEvent(
+      new MouseEvent("mousemove", { clientX: 900, clientY: 220, bubbles: true }),
+    )
+    document.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }))
+
+    expect(position.set).toHaveBeenCalledTimes(1)
+    expect(position.set.mock.calls[0][0]).toEqual({ side: "right", offsetY: 220 })
+    expect(panel.host.dataset.side).toBe("right")
+  })
+
+  it("同步完成后 2.5s 自动收起（收起动画 180ms 后隐藏）", () => {
+    vi.useFakeTimers()
+    try {
+      const panel = mountSyncPanel({ document, countdown: false, onAction: vi.fn() })
+      panels.push(panel)
+      panel.update(view({ phase: "idle" }))
+      panel.toggle(true)
+      expect(panel.isOpen()).toBe(true)
+
+      panel.update(view({ phase: "completed" }))
+      vi.advanceTimersByTime(2499)
+      expect(panel.isOpen()).toBe(true)
+      vi.advanceTimersByTime(1)
+      expect(panel.isOpen()).toBe(false)
+      vi.advanceTimersByTime(180)
+      expect((panel.host.shadowRoot?.querySelector(".card") as HTMLElement).hidden).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
