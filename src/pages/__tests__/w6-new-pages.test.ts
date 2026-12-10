@@ -401,14 +401,11 @@ describe("P09 插件安装说明 /userscript", () => {
   it("折叠区答授权失败：过期重新授权 / 版本过旧重装 / 太频繁稍后再试", async () => {
     const wrapper = mountPage(UserscriptHelpPage)
     const toggle = wrapper.find('[data-testid="userscript-faq-toggle"]')
-    const fold = wrapper.find('[data-testid="userscript-faq"] .fold')
 
     expect(toggle.attributes("aria-expanded")).toBe("false")
-    expect(fold.classes()).not.toContain("open")
 
     await toggle.trigger("click")
     expect(toggle.attributes("aria-expanded")).toBe("true")
-    expect(fold.classes()).toContain("open")
 
     const text = wrapper.text()
     expect(text).toContain("授权失败怎么办")

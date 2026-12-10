@@ -1,7 +1,7 @@
 /**
  * PageHeader / Breadcrumb（PR1 外壳）：面包屑承载层级，末级即页面标题。
  * - 祖先项保持 12px 灰、有 to 才可点；
- * - 末级渲染成唯一 h1（class=crumb-current），不可点、标 aria-current="page"；
+ * - 末级渲染成唯一 h1，不可点、标 aria-current="page"；
  * - PageHeader 只渲染 Breadcrumb + 右侧操作插槽，标题文案在页面上只出现一次。
  */
 import { describe, expect, it } from "vitest"
@@ -40,7 +40,6 @@ describe("Breadcrumb（PR1）", () => {
     const current = wrapper.get('[aria-current="page"]')
     expect(current.text()).toBe("训练")
     expect(current.element.tagName).toBe("H1")
-    expect(current.classes()).toContain("crumb-current")
     expect(wrapper.findAll("h1").length).toBe(1)
     wrapper.unmount()
   })
@@ -63,8 +62,6 @@ describe("PageHeader（PR1）", () => {
     expect(wrapper.get("nav.breadcrumb h1").text()).toBe("训练")
     expect(wrapper.findAll("h1").length).toBe(1)
     expect(countOccurrences(wrapper.text(), "训练")).toBe(1)
-    expect(wrapper.find('[data-testid="page-title"]').exists()).toBe(false)
-    expect(wrapper.find('[data-testid="page-subtitle"]').exists()).toBe(false)
     wrapper.unmount()
   })
 

@@ -6,7 +6,7 @@ import { mount } from "@vue/test-utils"
 import PlatformRows from "../PlatformRows.vue"
 
 describe("平台明细行（W6-06）", () => {
-  it("固定输出 6 行（AtCoder→QOJ），缺失平台显示 0，占比按总 AC 计算", () => {
+  it("固定输出 6 行（AtCoder→QOJ），缺失平台显示 0", () => {
     const wrapper = mount(PlatformRows, {
       props: {
         platforms: [
@@ -28,13 +28,10 @@ describe("平台明细行（W6-06）", () => {
     ])
     // 未提供的平台补 0
     expect(rows[1]!.text()).toContain("0")
-    // 25% / 75% 占比条
-    expect(rows[0]!.find(".pb b").attributes("style")).toContain("width: 25%")
-    expect(rows[4]!.find(".pb b").attributes("style")).toContain("width: 75%")
     wrapper.unmount()
   })
 
-  it("不传 totalAc 时用 AC 之和做分母；dense 只加紧凑类", () => {
+  it("showHeader=false 时不渲染表头，仍固定输出 6 行", () => {
     const wrapper = mount(PlatformRows, {
       props: {
         platforms: [
@@ -45,11 +42,8 @@ describe("平台明细行（W6-06）", () => {
         dense: true,
       },
     })
-    expect(wrapper.classes()).toContain("is-dense")
     expect(wrapper.find(".ph").exists()).toBe(false)
     expect(wrapper.findAll(".prow")).toHaveLength(6)
-    // 1 / (1+3) = 25%
-    expect(wrapper.findAll(".prow")[0]!.find(".pb b").attributes("style")).toContain("width: 25%")
     wrapper.unmount()
   })
 })

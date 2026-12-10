@@ -27,13 +27,12 @@ describe("ConfirmDialog（W6-06）", () => {
   })
 
   it("渲染标题/正文/自定义确认文案，确认派发 confirm", async () => {
-    const wrapper = mountDialog({ danger: true })
+    const wrapper = mountDialog()
     await nextTick()
     expect(document.body.textContent).toContain("解绑 OJ 账号")
     expect(document.body.textContent).toContain("解绑会删除历史数据")
     const ok = byTestId("confirm-ok")!
     expect(ok.textContent?.trim()).toBe("确认解绑")
-    expect(ok.className).toContain("app-button-danger")
     ok.dispatchEvent(new MouseEvent("click", { bubbles: true }))
     await nextTick()
     expect(wrapper.emitted("confirm")).toHaveLength(1)

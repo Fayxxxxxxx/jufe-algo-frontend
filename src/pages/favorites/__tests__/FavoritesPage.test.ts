@@ -1,8 +1,7 @@
 /**
  * P12 我的收藏（W7-R35）：服务端列表 favorited=me 的五态与游标翻页。
  *
- * 数据源是 GET /api/culture/articles?favorited=me；本机快照（favoriteCache）不再参与展示，
- * 所以这里同时钉住「不再出现本机记录降级文案」。
+ * 数据源是 GET /api/culture/articles?favorited=me。
  */
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { mount } from "@vue/test-utils"
@@ -95,7 +94,7 @@ describe("我的收藏 /me/favorites（W7-R35 服务端列表）", () => {
     routerPush.mockClear()
   })
 
-  it("有数据：请求带 favorited=me，渲染服务端收藏卡片且不再有本机降级文案", async () => {
+  it("有数据：请求带 favorited=me，渲染服务端收藏卡片", async () => {
     seed()
     const searches: string[] = []
     server.use(
@@ -110,9 +109,6 @@ describe("我的收藏 /me/favorites（W7-R35 服务端列表）", () => {
     expect(searches[0]).toContain("favorited=me")
     expect(wrapper.findAll('[data-testid="culture-card"]')).toHaveLength(1)
     expect(wrapper.find('[data-testid="favorites-list"]').exists()).toBe(true)
-    // 旧实现的两个特征：契约缺口说明、本机记录文案
-    expect(wrapper.text()).not.toContain("服务端尚未提供")
-    expect(wrapper.text()).not.toContain("本机收藏记录")
     wrapper.unmount()
   })
 

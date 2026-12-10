@@ -1,5 +1,5 @@
 /**
- * 壳（App.vue）：顶栏删除后的标题/侧栏/账号区、未读红点与导航可见性。
+ * 壳（App.vue）：侧栏/账号区、未读红点与导航可见性。
  * - 未登录不启动未读轮询（useUnreadCounts autoStart=false + watch 登录态）；
  * - 登录后 messages / broadcasts / total 分别渲染为徽标，超过 99 显示 99+；
  * - 退出登录停止轮询；
@@ -188,21 +188,12 @@ describe("壳导航与未读红点（W5）", () => {
   })
 })
 
-describe("壳：顶栏删除与侧栏折叠（PR1）", () => {
+describe("壳：侧栏折叠（PR1）", () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     unreadState.messages.value = 0
     unreadState.broadcasts.value = 0
     unreadState.total.value = 0
-  })
-
-  it("不再渲染顶栏（标题下沉到页面 PageHeader）", async () => {
-    signIn()
-    const wrapper = mountShell()
-    await nextTick()
-    expect(wrapper.find("header.topbar").exists()).toBe(false)
-    expect(wrapper.find(".topbar-title").exists()).toBe(false)
-    wrapper.unmount()
   })
 
   it("分组标题可折叠：点「社区与内容」收起，再点展开", async () => {

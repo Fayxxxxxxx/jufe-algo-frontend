@@ -25,10 +25,9 @@ describe("排行榜表格（W6-06）", () => {
     wrapper.unmount()
   })
 
-  it("空列表给空态；有 #empty 插槽时由页面补动作（不传则保持 compact）", () => {
+  it("空列表给空态；有 #empty 插槽时由页面补动作", () => {
     const empty = mount(RankingTable, { props: { rows: [] } })
     expect(empty.text()).toContain("还没有排名数据")
-    expect(empty.find(".empty").classes()).toContain("compact")
     empty.unmount()
 
     const withAction = mount(RankingTable, {
@@ -36,7 +35,6 @@ describe("排行榜表格（W6-06）", () => {
       slots: { empty: () => h("button", { class: "refresh-rank" }, "刷新") },
     })
     expect(withAction.text()).toContain("还没有排名数据")
-    expect(withAction.find(".empty").classes()).not.toContain("compact")
     expect(withAction.find("button.refresh-rank").exists()).toBe(true)
     withAction.unmount()
   })

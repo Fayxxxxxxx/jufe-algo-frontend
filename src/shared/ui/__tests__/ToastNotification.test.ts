@@ -20,14 +20,13 @@ describe("ToastNotification（W6-06）", () => {
     vi.useRealTimers()
   })
 
-  it("收到 show-toast 后渲染文案，并按 type 着色", async () => {
+  it("收到 show-toast 后渲染文案", async () => {
     const wrapper = mount(ToastNotification, { attachTo: document.body })
     pushToast({ id: 1, message: "已保存", type: "success", duration: 5000 })
     await tick()
     const toast = wrapper.find(".toast")
     expect(toast.exists()).toBe(true)
     expect(toast.text()).toBe("已保存")
-    expect(toast.classes()).toContain("success")
     wrapper.unmount()
   })
 

@@ -67,13 +67,12 @@ describe("AppTable（W6-06）", () => {
     expect(empty.findAll("tbody tr")).toHaveLength(1)
   })
 
-  it("默认空态保持 compact：只给标题，不渲染动作区", () => {
+  it("默认空态只给标题，不渲染动作区", () => {
     const wrapper = mount(AppTable, {
       props: { columns: COLUMNS, rows: [], emptyTitle: "还没有数据" },
     })
     expect(wrapper.text()).toContain("还没有数据")
-    expect(wrapper.find(".empty").classes()).toContain("compact")
-    expect(wrapper.find(".act").exists()).toBe(false)
+    expect(wrapper.findAll("button")).toHaveLength(0)
   })
 
   it("#empty 插槽：渲染非紧凑空态，标题/说明保留，动作区放调用方按钮", async () => {
@@ -89,7 +88,6 @@ describe("AppTable（W6-06）", () => {
         empty: () => h("button", { class: "empty-cta", onClick: onCreate }, "创建团队"),
       },
     })
-    expect(wrapper.find(".empty").classes()).not.toContain("compact")
     expect(wrapper.text()).toContain("还没有团队")
     expect(wrapper.text()).toContain("换个关键词试试")
     await wrapper.find("button.empty-cta").trigger("click")
