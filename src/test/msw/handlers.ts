@@ -298,6 +298,7 @@ export const USER_STATISTICS = {
   career_ac: 420,
   period_ac: 420,
   period_submits: 900,
+  period_ac_rate: 0.4667,
   solved_problems: 420,
   active_days: 88,
   last_submit_at: "2026-12-08T02:00:00Z",

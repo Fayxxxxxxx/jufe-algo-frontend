@@ -6,6 +6,7 @@ import {
   formatMonthDay,
   formatMonthDayTime,
   formatRateOneDecimal,
+  formatRatioPercent,
   toShanghaiDate,
 } from "../datetime"
 
@@ -182,6 +183,16 @@ describe("formatRateOneDecimal", () => {
     expect(formatRateOneDecimal(0, 0)).toBe("—")
     expect(formatRateOneDecimal(1, 3)).toBe("33.3%")
     expect(formatRateOneDecimal(Number.NaN, 3)).toBe("—")
+  })
+})
+
+describe("formatRatioPercent", () => {
+  it("后端 ratio 转百分比保留一位小数；null / 非法显示破折号", () => {
+    expect(formatRatioPercent(0.4444)).toBe("44.4%")
+    expect(formatRatioPercent(0)).toBe("0.0%")
+    expect(formatRatioPercent(null)).toBe("—")
+    expect(formatRatioPercent(undefined)).toBe("—")
+    expect(formatRatioPercent(Number.NaN)).toBe("—")
   })
 })
 

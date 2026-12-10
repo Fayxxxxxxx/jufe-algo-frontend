@@ -1,8 +1,8 @@
 /**
  * 首页仪表盘卡：加载 / 失败 / 空态 / 有数据。
  *
- * 后端契约只有 career_ac、period_ac 与 period_submits；AC 率、较上周没有字段，
- * 卡片既不渲染，也不能用 0 或前端二次计算补。
+ * 后端契约提供 career_ac / period_ac / period_submits / period_ac_rate；
+ * AC 率按后端 ratio 格式化，缺失（分母 0 → null）显示「—」，不在前端二次计算。
  */
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { mount } from "@vue/test-utils"
@@ -35,12 +35,14 @@ const statistics = (
   periodAc: number,
   careerAc: number,
   periodSubmits: number | null = 12,
+  periodAcRate: number | null = 0.5,
 ) => ({
   user_id: USER_ID,
   period,
   career_ac: careerAc,
   period_ac: periodAc,
   period_submits: periodSubmits,
+  period_ac_rate: periodAcRate,
   availability: {
     submit_history_available: true,
     ac_detail_available: false,
@@ -53,6 +55,7 @@ const useStatistics = (
     periodAc: number
     careerAc: number
     periodSubmits?: number | null
+    periodAcRate?: number | null
   },
 ) => {
   const periods: string[] = []
@@ -61,7 +64,7 @@ const useStatistics = (
     periods.push(period)
     const value = resolve(period)
     return HttpResponse.json(
-      statistics(period, value.periodAc, value.careerAc, value.periodSubmits),
+      statistics(period, value.periodAc, value.careerAc, value.periodSubmits, value.periodAcRate),
     )
   })
   return { handler, periods }
@@ -85,12 +88,12 @@ describe("首页仪表盘卡", () => {
     wrapper.unmount()
   })
 
-  it("有数据：今日 / 本周 / 生涯 / 本周提交全部来自后端字段，未提供的指标不渲染", async () => {
+  it("有数据：今日 / 本周 / 生涯 / 本周提交 / 本周 AC 率全部来自后端字段", async () => {
     seed()
     const { handler, periods } = useStatistics((period) =>
       period === "TODAY"
-        ? { periodAc: 3, careerAc: 420, periodSubmits: 12 }
-        : { periodAc: 9, careerAc: 420, periodSubmits: 7 },
+        ? { periodAc: 3, careerAc: 420, periodSubmits: 12, periodAcRate: 0.25 }
+        : { periodAc: 9, careerAc: 420, periodSubmits: 7, periodAcRate: 0.5 },
     )
     server.use(handler)
     const wrapper = mount(DashboardCard)
@@ -102,9 +105,10 @@ describe("首页仪表盘卡", () => {
     // 本周提交取 WEEK 响应（7），不能用 TODAY 响应的 12，也不额外发请求
     expect(wrapper.find("[data-testid='dashboard-week-submits']").text()).toBe("7")
     expect(wrapper.find("[data-testid='dashboard-career-ac']").text()).toBe("420")
+    // AC 率取 WEEK 的 period_ac_rate（0.5），前端只格式化
+    expect(wrapper.find("[data-testid='dashboard-week-rate']").text()).toBe("50.0%")
     expect(periods.sort()).toEqual(["TODAY", "WEEK"])
     expect(wrapper.text()).toContain("不含这些平台")
-    expect(wrapper.text()).not.toContain("AC 率")
     expect(wrapper.text()).not.toContain("较上周")
     wrapper.unmount()
   })
@@ -123,6 +127,39 @@ describe("首页仪表盘卡", () => {
     )
     expect(wrapper.find("[data-testid='dashboard-week-submits']").text()).toBe("—")
     expect(wrapper.find("[data-testid='dashboard-week-submits']").text()).not.toBe("0")
+    wrapper.unmount()
+  })
+
+  it("AC 率缺失（0 分母 → null）显示「—」，不当 0", async () => {
+    seed()
+    const { handler } = useStatistics((period) =>
+      period === "TODAY"
+        ? { periodAc: 3, careerAc: 420, periodSubmits: 12, periodAcRate: 0.25 }
+        : { periodAc: 9, careerAc: 420, periodSubmits: null, periodAcRate: null },
+    )
+    server.use(handler)
+    const wrapper = mount(DashboardCard)
+    await vi.waitFor(() =>
+      expect(wrapper.find("[data-testid='dashboard-week-rate']").exists()).toBe(true),
+    )
+    expect(wrapper.find("[data-testid='dashboard-week-rate']").text()).toBe("—")
+    expect(wrapper.find("[data-testid='dashboard-week-rate']").text()).not.toBe("0.0%")
+    wrapper.unmount()
+  })
+
+  it("AC 率是真实 0 时显示 0.0%，不并入缺失", async () => {
+    seed()
+    const { handler } = useStatistics((period) =>
+      period === "TODAY"
+        ? { periodAc: 3, careerAc: 420, periodSubmits: 12, periodAcRate: 0.25 }
+        : { periodAc: 9, careerAc: 420, periodSubmits: 7, periodAcRate: 0 },
+    )
+    server.use(handler)
+    const wrapper = mount(DashboardCard)
+    await vi.waitFor(() =>
+      expect(wrapper.find("[data-testid='dashboard-week-rate']").exists()).toBe(true),
+    )
+    expect(wrapper.find("[data-testid='dashboard-week-rate']").text()).toBe("0.0%")
     wrapper.unmount()
   })
 

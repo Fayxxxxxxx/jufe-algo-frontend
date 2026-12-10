@@ -38,11 +38,12 @@
 /**
  * 首页仪表盘卡：只渲染后端返回的字段。
  *
- * 契约没有 AC 率 / 较上周（见 ./api.ts 顶部说明），所以这里没有对应指标；
- * 单个字段后端缺失时该指标不渲染，而不是显示 0。
+ * AC 率由后端算好（period_ac_rate，ratio），这里只做百分比格式化，不二次计算；
+ * 缺失（分母 0 → null）显示「—」，不做 0 兜底。
  */
 import { computed, onMounted } from "vue"
 import { useAuthStore } from "@/shared/stores/auth"
+import { formatRatioPercent } from "@/shared/utils/datetime"
 import { platformLabelOf } from "@/shared/utils/platform"
 import EmptyState from "@/shared/ui/states/EmptyState.vue"
 import ErrorState from "@/shared/ui/states/ErrorState.vue"
@@ -64,7 +65,7 @@ const metricItems = computed<MetricItem[]>(() => {
   const push = (
     key: string,
     label: string,
-    value: number | null,
+    value: number | string | null,
     testId: string,
     missingText = "",
   ): void => {
@@ -80,6 +81,13 @@ const metricItems = computed<MetricItem[]>(() => {
     metrics.value?.weekSubmits ?? null,
     "dashboard-week-submits",
     "—",
+  )
+  // AC 率由后端算好（ratio）；null（0 分母）显示「—」，不在前端二次计算
+  push(
+    "week-rate",
+    "本周 AC 率",
+    formatRatioPercent(metrics.value?.weekAcRate ?? null),
+    "dashboard-week-rate",
   )
   push("career", "生涯 AC", metrics.value?.careerAc ?? null, "dashboard-career-ac")
   return items
