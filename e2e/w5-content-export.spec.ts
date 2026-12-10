@@ -251,7 +251,7 @@ test("① 文化：学生编辑器投稿 → 教师审核台通过 → 详情页
     await studentSession.page.getByTestId("editor-category").selectOption("NOTE")
     await studentSession.page.getByTestId("editor-title").fill(ARTICLE_TITLE)
     await studentSession.page.getByTestId("editor-summary").fill(ARTICLE_SUMMARY)
-    await studentSession.page.locator(".md-textarea").fill(ARTICLE_BODY)
+    await studentSession.page.getByTestId("markdown-editor").fill(ARTICLE_BODY)
     await studentSession.page.getByTestId("editor-submit").click()
 
     await expect(studentSession.page).toHaveURL(/\/culture\/[0-9a-f-]{36}$/, { timeout: 20_000 })
@@ -320,7 +320,7 @@ test("② 群发：教师 /broadcasts/new 发送 → 学生消息中心看到未
     await page.goto("/broadcasts/new")
     await expect(page.getByRole("heading", { name: "发送群发消息" })).toBeVisible()
     await page.getByTestId("broadcast-title").fill(BROADCAST_TITLE)
-    await page.locator(".md-textarea").fill(BROADCAST_BODY)
+    await page.getByTestId("markdown-editor").fill(BROADCAST_BODY)
     await page.getByTestId("broadcast-submit").click()
     await expect(page.getByTestId("queued")).toBeVisible({ timeout: 20_000 })
     await expect(page.getByTestId("queued")).toContainText(BROADCAST_TITLE)
@@ -359,7 +359,7 @@ test("② 群发：教师 /broadcasts/new 发送 → 学生消息中心看到未
     await expect(inboxRow).toBeVisible({ timeout: 20_000 })
     await expect(inboxRow.getByTestId("bc-unread")).toBeVisible()
 
-    await inboxRow.locator("a.bhead").click()
+    await inboxRow.getByRole("link").first().click()
     await expect(inboxRow.getByTestId("bc-body")).toBeVisible()
     await expect(inboxRow.getByTestId("bc-body")).toContainText("W5 真栈群发正文")
     await expect(inboxRow.getByTestId("bc-unread")).toHaveCount(0, { timeout: 20_000 })

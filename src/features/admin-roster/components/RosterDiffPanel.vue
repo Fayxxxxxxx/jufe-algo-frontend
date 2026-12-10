@@ -1,5 +1,5 @@
 <template>
-  <section v-if="batch" class="card">
+  <section v-if="batch" class="card" data-testid="roster-preview">
     <div class="card-h">
       <div class="card-t">预览：{{ rosterKindText(batch.kind) }} · {{ batch.file_name }}</div>
       <div class="card-s">

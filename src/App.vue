@@ -17,6 +17,7 @@
         class="sidebar"
         :class="{ 'is-open': sidebarOpen, 'is-collapsed': effectiveCollapsed }"
         aria-label="侧栏"
+        data-testid="app-sidebar"
       >
         <div class="sb-head" data-popover>
           <!-- 折叠态：只留 logo；点击浮出工具条（不显示任何导航项） -->

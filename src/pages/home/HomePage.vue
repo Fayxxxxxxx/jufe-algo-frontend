@@ -4,7 +4,7 @@
 
     <HomeOnboarding />
 
-    <div class="home-cards">
+    <div class="home-cards" data-testid="home-cards">
       <component :is="card.component" v-for="card in cards" :key="card.key" />
     </div>
   </section>

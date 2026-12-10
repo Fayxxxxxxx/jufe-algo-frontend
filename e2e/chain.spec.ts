@@ -98,7 +98,7 @@ test("② UI：管理员在后台名单页上传→预览 diff→提交，后端
   const commitButton = page.locator('[data-testid="commit-roster"]')
   await expect(commitButton).toBeVisible({ timeout: 30_000 })
   // 只认预览面板里的 diff 摘要（页面上「新增」类文案有多处，不能全页 getByText）
-  const previewPanel = page.locator(".card").filter({ has: commitButton })
+  const previewPanel = page.getByTestId("roster-preview")
   await expect(previewPanel).toContainText(/新增\s*2/)
 
   // 提交（PATCH status=COMMITTED，CAS）

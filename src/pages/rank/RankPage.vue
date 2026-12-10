@@ -48,7 +48,7 @@
       </div>
     </div>
 
-    <div class="card">
+    <div class="card" data-testid="layout-card">
       <div class="card-b">
         <RankingTable
           :rows="rows as unknown as Record<string, unknown>[]"

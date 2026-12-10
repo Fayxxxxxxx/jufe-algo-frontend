@@ -15,8 +15,9 @@ import { defineConfig, devices } from "@playwright/test"
  *   npx playwright test -c playwright.visual.config.ts --project=desktop
  *   npx playwright test -c playwright.visual.config.ts --list     # 只枚举（本地无浏览器时用）
  *
- * 基线：首次运行缺失的截图会生成（updateSnapshots: missing），不会首跑即红；
- * 生成后把 e2e/visual/visual.spec.ts-snapshots/ 提交进仓，之后才具备比对能力。
+ * 基线：缺失即失败（updateSnapshots: none，防「首跑静默写盘算通过」）。
+ * 基线只在 CI 的 update-visual-baselines.yml 生成并由人提交（见 worknotes 06）；
+ * 本地一律加 --ignore-snapshots，只跑溢出/越界/axe 断言，不产出 -win32.png。
  */
 const PORT = 4173
 const baseURL = "http://127.0.0.1:" + PORT
@@ -38,8 +39,8 @@ export default defineConfig({
       caret: "hide",
     },
   },
-  // 缺失基线先生成（否则首次 CI 必红）；基线入库后对比才生效。
-  updateSnapshots: "missing",
+  // 缺失基线即失败：不允许本地/CI 首跑静默生成后算通过（防假绿）。
+  updateSnapshots: "none",
 
   reporter: [["list"], ["html", { open: "never" }]],
 

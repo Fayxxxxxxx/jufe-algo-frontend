@@ -93,7 +93,7 @@ export const VISUAL_ROUTES: VisualRoute[] = [
     landmark: byTestId("matrix-refresh"),
   },
   {
-    name: "contest-calendar",
+    name: "contests-calendar",
     path: "/contests?tab=calendar",
     session: "student",
     note: "比赛页赛历 tab（20 行、长标题、时长列）",

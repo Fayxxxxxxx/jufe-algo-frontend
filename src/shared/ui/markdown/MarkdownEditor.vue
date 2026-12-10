@@ -21,6 +21,7 @@
     <textarea
       v-if="tab === 'edit'"
       class="inp md-textarea mono"
+      data-testid="markdown-editor"
       :value="modelValue"
       :disabled="disabled"
       rows="16"

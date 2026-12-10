@@ -7,15 +7,13 @@ import { test, expect, apiLogin, attemptLogin, loginAdminUI, newIsolatedPage } f
  *   bash juxfe-algo-backend/scripts/e2e-stack.sh up
  *   E2E_BASE_URL=http://127.0.0.1:<fe> E2E_BACKEND_URL=http://127.0.0.1:<be> npx playwright test e2e/w4-task-team.spec.ts
  *
- * 本 spec 的边界（如实记录，不假绿）：
- *   · ①「任务链路」用本工作区已合入的任务页（pages/tasks/**）：表单 → 粘贴解析 → 保存 →
+ * 覆盖：
+ *   · ①「任务链路」任务页（pages/tasks/**）：表单 → 粘贴解析 → 保存 →
  *     详情人工确认 → 统计 1/1，并用后端 API 复核「不是只有 UI 变了」。
- *   · ②「团队链路」需要 W4-11 的团队页（fe-team 分支）与两个预置学生账号：本工作区
- *     pages/teams/** 尚未合入、栈只 seed 管理员，因此先探测路由（404 页）/账号 env，
- *     任一缺失就 test.skip 并写明原因；API 级链路已由后端
- *     test/e2e/w4_chain_test.go::TestW4TeamChain 覆盖。
- *   · 本机（Windows DSH 沙箱）bash/docker 被禁，该 spec 未在真实栈上执行过；
- *     证据与限制见 .tmp/lead/W4-E2E-NOTES.md §4。
+ *   · ②「团队链路」团队页（pages/teams/**）：申请 → 审批 → 团队统计与排行榜 TEAM 榜一致。
+ *     栈只 seed 管理员，学生账号需名单导入 + 认领后由 env 提供，故缺账号时 skip 并写明原因。
+ *
+ * 真栈运行：本机由批次 B 的 C7 跑一次留证据，CI（.github/workflows/e2e.yml）是最终门禁。
  */
 
 const BASE = process.env.E2E_BASE_URL ?? ""
@@ -38,8 +36,7 @@ test("① 任务链路：表单+粘贴解析 → 保存 → 详情人工确认 �
 }) => {
   test.skip(
     !READY,
-    "需要 e2e 栈：先 bash juxfe-algo-backend/scripts/e2e-stack.sh up，并导出 E2E_BASE_URL/E2E_BACKEND_URL" +
-      "（本机沙箱 bash/docker 不可用，见 .tmp/lead/W4-E2E-NOTES.md §4）",
+    "需要 e2e 栈：先 bash juxfe-algo-backend/scripts/e2e-stack.sh up，并导出 E2E_BASE_URL/E2E_BACKEND_URL",
   )
 
   const adminPassword = await loginAdminUI(page)
@@ -118,7 +115,7 @@ test("① 任务链路：表单+粘贴解析 → 保存 → 详情人工确认 �
   expect(serverErrors.clean, serverErrors.entries.join("\n")).toBe(true)
 })
 
-test("② 团队链路：申请 → 审批 → 团队统计与排行榜一致（团队页就绪才跑）", async ({
+test("② 团队链路：申请 → 审批 → 团队统计与排行榜一致", async ({
   browser,
   page,
   api,
@@ -130,17 +127,6 @@ test("② 团队链路：申请 → 审批 → 团队统计与排行榜一致（
     "需要 e2e 栈：bash juxfe-algo-backend/scripts/e2e-stack.sh up + E2E_BASE_URL/E2E_BACKEND_URL",
   )
 
-  // 探测：W4-11（fe-team）未合入时 /teams 会落到 404 页（router catch-all）。
-  await page.goto("/teams")
-  const missingTeamUI = await page
-    .getByText("页面不存在")
-    .isVisible({ timeout: 5_000 })
-    .catch(() => false)
-  test.skip(
-    missingTeamUI,
-    "W4-11 团队页未合入本工作区（fe-team 分支）：无法 UI 驱动申请/审批；" +
-      "API 级链路已由 backend test/e2e/w4_chain_test.go::TestW4TeamChain 覆盖",
-  )
   test.skip(
     !TEAM_LEADER || !TEAM_APPLICANT || !TEAM_PASSWORD,
     "团队链路需要预置学生账号与口令：E2E_TEAM_LEADER / E2E_TEAM_APPLICANT / E2E_TEAM_PASSWORD" +
