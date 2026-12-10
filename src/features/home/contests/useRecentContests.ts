@@ -1,11 +1,11 @@
-/** 首页「近期比赛」五态：loading / error / empty / data。 */
+/** 首页「平台最近比赛」五态：loading / error / empty / data。 */
 import { computed, ref } from "vue"
 import { problemMessage } from "@/shared/api/problem"
-import type { Contest } from "@/features/contest"
+import type { CalendarEntry } from "@/features/contest"
 import { fetchRecentContests, RECENT_CONTEST_LIMIT } from "./api"
 
 export const useRecentContests = (limit = RECENT_CONTEST_LIMIT) => {
-  const items = ref<Contest[]>([])
+  const items = ref<CalendarEntry[]>([])
   const loading = ref(true)
   const errorText = ref("")
 

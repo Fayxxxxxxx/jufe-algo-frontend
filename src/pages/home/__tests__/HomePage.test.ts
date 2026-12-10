@@ -1,5 +1,5 @@
 /**
- * 首页编排：四张卡按数组顺序渲染（仪表盘 → 公告 → 我的提交 → 近期比赛），
+ * 首页编排：四张卡按数组顺序渲染（仪表盘 → 公告 → 我的提交 → 平台最近比赛），
  * 标题由面包屑承担；引导条按 OJ 绑定情况显隐。
  */
 import { beforeEach, describe, expect, it, vi } from "vitest"
@@ -100,7 +100,7 @@ describe("首页编排", () => {
     push.mockClear()
   })
 
-  it("四张卡按 仪表盘 → 公告 → 我的提交 → 近期比赛 的顺序渲染，数据各自加载", async () => {
+  it("四张卡按 仪表盘 → 公告 → 我的提交 → 平台最近比赛 的顺序渲染，数据各自加载", async () => {
     seed()
     server.use(...homeHandlers())
     const wrapper = mountPage()
@@ -117,7 +117,7 @@ describe("首页编排", () => {
 
     await vi.waitFor(() => expect(wrapper.text()).toContain("置顶公告"))
     expect(wrapper.text()).toContain("1900A")
-    expect(wrapper.text()).toContain("Codeforces Round 1900")
+    expect(wrapper.text()).toContain("Codeforces Round 1901")
     expect(wrapper.find("[data-testid='home-onboarding']").exists()).toBe(false)
     wrapper.unmount()
   })

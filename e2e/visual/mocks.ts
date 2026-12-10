@@ -61,7 +61,7 @@ export const VISUAL_ROUTES: VisualRoute[] = [
     name: "home",
     path: "/",
     session: "student",
-    note: "四张可编排卡片（仪表盘 / 公告 / 我的提交 / 近期比赛）+ 新手引导",
+    note: "四张可编排卡片（仪表盘 / 公告 / 我的提交 / 平台最近比赛）+ 新手引导",
     landmark: byTestId("home-dashboard"),
   },
   {
@@ -1600,7 +1600,18 @@ export async function installApiMocks(page: Page, session: SessionKind): Promise
       }
 
       if (path === "/api/contest-calendar") {
-        return sendJson(200, pageOf(calendarEntries, path))
+        const from = url.searchParams.get("from")
+        const to = url.searchParams.get("to")
+        const limit = Number(url.searchParams.get("limit") ?? "50")
+        const fromMs = from ? Date.parse(from) : null
+        const toMs = to ? Date.parse(to) : null
+        const entries = calendarEntries.filter((item) => {
+          const start = Date.parse(item.start_at)
+          if (fromMs !== null && start < fromMs) return false
+          if (toMs !== null && start > toMs) return false
+          return true
+        })
+        return sendJson(200, pageOf(entries.slice(0, limit), path))
       }
 
       if (path === "/api/oj-accounts") {

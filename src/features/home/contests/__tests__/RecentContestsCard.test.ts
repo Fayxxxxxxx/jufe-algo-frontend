@@ -1,6 +1,6 @@
 /**
- * 首页「近期比赛」卡：加载 / 失败 / 空态 / 有数据。
- * 最多 3 场；空态给「还没有比赛记录」+「查看赛历」。
+ * 首页「平台最近比赛」卡：加载 / 失败 / 空态 / 有数据。
+ * 数据源是平台赛历（/api/contest-calendar），行是平台外链（新窗口），不再进站内详情。
  */
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { mount } from "@vue/test-utils"
@@ -16,74 +16,96 @@ vi.mock("vue-router", async (importOriginal) => {
   return { ...actual, useRouter: () => ({ push }) }
 })
 
-const contest = (index: number, name: string) => ({
+const entry = (index: number, title: string, overrides: Record<string, unknown> = {}) => ({
   id: "01930000-0000-7000-8000-000000002" + String(100 + index),
   platform: "CODEFORCES",
   external_contest_id: String(1900 + index),
-  name,
-  url: "https://codeforces.com/contest/1900",
-  start_at: "2026-12-0" + String(index) + "T12:00:00Z",
-  end_at: "2026-12-08T14:15:00Z",
-  phase: "FINISHED",
-  total_count: 6,
-  rank: 12,
-  ac_count: 3,
-  official_rank_available: true,
+  title,
+  url: "https://codeforces.com/contest/" + String(1900 + index),
+  start_at: "2026-12-1" + String(index) + "T12:00:00Z",
+  end_at: "2026-12-11T14:15:00Z",
+  duration_seconds: 7200,
+  phase: "UPCOMING",
+  ...overrides,
 })
 
-const page = (items: Record<string, unknown>[], limit = 3) => ({
+const page = (items: Record<string, unknown>[]) => ({
   items,
-  self: "/api/contests?limit=" + String(limit),
-  first: "/api/contests?limit=" + String(limit),
+  self: "/api/contest-calendar?limit=3",
+  first: "/api/contest-calendar?limit=3",
   prev: null,
   next: null,
-  last: "/api/contests?limit=" + String(limit),
+  last: "/api/contest-calendar?limit=3",
 })
 
-const stubs = {
-  RouterLink: { props: ["to"], template: '<a :href="String(to)" v-bind="$attrs"><slot /></a>' },
-}
+const mountCard = () => mount(RecentContestsCard)
 
-describe("首页近期比赛卡", () => {
+describe("首页平台最近比赛卡", () => {
   beforeEach(() => {
     push.mockClear()
   })
 
   it("加载中显示加载态", async () => {
-    server.use(http.get("/api/contests", () => HttpResponse.json(page([]))))
-    const wrapper = mount(RecentContestsCard, { global: { stubs } })
+    server.use(http.get("/api/contest-calendar", () => HttpResponse.json(page([]))))
+    const wrapper = mountCard()
     expect(wrapper.find('[data-testid="loading-state"]').exists()).toBe(true)
     // 等请求落地再卸载，避免未完成的请求串到下一个用例的 handler
     await vi.waitFor(() => expect(wrapper.find('[data-testid="empty-state"]').exists()).toBe(true))
     wrapper.unmount()
   })
 
-  it("有数据：最多 3 场，limit=3，点击进站内榜", async () => {
-    const requests: string[] = []
+  it("有赛程：请求带 limit=3 与 from，渲染 3 条平台外链", async () => {
+    const requests: URL[] = []
     server.use(
-      http.get("/api/contests", ({ request }) => {
-        requests.push(request.url)
-        return HttpResponse.json(
-          page([contest(1, "第一场"), contest(2, "第二场"), contest(3, "第三场")]),
-        )
+      http.get("/api/contest-calendar", ({ request }) => {
+        requests.push(new URL(request.url))
+        return HttpResponse.json(page([entry(1, "第一场"), entry(2, "第二场"), entry(3, "第三场")]))
       }),
     )
-    const wrapper = mount(RecentContestsCard, { global: { stubs } })
+    const wrapper = mountCard()
     await vi.waitFor(() =>
       expect(wrapper.findAll("[data-testid='home-contest-row']").length).toBe(3),
     )
+    const rows = wrapper.findAll("[data-testid='home-contest-row']")
+
+    expect(requests[0]?.searchParams.get("limit")).toBe("3")
+    const from = requests[0]?.searchParams.get("from") ?? ""
+    expect(Number.isNaN(Date.parse(from)), "from 应是 RFC3339 时间").toBe(false)
+
+    expect(rows[0]!.element.tagName).toBe("A")
+    expect(rows[0]!.attributes("href")).toBe("https://codeforces.com/contest/1901")
+    expect(rows[0]!.attributes("target")).toBe("_blank")
+    expect(rows[0]!.attributes("rel")).toContain("noopener")
+    expect(rows[0]!.attributes("rel")).toContain("noreferrer")
+
     expect(wrapper.text()).toContain("第一场")
-    expect(wrapper.text()).toContain("已结束")
-    expect(wrapper.find('a[href="/contests/01930000-0000-7000-8000-000000002101"]').exists()).toBe(
-      true,
-    )
-    expect(new URL(requests[0]!).searchParams.get("limit")).toBe("3")
+    expect(wrapper.text()).toContain("CodeForces")
+    expect(wrapper.text()).toContain("未开始")
+    // 点击外链不走进站内详情
+    expect(push).not.toHaveBeenCalled()
     wrapper.unmount()
   })
 
-  it("空态：还没有比赛记录 + 查看赛历跳 /contest-calendar", async () => {
-    server.use(http.get("/api/contests", () => HttpResponse.json(page([]))))
-    const wrapper = mount(RecentContestsCard, { global: { stubs } })
+  it("没有平台链接的赛程条目不渲染成外链", async () => {
+    server.use(
+      http.get("/api/contest-calendar", () =>
+        HttpResponse.json(page([entry(1, "无链接赛程", { url: undefined })])),
+      ),
+    )
+    const wrapper = mountCard()
+    await vi.waitFor(() =>
+      expect(wrapper.findAll("[data-testid='home-contest-row']").length).toBe(1),
+    )
+    const rows = wrapper.findAll("[data-testid='home-contest-row']")
+    expect(rows[0]!.element.tagName).not.toBe("A")
+    expect(rows[0]!.attributes("href")).toBeUndefined()
+    expect(wrapper.text()).toContain("无链接赛程")
+    wrapper.unmount()
+  })
+
+  it("空态：暂无平台赛程 + 查看赛历跳 /contest-calendar", async () => {
+    server.use(http.get("/api/contest-calendar", () => HttpResponse.json(page([]))))
+    const wrapper = mountCard()
     await vi.waitFor(() => expect(wrapper.find('[data-testid="empty-state"]').exists()).toBe(true))
     const calendar = wrapper.find("[data-testid='home-contests-calendar']")
     expect(calendar.exists()).toBe(true)
@@ -95,17 +117,17 @@ describe("首页近期比赛卡", () => {
   it("失败：错误条可重试", async () => {
     let calls = 0
     server.use(
-      http.get("/api/contests", () => {
+      http.get("/api/contest-calendar", () => {
         calls += 1
-        if (calls === 1) return problemResponse(500, "INTERNAL", "比赛服务暂时不可用")
-        return HttpResponse.json(page([contest(1, "恢复后的比赛")]))
+        if (calls === 1) return problemResponse(500, "INTERNAL", "赛程服务暂时不可用")
+        return HttpResponse.json(page([entry(1, "恢复后的赛程")]))
       }),
     )
-    const wrapper = mount(RecentContestsCard, { global: { stubs } })
-    await vi.waitFor(() => expect(wrapper.text()).toContain("比赛服务暂时不可用"))
+    const wrapper = mountCard()
+    await vi.waitFor(() => expect(wrapper.text()).toContain("赛程服务暂时不可用"))
     const retry = wrapper.find('[data-testid="error-retry"]')
     await retry.trigger("click")
-    await vi.waitFor(() => expect(wrapper.text()).toContain("恢复后的比赛"))
+    await vi.waitFor(() => expect(wrapper.text()).toContain("恢复后的赛程"))
     expect(calls).toBe(2)
     wrapper.unmount()
   })
