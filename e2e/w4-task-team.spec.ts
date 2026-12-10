@@ -160,10 +160,11 @@ test("② 团队链路：申请 → 审批 → 团队统计与排行榜一致", 
   try {
     expect(await attemptLogin(leaderSession.page, TEAM_LEADER, TEAM_PASSWORD)).toBe(true)
     await leaderSession.page.goto(`/teams/${team.id}`)
-    await leaderSession.page
-      .getByRole("button", { name: /通过|批准|同意/ })
-      .first()
-      .click()
+    await leaderSession.page.getByTestId("approve-application").first().click()
+    // 点「通过」只打开二次确认；确认后才 PATCH 申请状态（产品行为，不是测试放宽）。
+    const approveConfirm = leaderSession.page.getByTestId("confirm-ok")
+    await expect(approveConfirm).toBeVisible({ timeout: 10_000 })
+    await approveConfirm.click()
     await expect(leaderSession.page.getByText(TEAM_APPLICANT).first()).toBeVisible({
       timeout: 20_000,
     })
