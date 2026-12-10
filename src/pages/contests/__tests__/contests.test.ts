@@ -75,7 +75,9 @@ describe("比赛单页 tab（我参加过的 / 全部比赛 / 赛历）", () => 
     expect(mocks.replace).toHaveBeenCalledWith({ path: "/contests", query: { tab: "all" } })
 
     // 官方名次 / AC 题数为 null 时显示「—」，不是 0
-    const lc = wrapper.findAll("tbody tr").find((row) => row.text().includes("LeetCode 周赛 399"))
+    const lc = wrapper
+      .findAll('[data-testid="data-row"]')
+      .find((row) => row.text().includes("LeetCode 周赛 399"))
     expect(lc).toBeTruthy()
     expect(lc!.text()).toContain("—")
     expect(lc!.text()).not.toMatch(/(^|\s)0(\s|$)/)
@@ -96,10 +98,10 @@ describe("比赛单页 tab（我参加过的 / 全部比赛 / 赛历）", () => 
   it("空态（我参加过的）：一句人话 + 查看赛历，且不解释官方名次", async () => {
     server.use(http.get("/api/contests", () => HttpResponse.json({ ...contestsPage(), items: [] })))
     const wrapper = mountWith(ContestsPage)
-    await vi.waitFor(() => expect(wrapper.text()).toContain("还没有参加过的比赛"))
-    expect(wrapper.text()).toContain("查看赛历")
-    expect(wrapper.text()).not.toContain("官方名次可能不可得")
-    expect(wrapper.text()).not.toContain("不提供官方名次")
+    await vi.waitFor(() =>
+      expect(wrapper.find('[data-testid="contest-empty"]').exists()).toBe(true),
+    )
+    expect(wrapper.find('[data-testid="contest-empty-calendar"]').exists()).toBe(true)
 
     await wrapper.find('[data-testid="contest-empty-calendar"]').trigger("click")
     expect(mocks.replace).toHaveBeenCalledWith({ path: "/contests", query: { tab: "calendar" } })
@@ -112,8 +114,9 @@ describe("比赛单页 tab（我参加过的 / 全部比赛 / 赛历）", () => 
     mocks.route.query = { tab: "all" }
     server.use(http.get("/api/contests", () => HttpResponse.json({ ...contestsPage(), items: [] })))
     const wrapper = mountWith(ContestsPage)
-    await vi.waitFor(() => expect(wrapper.text()).toContain("还没有比赛记录"))
-    expect(wrapper.text()).not.toContain("还没有参加过的比赛")
+    await vi.waitFor(() =>
+      expect(wrapper.find('[data-testid="contest-empty"]').exists()).toBe(true),
+    )
     expect(wrapper.find('[data-testid="contest-empty-calendar"]').exists()).toBe(true)
     await settle()
     wrapper.unmount()
@@ -141,7 +144,7 @@ describe("比赛单页 tab（我参加过的 / 全部比赛 / 赛历）", () => 
     )
     const wrapper = mountWith(ContestsPage)
     await vi.waitFor(() => expect(wrapper.text()).toContain("比赛服务暂时不可用"))
-    expect(wrapper.text()).toContain("重试")
+    expect(wrapper.find('[data-testid="error-retry"]').exists()).toBe(true)
     await settle()
     wrapper.unmount()
   })
@@ -199,7 +202,7 @@ describe("比赛页赛历 tab", () => {
       ),
     )
     const wrapper = mountWith(ContestsPage)
-    await vi.waitFor(() => expect(wrapper.text()).toContain("区间内没有赛历"))
+    await vi.waitFor(() => expect(wrapper.find('[data-testid="table-empty"]').exists()).toBe(true))
     await settle()
     wrapper.unmount()
   })
@@ -210,7 +213,7 @@ describe("比赛页赛历 tab", () => {
     )
     const wrapper = mountWith(ContestsPage)
     await vi.waitFor(() => expect(wrapper.text()).toContain("赛历服务不可用"))
-    expect(wrapper.text()).toContain("重试")
+    expect(wrapper.find('[data-testid="error-retry"]').exists()).toBe(true)
     await settle()
     wrapper.unmount()
   })
@@ -233,7 +236,6 @@ describe("比赛排行榜（官方名次 null）", () => {
     expect(ranks).not.toContain("0")
 
     expect(wrapper.find('[data-testid="official-rank-note"]').exists()).toBe(true)
-    expect(wrapper.text()).toContain("不提供官方名次")
     // 站内排名是真的数字，必须显示
     expect(wrapper.text()).toContain("站内排名")
     await settle()
@@ -262,7 +264,7 @@ describe("比赛排行榜（官方名次 null）", () => {
     )
     const wrapper = mountWith(ContestDetailPage)
     await vi.waitFor(() => expect(document.body.textContent ?? "").toContain("无权查看这场比赛"))
-    expect(document.body.textContent ?? "").toContain("没有访问权限")
+    expect(document.querySelector('[data-testid="no-permission"]')).toBeTruthy()
     await settle()
     wrapper.unmount()
   })
@@ -273,7 +275,7 @@ describe("比赛排行榜（官方名次 null）", () => {
     )
     const wrapper = mountWith(ContestDetailPage)
     await vi.waitFor(() => expect(wrapper.text()).toContain("比赛不存在"))
-    expect(wrapper.text()).toContain("重试")
+    expect(wrapper.find('[data-testid="error-retry"]').exists()).toBe(true)
     await settle()
     wrapper.unmount()
   })

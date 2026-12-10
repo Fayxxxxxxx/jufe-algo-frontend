@@ -1,5 +1,5 @@
 <template>
-  <section class="card">
+  <section class="card" data-testid="change-password">
     <div class="card-h">
       <div class="card-t">修改密码</div>
       <div class="card-s">修改成功后其它设备上的旧会话立即失效，本机会要求重新登录</div>

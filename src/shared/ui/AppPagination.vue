@@ -1,10 +1,20 @@
 <template>
   <nav v-if="totalPages > 1" class="pager" aria-label="分页">
-    <AppButton size="sm" :disabled="page <= 1 || disabled" @click="go(page - 1)">上一页</AppButton>
+    <AppButton
+      size="sm"
+      data-testid="page-prev"
+      :disabled="page <= 1 || disabled"
+      @click="go(page - 1)"
+      >上一页</AppButton
+    >
     <span class="info">{{ page }} / {{ totalPages }}</span>
-    <AppButton size="sm" :disabled="page >= totalPages || disabled" @click="go(page + 1)">
-      下一页
-    </AppButton>
+    <AppButton
+      size="sm"
+      data-testid="page-next"
+      :disabled="page >= totalPages || disabled"
+      @click="go(page + 1)"
+      >下一页</AppButton
+    >
   </nav>
 </template>
 

@@ -78,8 +78,8 @@ describe("我的导出页（W5-11）", () => {
   it("空态：没有导出任务时给出原因和「新建导出」动作", async () => {
     server.use(http.get("/api/export-jobs", () => HttpResponse.json(pageOf([]))))
     const wrapper = mountPage()
-    await vi.waitFor(() => expect(wrapper.text()).toContain("还没有导出任务"))
-    expect(wrapper.text()).toContain("新建导出")
+    await vi.waitFor(() => expect(wrapper.find('[data-testid="empty-new"]').exists()).toBe(true))
+    expect(wrapper.find('[data-testid="exports-new"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="empty-new"]').exists()).toBe(true)
     wrapper.unmount()
   })

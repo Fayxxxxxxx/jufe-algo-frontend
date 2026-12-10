@@ -9,6 +9,7 @@
             :class="{ num: col.align === 'right' }"
             :style="col.width ? { width: col.width } : undefined"
             scope="col"
+            data-testid="data-header"
           >
             {{ col.title }}
           </th>

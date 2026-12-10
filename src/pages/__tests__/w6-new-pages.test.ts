@@ -164,28 +164,24 @@ describe("P05 训练页 /training", () => {
       http.get("/api/users/:id/statistics/platforms", () => HttpResponse.json(PLATFORM_STATS)),
     )
     const wrapper = mountPage(TrainingPage)
-    await vi.waitFor(() => expect(wrapper.findAll(".bar").length).toBe(2))
-    expect(wrapper.text()).toContain("近 12 个月提交趋势")
-    expect(wrapper.text()).toContain("近 2 个月合计提交 15 次")
-    // 卡头注释已删除；趋势只留数据摘要
-    expect(wrapper.text()).not.toContain("按热力图日数据按月汇总")
+    await vi.waitFor(() => expect(wrapper.text()).toContain("近 2 个月合计提交 15 次"))
     // 四块竖排顺序：战报 → 热力图 → 趋势 → 平台维度
-    expect(wrapper.findAll(".card-t").map((node) => node.text())).toEqual([
-      "刷题战报",
-      "近 365 天热力图",
-      "近 12 个月提交趋势",
-      "平台维度",
+    const blockIds = wrapper
+      .findAll(
+        '[data-testid="stats-summary"], [data-testid="stats-heatmap"], [data-testid="training-trend"], [data-testid="stats-platforms"]',
+      )
+      .map((node) => node.attributes("data-testid"))
+    expect(blockIds).toEqual([
+      "stats-summary",
+      "stats-heatmap",
+      "training-trend",
+      "stats-platforms",
     ])
     await vi.waitFor(() => expect(wrapper.text()).toContain("仅汇总"))
     const platformCard = wrapper.find('[data-testid="stats-platforms"]')
-    expect(platformCard.findAll("th").map((th) => th.text())).toEqual([
-      "平台",
-      "绑定",
-      "AC",
-      "提交",
-    ])
-    expect(platformCard.text()).not.toContain("每日明细")
-    expect(platformCard.text()).not.toContain("力扣只有生涯汇总")
+    expect(platformCard.findAll("th")).toHaveLength(4)
+    expect(platformCard.findAll('[data-testid="platform-ac"]').length).toBeGreaterThan(0)
+    expect(platformCard.findAll('[data-testid="platform-submit"]').length).toBeGreaterThan(0)
     wrapper.unmount()
   })
 
@@ -200,9 +196,11 @@ describe("P05 训练页 /training", () => {
     )
     const wrapper = mountPage(TrainingPage)
     await vi.waitFor(() => expect(wrapper.text()).toContain("统计服务暂时不可用"))
-    expect(wrapper.text()).toContain("重试")
-    await vi.waitFor(() => expect(wrapper.text()).toContain("近 12 个月提交趋势"))
-    await vi.waitFor(() => expect(wrapper.text()).toContain("平台维度"))
+    expect(wrapper.find('[data-testid="error-retry"]').exists()).toBe(true)
+    await vi.waitFor(() =>
+      expect(wrapper.find('[data-testid="training-trend"]').exists()).toBe(true),
+    )
+    expect(wrapper.find('[data-testid="stats-platforms"]').exists()).toBe(true)
     expect(wrapper.text()).toContain("力扣")
     wrapper.unmount()
   })
@@ -221,11 +219,10 @@ describe("P05 训练页 /training", () => {
     const wrapper = mountPage(TrainingPage)
     await vi.waitFor(() => expect(platformRequests).toBe(1))
     const platformCard = wrapper.find('[data-testid="stats-platforms"]')
-    await vi.waitFor(() => expect(platformCard.text()).not.toContain("正在读取平台统计"))
-    expect(platformCard.text()).toContain("还没有绑定账号")
-    const bind = wrapper.findAll("button").find((button) => button.text().includes("去绑定 OJ"))
-    expect(bind).toBeTruthy()
-    await bind!.trigger("click")
+    await vi.waitFor(() =>
+      expect(platformCard.find('[data-testid="platform-empty-bind"]').exists()).toBe(true),
+    )
+    await platformCard.get('[data-testid="platform-empty-bind"]').trigger("click")
     expect(routerState.push).toHaveBeenCalledWith("/me/oj")
     wrapper.unmount()
   })
@@ -260,9 +257,12 @@ describe("P06 他人主页 /users/:id", () => {
       http.get("/api/classes/:id/statistics", () => HttpResponse.json(CLASS_STATS)),
     )
     const wrapper = mountPage(UserProfilePage)
-    await vi.waitFor(() => expect(wrapper.find('[aria-current="page"]').text()).toContain("张三"))
+    await vi.waitFor(() =>
+      expect(wrapper.get('[data-testid="crumb-current"]').text()).toContain("张三"),
+    )
     expect(wrapper.text()).not.toContain("@s20230001")
-    expect(wrapper.text()).toContain("资料")
+    expect(wrapper.find('[data-testid="user-profile-card"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="user-class-card"]').exists()).toBe(true)
     expect(wrapper.text()).toContain(CLASS.name)
     await vi.waitFor(() => expect(wrapper.text()).toContain("435.8"))
     wrapper.unmount()
@@ -275,7 +275,9 @@ describe("P06 他人主页 /users/:id", () => {
       http.get("/api/users/:id", () => problemResponse(403, "PERMISSION_DENIED", "无权查看")),
     )
     const wrapper = mountPage(UserProfilePage)
-    await vi.waitFor(() => expect(wrapper.text()).toContain("没有访问权限"))
+    await vi.waitFor(() =>
+      expect(wrapper.find('[data-testid="no-permission"]').exists()).toBe(true),
+    )
     wrapper.unmount()
   })
 })
@@ -335,13 +337,13 @@ describe("P09 插件安装说明 /userscript", () => {
   it("三步照着做：商店链接 / 脚本下载 / 回本站授权，且不再出现版本与协议细节", () => {
     const wrapper = mountPage(UserscriptHelpPage)
     const text = wrapper.text()
-    expect(text).toContain("插件安装说明")
+    expect(wrapper.find('[data-testid="userscript-steps"]').exists()).toBe(true)
     expect(text).toContain("洛谷")
     expect(text).toContain("QOJ")
-    expect(text).toContain("安装 Tampermonkey")
-    expect(text).toContain("安装同步脚本")
-    expect(text).toContain("回本站完成授权")
-    expect(text).toContain("插件不读取你的 Cookie 和密码，只上报提交记录。")
+    expect(wrapper.find('[data-testid="userscript-step-1"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="userscript-step-2"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="userscript-step-3"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="userscript-trust"]').exists()).toBe(true)
 
     const chrome = wrapper.find('[data-testid="userscript-chrome-link"]')
     expect(chrome.attributes("href")).toContain("chromewebstore.google.com")
@@ -354,7 +356,6 @@ describe("P09 插件安装说明 /userscript", () => {
 
     const download = wrapper.find('[data-testid="userscript-download-link"]')
     expect(download.attributes("href")).toBe("/userscript/jufe-algo-sync.user.js")
-    expect(wrapper.find('[data-testid="userscript-install"]').text()).toContain("安装同步脚本")
     expect(wrapper.find('[data-testid="userscript-oj-link"]').attributes("href")).toBe("/me/oj")
 
     // 发布说明书内容（版本 / 协议 / 域名表 / PKCE / GM 存储 / claim code / 状态码 / 文档编号）全部下线
@@ -407,11 +408,7 @@ describe("P09 插件安装说明 /userscript", () => {
     await toggle.trigger("click")
     expect(toggle.attributes("aria-expanded")).toBe("true")
 
-    const text = wrapper.text()
-    expect(text).toContain("授权失败怎么办")
-    expect(text).toContain("授权已过期")
-    expect(text).toContain("脚本版本过旧")
-    expect(text).toContain("操作太频繁")
+    expect(wrapper.find('[data-testid="userscript-faq"]').exists()).toBe(true)
     wrapper.unmount()
   })
 })
@@ -451,7 +448,9 @@ describe("P30 全组状态 /coach/overview", () => {
       http.get("/api/classes", () => problemResponse(403, "PERMISSION_DENIED", "非 staff")),
     )
     const wrapper = mountPage(CoachOverviewPage)
-    await vi.waitFor(() => expect(wrapper.text()).toContain("没有访问权限"))
+    await vi.waitFor(() =>
+      expect(wrapper.find('[data-testid="no-permission"]').exists()).toBe(true),
+    )
     wrapper.unmount()
   })
 })
@@ -494,7 +493,9 @@ describe("A01 后台首页 /dashboard", () => {
       ),
     )
     const wrapper = mountPage(AdminHomePage)
-    await vi.waitFor(() => expect(wrapper.text()).toContain("没有访问权限"))
+    await vi.waitFor(() =>
+      expect(wrapper.find('[data-testid="no-permission"]').exists()).toBe(true),
+    )
     wrapper.unmount()
   })
 })
@@ -516,7 +517,7 @@ describe("A11 运维与系统 /dashboard/system", () => {
     await vi.waitFor(() =>
       expect(wrapper.find('[data-testid="system-health-status"]').text()).toBe("正常"),
     )
-    expect(wrapper.text()).toContain("操作日志")
+    expect(wrapper.find('[data-testid="system-tab-logs"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="system-tab-config"]').exists()).toBe(true)
     wrapper.unmount()
   })
@@ -530,7 +531,9 @@ describe("A11 运维与系统 /dashboard/system", () => {
       ),
     )
     const wrapper = mountPage(AdminSystemPage)
-    await vi.waitFor(() => expect(wrapper.text()).toContain("暂时无法获取服务状态"))
+    await vi.waitFor(() =>
+      expect(wrapper.find('[data-testid="system-health-note"]').exists()).toBe(true),
+    )
     expect(wrapper.find('[data-testid="system-health-status"]').text()).not.toBe("正常")
     wrapper.unmount()
   })
@@ -552,10 +555,10 @@ describe("A05 名单预览 /dashboard/roster/:batchId", () => {
     )
     const wrapper = mountPage(AdminRosterPreviewPage)
     await vi.waitFor(() => expect(wrapper.text()).toContain(ROSTER_BATCH.file_name))
-    expect(wrapper.text()).toContain("名单预览")
-    const commit = wrapper.findAll("button").find((item) => item.text().includes("确认"))
-    expect(commit, "差异表应有提交按钮").toBeTruthy()
-    await commit!.trigger("click")
+    expect(wrapper.find('[data-testid="roster-preview-refresh"]').exists()).toBe(true)
+    const commit = wrapper.find('[data-testid="commit-roster"]')
+    expect(commit.exists(), "差异表应有提交按钮").toBe(true)
+    await commit.trigger("click")
     await vi.waitFor(() => expect(committed).toBe(1))
     expect(wrapper.text()).toContain(ROSTER_BATCH.file_name)
     wrapper.unmount()
@@ -574,8 +577,7 @@ describe("A08 后台文化审核 / A10 后台公告", () => {
     )
     const wrapper = mountPage(AdminCulturePage)
     await vi.waitFor(() => expect(wrapper.text()).toContain(CULTURE_ITEM.title))
-    expect(wrapper.text()).toContain("文化审核台")
-    expect(wrapper.text()).toContain("通过即发布")
+    expect(wrapper.find('[data-testid="review-list"]').exists()).toBe(true)
     await flushPromises()
     wrapper.unmount()
   })

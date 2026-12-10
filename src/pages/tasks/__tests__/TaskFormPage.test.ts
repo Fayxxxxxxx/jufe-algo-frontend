@@ -76,7 +76,7 @@ describe("任务表单（W4-10）", () => {
       }),
     )
     const wrapper = mountPage()
-    await vi.waitFor(() => expect(wrapper.text()).toContain("新建任务"))
+    await vi.waitFor(() => expect(wrapper.find('[data-testid="task-title"]').exists()).toBe(true))
     await wrapper.find('[data-testid="task-save"]').trigger("click")
     await vi.waitFor(() => expect(wrapper.text()).toContain("请先修正表单中的校验问题再保存"))
     expect(wrapper.text()).toContain("任务标题不能为空")
@@ -88,7 +88,7 @@ describe("任务表单（W4-10）", () => {
   it("指定题平台：只提供 5 个白名单平台，力扣不在选项里", async () => {
     seed()
     const wrapper = mountPage()
-    await vi.waitFor(() => expect(wrapper.text()).toContain("新建任务"))
+    await vi.waitFor(() => expect(wrapper.find('[data-testid="task-title"]').exists()).toBe(true))
     await wrapper.find('[data-testid="task-add-problem"]').trigger("click")
     await vi.waitFor(() =>
       expect(wrapper.find('[data-testid="item-platform-0"]').exists()).toBe(true),
@@ -112,7 +112,7 @@ describe("任务表单（W4-10）", () => {
       }),
     )
     const wrapper = mountPage()
-    await vi.waitFor(() => expect(wrapper.text()).toContain("新建任务"))
+    await vi.waitFor(() => expect(wrapper.find('[data-testid="task-title"]').exists()).toBe(true))
     const lines = Array.from(
       { length: 21 },
       (_, i) => "https://codeforces.com/problemset/problem/1/" + i,
@@ -138,7 +138,7 @@ describe("任务表单（W4-10）", () => {
       }),
     )
     const wrapper = mountPage()
-    await vi.waitFor(() => expect(wrapper.text()).toContain("新建任务"))
+    await vi.waitFor(() => expect(wrapper.find('[data-testid="task-title"]').exists()).toBe(true))
     await vi.waitFor(() => {
       const self = wrapper.find('[data-testid="target-self"]')
       expect(self.exists()).toBe(true)

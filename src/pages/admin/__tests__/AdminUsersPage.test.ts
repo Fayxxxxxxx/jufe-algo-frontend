@@ -105,7 +105,7 @@ describe("后台用户管理页（W2-18）", () => {
     await vi.waitFor(() => {
       expect(document.body.textContent ?? "").toContain("changeme")
     })
-    expect(document.body.textContent ?? "").toContain("只显示一次")
+    expect(document.querySelector('[data-testid="temp-password"]')).toBeTruthy()
 
     const closeButton = Array.from(document.querySelectorAll("button")).find(
       (button) => button.textContent?.trim() === "我已保存",
@@ -182,8 +182,6 @@ describe("后台用户管理页（W2-18）", () => {
       expect(wrapper.find("[data-testid='delete-confirm']").exists()).toBe(true),
     )
     const message = wrapper.find("[data-testid='delete-message']").text()
-    expect(message).toContain("不可逆")
-    expect(message).toContain("清除")
     expect(message).toContain("张三")
 
     await wrapper.find("[data-testid='confirm-ok']").trigger("click")

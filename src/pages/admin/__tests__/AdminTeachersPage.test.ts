@@ -80,6 +80,7 @@ describe("教师账号页（W2-18）", () => {
     )
     const wrapper = mountPage()
     await vi.waitFor(() => expect(wrapper.text()).toContain("只有管理员可以查看"))
+    expect(wrapper.find('[data-testid="error-retry"]').exists()).toBe(true)
     wrapper.unmount()
   })
 })

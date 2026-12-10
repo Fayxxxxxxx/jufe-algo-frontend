@@ -1,6 +1,5 @@
 <template>
   <section class="page">
-    <p class="notice" data-testid="admin-culture-note">通过即发布；驳回必须填写理由。</p>
     <CultureReviewPage />
   </section>
 </template>

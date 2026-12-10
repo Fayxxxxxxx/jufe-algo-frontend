@@ -99,8 +99,8 @@ describe("消息中心（W5-10）", () => {
     )
     seed("ASSISTANT")
     const wrapper = mountPage()
-    await vi.waitFor(() => expect(wrapper.text()).toContain("我发出的"))
-    expect(wrapper.text()).toContain("发送群发")
+    await vi.waitFor(() => expect(wrapper.find('[data-testid="tab-sent"]').exists()).toBe(true))
+    expect(wrapper.find('[data-testid="broadcast-compose"]').exists()).toBe(true)
     await wrapper.find('[data-testid="tab-sent"]').trigger("click")
     await vi.waitFor(() => expect(queries).toContain("sent"))
     expect(queries[0]).toBe("received")
@@ -112,17 +112,18 @@ describe("消息中心（W5-10）", () => {
     const studentWrapper = mountPage()
     await vi.waitFor(() => expect(studentWrapper.text()).toContain(BROADCAST_UNREAD.title))
     expect(studentWrapper.find('[data-testid="tab-sent"]').exists()).toBe(false)
-    expect(studentWrapper.text()).not.toContain("发送群发")
+    expect(studentWrapper.find('[data-testid="broadcast-compose"]').exists()).toBe(false)
     await settle()
     studentWrapper.unmount()
   })
 
-  it("空态：没有收到群发时给 EmptyState 文案", async () => {
+  it("空态：没有收到群发时给 EmptyState", async () => {
     server.use(http.get("/api/broadcasts", () => HttpResponse.json(broadcastsPage([], null))))
     seed("STUDENT")
     const wrapper = mountPage()
-    await vi.waitFor(() => expect(wrapper.text()).toContain("还没有收到群发消息"))
-    expect(wrapper.text()).toContain("助教、管理员或教师群发消息后会出现在这里")
+    await vi.waitFor(() =>
+      expect(wrapper.find('[data-testid="notifications-empty"]').exists()).toBe(true),
+    )
     await settle()
     wrapper.unmount()
   })
@@ -135,7 +136,9 @@ describe("消息中心（W5-10）", () => {
     )
     seed("STUDENT")
     const wrapper = mountPage()
-    await vi.waitFor(() => expect(wrapper.text()).toContain("没有访问权限"))
+    await vi.waitFor(() =>
+      expect(wrapper.find('[data-testid="no-permission"]').exists()).toBe(true),
+    )
     await settle()
     wrapper.unmount()
   })

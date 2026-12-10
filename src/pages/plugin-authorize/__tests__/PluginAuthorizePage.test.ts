@@ -84,7 +84,7 @@ describe("插件授权页（W3e-02）", () => {
     )
     const wrapper = mountPage()
     await vi.waitFor(() => expect(document.body.textContent ?? "").toContain("插件授权"))
-    expect(document.body.textContent ?? "").not.toContain("不会自动安装或检测插件")
+    expect(document.querySelector('[data-testid="no-assumption"]')).toBeTruthy()
     expect(document.body.textContent ?? "").toContain("jufe-algo-sync.user.js")
     wrapper.unmount()
   })
@@ -117,7 +117,7 @@ describe("插件授权页（W3e-02）", () => {
     await vi.waitFor(() =>
       expect(document.body.textContent ?? "").toContain("教师不能发起插件授权"),
     )
-    expect(document.body.textContent ?? "").toContain("没有访问权限")
+    expect(document.querySelector('[data-testid="no-permission"]')).toBeTruthy()
     wrapper.unmount()
   })
 

@@ -113,7 +113,7 @@ describe("后台任务管理页 /dashboard/tasks（W5-12 / A09）", () => {
     expect(wrapper.text()).toContain("2202 班")
     expect(wrapper.text()).toContain("3")
     expect(wrapper.text()).toContain("教师")
-    expect(wrapper.find('[data-testid="admin-task-sync-at"]').text()).toContain("数据同步至")
+    expect(wrapper.find('[data-testid="admin-task-sync-at"]').exists()).toBe(true)
     wrapper.unmount()
   })
 
@@ -140,7 +140,9 @@ describe("后台任务管理页 /dashboard/tasks（W5-12 / A09）", () => {
       http.get("/api/tasks", () => problemResponse(403, "PERMISSION_DENIED", "需要管理员权限")),
     )
     const wrapper = mountPage()
-    await vi.waitFor(() => expect(wrapper.text()).toContain("没有访问权限"))
+    await vi.waitFor(() =>
+      expect(wrapper.find('[data-testid="no-permission"]').exists()).toBe(true),
+    )
     expect(wrapper.find('[data-testid="admin-task-refresh"]').exists()).toBe(false)
     wrapper.unmount()
   })
@@ -160,7 +162,6 @@ describe("后台任务管理页 /dashboard/tasks（W5-12 / A09）", () => {
     await flushPromises()
     const empty = wrapper.find('[data-testid="table-empty"]')
     expect(empty.exists()).toBe(true)
-    expect(empty.text()).toContain("没有匹配的任务")
     wrapper.unmount()
   })
 

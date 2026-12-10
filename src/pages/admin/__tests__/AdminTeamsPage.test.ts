@@ -70,7 +70,9 @@ describe("后台团队治理页（W4-11）", () => {
     )
     signIn("STUDENT")
     const wrapper = mountPage()
-    await vi.waitFor(() => expect(wrapper.text()).toContain("仅管理员可进入团队治理"))
+    await vi.waitFor(() =>
+      expect(wrapper.find('[data-testid="no-permission"]').exists()).toBe(true),
+    )
     expect(requests).toBe(0)
     wrapper.unmount()
   })

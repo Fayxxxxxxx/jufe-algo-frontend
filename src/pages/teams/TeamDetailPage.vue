@@ -74,10 +74,7 @@
         }}</span>
       </div>
 
-      <p v-if="teacher" class="notice">
-        教师账号只读：可以查看团队与统计，不能加入、审批或治理团队。
-      </p>
-      <p v-else-if="pendingApplication" class="notice">
+      <p v-if="pendingApplication && !teacher" class="notice">
         入队申请待组长审批；申请中不占名额，通过后才正式入队。
       </p>
 

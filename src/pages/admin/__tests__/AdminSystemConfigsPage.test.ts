@@ -92,7 +92,7 @@ describe("后台系统配置页（W5 ADM/OPS）", () => {
     expect(wrapper.text()).toContain("2026-12-08 18:00:00")
     expect(wrapper.text()).toContain("01930000-0000-7000-8000-000000000001")
     expect(wrapper.text()).toContain("系统")
-    expect(wrapper.text()).toContain("敏感值不回显，仅管理员可见")
+    expect(wrapper.find('[data-testid="sensitive-note"]').exists()).toBe(true)
 
     // 列表阶段不请求单键；即使后端多塞了 value，DOM 里也不能出现 salt/hash
     expect(singleGets).toBe(0)
@@ -278,7 +278,7 @@ describe("后台系统配置页（W5 ADM/OPS）", () => {
     )
     const wrapper = mountPage()
     await vi.waitFor(() => expect(wrapper.text()).toContain("只有管理员可以查看系统配置。"))
-    expect(wrapper.text()).toContain("没有访问权限")
+    expect(wrapper.find('[data-testid="no-permission"]').exists()).toBe(true)
     wrapper.unmount()
   })
 })

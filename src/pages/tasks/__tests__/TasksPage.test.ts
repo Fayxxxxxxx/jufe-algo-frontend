@@ -66,7 +66,7 @@ describe("任务列表（W4-10）", () => {
     seed()
     const wrapper = mountPage()
     await vi.waitFor(() => expect(wrapper.text()).toContain(TASK_ACTIVE.title))
-    expect(wrapper.text()).toContain("数据同步至 2026-12-08 10:00")
+    expect(wrapper.find('[data-testid="task-sync-at"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="tab-active"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="tab-archived"]').exists()).toBe(true)
 
@@ -131,7 +131,7 @@ describe("任务列表（W4-10）", () => {
     seed()
     server.use(http.get("/api/tasks", () => HttpResponse.json(tasksPage([]))))
     const wrapper = mountPage()
-    await vi.waitFor(() => expect(wrapper.text()).toContain("还没有进行中的任务"))
+    await vi.waitFor(() => expect(wrapper.find('[data-testid="empty-state"]').exists()).toBe(true))
     wrapper.unmount()
   })
 
@@ -140,7 +140,7 @@ describe("任务列表（W4-10）", () => {
     server.use(http.get("/api/tasks", () => problemResponse(500, "INTERNAL", "任务服务暂时不可用")))
     const wrapper = mountPage()
     await vi.waitFor(() => expect(wrapper.text()).toContain("任务服务暂时不可用"))
-    expect(wrapper.text()).toContain("重试")
+    expect(wrapper.find('[data-testid="error-retry"]').exists()).toBe(true)
     wrapper.unmount()
   })
 
@@ -148,7 +148,9 @@ describe("任务列表（W4-10）", () => {
     seed()
     server.use(http.get("/api/tasks", () => problemResponse(403, "FORBIDDEN", "没有权限。")))
     const wrapper = mountPage()
-    await vi.waitFor(() => expect(wrapper.text()).toContain("无法查看任务列表"))
+    await vi.waitFor(() =>
+      expect(wrapper.find('[data-testid="no-permission"]').exists()).toBe(true),
+    )
     wrapper.unmount()
   })
 })

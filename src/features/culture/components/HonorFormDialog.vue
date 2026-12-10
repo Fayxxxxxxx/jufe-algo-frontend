@@ -82,6 +82,7 @@
             v-for="member in memberRows"
             :key="member.id"
             class="selected-item"
+            data-testid="honor-selected-member"
             :title="member.id"
           >
             {{ member.name }}

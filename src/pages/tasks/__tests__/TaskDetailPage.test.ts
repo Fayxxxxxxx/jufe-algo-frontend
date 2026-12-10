@@ -100,10 +100,9 @@ describe("任务详情（W4-10）", () => {
     )
     const wrapper = mountPage()
     await vi.waitFor(() => expect(wrapper.text()).toContain(TASK_ARCHIVED.title))
-    await vi.waitFor(() => expect(wrapper.text()).toContain("归档快照"))
-    const text = wrapper.text()
-    expect(text).not.toContain("实时判定")
-    expect(text).not.toContain("重新判定")
+    await vi.waitFor(() =>
+      expect(wrapper.find('[data-testid="task-archived-note"]').exists()).toBe(true),
+    )
     expect(wrapper.findAll('[data-testid="task-check"]').length).toBe(0)
     expect(wrapper.find('[data-testid="task-archive"]').exists()).toBe(false)
     wrapper.unmount()
@@ -149,7 +148,7 @@ describe("任务详情（W4-10）", () => {
     routeState.id = "missing"
     server.use(http.get("/api/tasks/:id", () => problemResponse(404, "NOT_FOUND", "任务不存在。")))
     const wrapper = mountPage()
-    await vi.waitFor(() => expect(wrapper.text()).toContain("任务不存在"))
+    await vi.waitFor(() => expect(wrapper.find('[data-testid="empty-state"]').exists()).toBe(true))
     wrapper.unmount()
   })
 })

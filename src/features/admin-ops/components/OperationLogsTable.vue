@@ -22,7 +22,7 @@
           </td>
         </tr>
         <tr v-else-if="!rows.length">
-          <td colspan="5" class="state">
+          <td colspan="5" class="state" data-testid="operation-logs-empty">
             <EmptyState icon="search" title="没有匹配的操作日志" description="换个筛选条件试试">
               <AppButton size="sm" @click="$emit('refresh')">刷新</AppButton>
             </EmptyState>

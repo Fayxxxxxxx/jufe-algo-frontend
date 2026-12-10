@@ -67,6 +67,7 @@
         />
         <EmptyState
           v-else-if="!items.length"
+          data-testid="notifications-empty"
           :title="scope === 'received' ? '还没有收到群发消息' : '你还没有发出过群发'"
           :description="
             scope === 'received'

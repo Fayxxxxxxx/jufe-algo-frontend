@@ -1,8 +1,20 @@
 <template>
   <nav v-if="hasPrev || hasNext" class="cursor-pager" aria-label="游标分页">
-    <AppButton size="sm" :disabled="!hasPrev || disabled" @click="$emit('prev')">上一页</AppButton>
+    <AppButton
+      size="sm"
+      data-testid="cursor-prev"
+      :disabled="!hasPrev || disabled"
+      @click="$emit('prev')"
+      >上一页</AppButton
+    >
     <span class="info">第 {{ depth }} 页</span>
-    <AppButton size="sm" :disabled="!hasNext || disabled" @click="$emit('next')">下一页</AppButton>
+    <AppButton
+      size="sm"
+      data-testid="cursor-next"
+      :disabled="!hasNext || disabled"
+      @click="$emit('next')"
+      >下一页</AppButton
+    >
     <span class="tips">游标分页：不显示总页数</span>
   </nav>
 </template>

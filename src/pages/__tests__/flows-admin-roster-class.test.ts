@@ -81,13 +81,15 @@ describe("名单上传→diff→提交（页面级 MSW，W6-06）", () => {
     await wrapper.find("[data-testid='upload-roster']").trigger("click")
 
     await vi.waitFor(() => expect(uploads).toBe(1))
-    await vi.waitFor(() => expect(wrapper.text()).toContain("提交后不可撤销"))
-    expect(wrapper.text()).toContain("不会被移除")
+    await vi.waitFor(() =>
+      expect(wrapper.find('[data-testid="commit-roster"]').exists()).toBe(true),
+    )
 
     await wrapper.find("[data-testid='commit-roster']").trigger("click")
     await vi.waitFor(() => expect(commitBody).toEqual({ status: "COMMITTED" }))
-    await vi.waitFor(() => expect(wrapper.text()).toContain("该批次已提交"))
-    expect(wrapper.text()).not.toContain("提交后不可撤销")
+    await vi.waitFor(() =>
+      expect(wrapper.find('[data-testid="commit-roster"]').exists()).toBe(false),
+    )
     wrapper.unmount()
   })
 })

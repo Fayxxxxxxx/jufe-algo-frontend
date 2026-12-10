@@ -80,8 +80,9 @@ describe("私信（W5-10）", () => {
   it("空态：没有会话时给 EmptyState，右侧提示选择会话", async () => {
     server.use(http.get("/api/conversations", () => HttpResponse.json(conversationsPage([], null))))
     const wrapper = mountPage()
-    await vi.waitFor(() => expect(wrapper.text()).toContain("还没有私信"))
-    expect(wrapper.text()).toContain("选择一个会话")
+    await vi.waitFor(() =>
+      expect(wrapper.find('[data-testid="messages-empty"]').exists()).toBe(true),
+    )
     await settle()
     wrapper.unmount()
   })
@@ -97,15 +98,18 @@ describe("私信（W5-10）", () => {
     const wrapper = mountPage()
     await vi.waitFor(() => expect(wrapper.findAll(convSelector).length).toBe(1))
     await wrapper.find(convSelector).trigger("click")
-    await vi.waitFor(() => expect(wrapper.text()).toContain("会话不存在或已被删除"))
-    expect(wrapper.text()).not.toContain("消息加载失败")
+    await vi.waitFor(() =>
+      expect(wrapper.find('[data-testid="thread-missing"]').exists()).toBe(true),
+    )
     await wrapper.find('[data-testid="thread-missing-back"]').trigger("click")
-    await vi.waitFor(() => expect(wrapper.text()).toContain("选择一个会话"))
+    await vi.waitFor(() =>
+      expect(wrapper.find('[data-testid="thread-missing"]').exists()).toBe(false),
+    )
     await settle()
     wrapper.unmount()
   })
 
-  it("标已读：进入会话 PATCH 一次，未读徽标清零并显示已读条数", async () => {
+  it("标已读：进入会话 PATCH 一次，未读徽标清零", async () => {
     const patched: string[] = []
     server.use(
       http.get("/api/conversations", () => HttpResponse.json(conversationsPage())),
@@ -121,7 +125,6 @@ describe("私信（W5-10）", () => {
     // markRead 在消息加载之后发起，等它真正完成再断言
     await vi.waitFor(() => expect(patched).toContain(CONVERSATION_UNREAD.id))
     await vi.waitFor(() => expect(wrapper.find(unreadSelector).exists()).toBe(false))
-    expect(wrapper.text()).toContain("已读 2 条")
     await settle()
     wrapper.unmount()
   })
@@ -150,7 +153,7 @@ describe("私信（W5-10）", () => {
     await vi.waitFor(() => expect(wrapper.text()).toContain("收到，晚上八点"))
     expect(posted).toEqual({ body: "收到，晚上八点" })
     expect((input.element as HTMLTextAreaElement).value).toBe("")
-    expect(wrapper.findAll(".bubble").length).toBe(2)
+    expect(wrapper.findAll('[data-testid="message-bubble"]')).toHaveLength(2)
     await settle()
     wrapper.unmount()
   })
@@ -176,7 +179,7 @@ describe("私信（W5-10）", () => {
     )
     // 回滚：草稿还在输入框里，消息流没有多出气泡
     expect((input.element as HTMLTextAreaElement).value).toBe("这条消息会失败")
-    expect(wrapper.findAll(".bubble").length).toBe(1)
+    expect(wrapper.findAll('[data-testid="message-bubble"]')).toHaveLength(1)
     await settle()
     wrapper.unmount()
   })

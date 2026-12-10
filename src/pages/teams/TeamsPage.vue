@@ -18,10 +18,7 @@
         </AppButton>
       </PageHeader>
 
-      <p v-if="teacher" class="notice">教师账号只读：可以浏览团队与统计，不能建队或申请入队。</p>
-      <p v-else-if="myTeam" class="notice">
-        你已加入「{{ myTeam.name }}」。一人一队，不能重复建队或申请其他团队。
-      </p>
+      <p v-if="myTeam && !teacher" class="notice">你已加入「{{ myTeam.name }}」。</p>
 
       <div class="card">
         <div class="card-h">

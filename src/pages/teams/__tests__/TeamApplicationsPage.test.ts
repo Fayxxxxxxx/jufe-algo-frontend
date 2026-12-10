@@ -177,10 +177,11 @@ describe("入队申请页（W4-11）", () => {
     mocks.route.query = { scope: "REVIEW" }
     signIn("TEACHER")
     const wrapper = mountPage()
-    await vi.waitFor(() => expect(wrapper.text()).toContain("教师账号只读"))
-    await vi.waitFor(() => expect(wrapper.text()).toContain("还没有申请记录"))
-    expect(wrapper.find('[data-testid="tab-review"]').exists()).toBe(false)
+    await vi.waitFor(() => expect(scopes.length).toBe(1))
     expect(scopes.every((scope) => scope === "MINE")).toBe(true)
+    expect(wrapper.find('[data-testid="tab-review"]').exists()).toBe(false)
+    // 等首屏请求落地再卸载，避免请求未 settle 就去掉 MSW handler
+    await new Promise((resolve) => setTimeout(resolve, 20))
     wrapper.unmount()
   })
 })

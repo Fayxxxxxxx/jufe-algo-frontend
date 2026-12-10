@@ -35,6 +35,7 @@
           />
           <EmptyState
             v-else-if="!conversations.length"
+            data-testid="messages-empty"
             title="还没有私信"
             description="其他同学或助教发来消息后会出现在这里"
             icon="inbox"
@@ -103,6 +104,7 @@
           <div class="card-b thread-body">
             <EmptyState
               v-if="messagesNotFound"
+              data-testid="thread-missing"
               title="会话不存在或已被删除"
               description="对方账号可能已注销，或这个链接已失效"
               icon="search"
@@ -161,6 +163,7 @@
                     :key="message.id"
                     class="bubble"
                     :class="{ mine: isMine(message) }"
+                    data-testid="message-bubble"
                   >
                     <div class="body">{{ message.body }}</div>
                     <div class="meta num">

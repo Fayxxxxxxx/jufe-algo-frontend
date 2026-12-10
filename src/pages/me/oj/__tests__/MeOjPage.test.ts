@@ -89,8 +89,9 @@ describe("OJ 绑定页（W3e-01）", () => {
       ),
     )
     const wrapper = mountPage()
-    await vi.waitFor(() => expect(wrapper.text()).toContain("教师不能绑定 OJ 账号"))
-    expect(wrapper.text()).toContain("不能绑定 OJ")
+    await vi.waitFor(() =>
+      expect(wrapper.find('[data-testid="no-permission"]').exists()).toBe(true),
+    )
     wrapper.unmount()
   })
 

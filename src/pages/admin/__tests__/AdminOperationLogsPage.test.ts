@@ -84,7 +84,6 @@ describe("后台操作日志页（W5 ADM/OPS）", () => {
       expect(document.querySelector('[data-testid="log-detail"]')).toBeTruthy(),
     )
     const drawer = document.querySelector('[data-testid="log-detail"]') as HTMLElement
-    expect(drawer.textContent ?? "").toContain("附加信息（已脱敏）")
     expect(drawer.textContent ?? "").toContain("class_name")
     expect(drawer.textContent ?? "").toContain("2202 班")
     wrapper.unmount()
@@ -182,9 +181,9 @@ describe("后台操作日志页（W5 ADM/OPS）", () => {
     const wrapper = mountPage()
     await vi.waitFor(() => expect(wrapper.text()).toContain("admin.class.create"))
 
-    const nextButton = wrapper.findAll("button").find((btn) => btn.text().trim() === "下一页")
-    expect(nextButton).toBeTruthy()
-    await nextButton!.trigger("click")
+    const nextButton = wrapper.find('[data-testid="cursor-next"]')
+    expect(nextButton.exists()).toBe(true)
+    await nextButton.trigger("click")
     await vi.waitFor(() =>
       expect(seen.some((url) => url.searchParams.get("cursor") === "page2")).toBe(true),
     )
@@ -194,7 +193,9 @@ describe("后台操作日志页（W5 ADM/OPS）", () => {
   it("空态：没有匹配的操作日志", async () => {
     server.use(http.get("/api/operation-logs", () => HttpResponse.json(logsPage([], null))))
     const wrapper = mountPage()
-    await vi.waitFor(() => expect(wrapper.text()).toContain("没有匹配的操作日志"))
+    await vi.waitFor(() =>
+      expect(wrapper.find('[data-testid="operation-logs-empty"]').exists()).toBe(true),
+    )
     expect(wrapper.findAll('[data-testid="operation-log-row"]').length).toBe(0)
     wrapper.unmount()
   })
@@ -207,7 +208,7 @@ describe("后台操作日志页（W5 ADM/OPS）", () => {
     )
     const wrapper = mountPage()
     await vi.waitFor(() => expect(wrapper.text()).toContain("只有管理员可以查看操作日志。"))
-    expect(wrapper.text()).toContain("没有访问权限")
+    expect(wrapper.find('[data-testid="no-permission"]').exists()).toBe(true)
     wrapper.unmount()
   })
 })

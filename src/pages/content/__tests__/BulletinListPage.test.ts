@@ -62,10 +62,11 @@ describe("公告列表（W5-10）", () => {
     seed("STUDENT")
     server.use(http.get("/api/bulletins", () => HttpResponse.json(bulletinsPage([], null))))
     const wrapper = mountPage()
-    await vi.waitFor(() => expect(wrapper.text()).toContain("还没有公告"))
-    expect(wrapper.text()).toContain("助教、管理员或教师发布公告后会出现在这里")
-    expect(wrapper.text()).not.toContain("新建公告")
-    expect(wrapper.text()).not.toContain("发布第一条公告")
+    await vi.waitFor(() =>
+      expect(wrapper.find('[data-testid="bulletin-empty"]').exists()).toBe(true),
+    )
+    expect(wrapper.find('[data-testid="bulletin-new"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="bulletin-empty-new"]').exists()).toBe(false)
     await settle()
     wrapper.unmount()
   })
@@ -90,7 +91,7 @@ describe("公告列表（W5-10）", () => {
     expect(wrapper.text()).toContain("李老师")
     // 2026-12-08T02:00:00Z → 北京时间 10:00（不是浏览器本地时区）
     expect(wrapper.text()).toContain("2026-12-08 10:00")
-    expect(wrapper.text()).toContain("新建公告")
+    expect(wrapper.find('[data-testid="bulletin-new"]').exists()).toBe(true)
     expect(wrapper.findAll('[data-testid="bulletin-edit"]').length).toBe(1)
     expect(wrapper.findAll('[data-testid="bulletin-row"]').length).toBe(1)
 
@@ -109,7 +110,7 @@ describe("公告列表（W5-10）", () => {
     )
     const wrapper = mountPage()
     await vi.waitFor(() => expect(wrapper.text()).toContain("公告服务暂时不可用"))
-    expect(wrapper.text()).toContain("重试")
+    expect(wrapper.find('[data-testid="error-retry"]').exists()).toBe(true)
     await settle()
     wrapper.unmount()
   })

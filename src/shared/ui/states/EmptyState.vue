@@ -1,5 +1,5 @@
 <template>
-  <div class="empty" :class="{ compact }">
+  <div class="empty" :class="{ compact }" data-testid="empty-state">
     <div class="ic">
       <font-awesome-icon :icon="iconName" aria-hidden="true" />
     </div>

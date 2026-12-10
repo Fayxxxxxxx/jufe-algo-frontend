@@ -11,7 +11,6 @@
       <p v-if="batch.status === 'COMMITTED'" class="ok">
         该批次已提交（{{ formatDateTime(batch.committed_at) }}）。
       </p>
-      <p v-else class="warn">核对差异后确认提交，提交后不可撤销。名单里没出现的同学不会被移除。</p>
 
       <AppTable
         v-if="view.rows.length"

@@ -76,7 +76,7 @@ describe("排行榜页", () => {
     await vi.waitFor(() => expect(wrapper.text()).toContain("张三"))
     expect(wrapper.text()).toContain("420")
     // 第二条 week_score=null
-    const rows = wrapper.findAll("tbody tr")
+    const rows = wrapper.findAll('[data-testid="data-row"]')
     const second = rows.find((row) => row.text().includes("李四"))
     expect(second).toBeTruthy()
     expect(second!.text()).toContain("—")
@@ -232,7 +232,7 @@ describe("排行榜页", () => {
     )
     const wrapper = mountPage()
     await vi.waitFor(() => expect(wrapper.text()).toContain("榜单服务暂时不可用"))
-    expect(wrapper.text()).toContain("重试")
+    expect(wrapper.find('[data-testid="error-retry"]').exists()).toBe(true)
     await settle()
     wrapper.unmount()
   })

@@ -50,7 +50,9 @@ const userHandlers = () => [
 ]
 
 const waitForProfile = async (wrapper: ReturnType<typeof mountPage>): Promise<void> => {
-  await vi.waitFor(() => expect(wrapper.find('[aria-current="page"]').text()).toContain("张三"))
+  await vi.waitFor(() =>
+    expect(wrapper.get('[data-testid="crumb-current"]').text()).toContain("张三"),
+  )
 }
 
 describe("他人主页：发私信入口", () => {

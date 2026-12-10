@@ -65,17 +65,21 @@ describe("我的资料页（W2-17）· P0 防锁死", () => {
 
     // 改密表单必须存在（这是唯一出口，缺了就是永久锁死）
     await vi.waitFor(() => {
-      expect(wrapper.text()).toContain("修改密码")
+      expect(wrapper.find('[data-testid="change-password"]').exists()).toBe(true)
       expect(wrapper.find('input[name="current_password"]').exists()).toBe(true)
       expect(wrapper.find('input[name="new_password"]').exists()).toBe(true)
       expect(wrapper.find('input[name="confirm_password"]').exists()).toBe(true)
     })
 
     // 顶部给明确引导，且不渲染依赖资料的卡片（等 403 落地）
-    await vi.waitFor(() => expect(wrapper.text()).toContain("首次登录或密码被重置"))
+    await vi.waitFor(() =>
+      expect(wrapper.find('[data-testid="must-change-guide"]').exists()).toBe(true),
+    )
     expect(wrapper.text()).not.toContain("学籍信息")
     expect(wrapper.find('input[name="name"]').exists()).toBe(false)
-    await vi.waitFor(() => expect(wrapper.text()).not.toContain("正在读取资料"))
+    await vi.waitFor(() =>
+      expect(wrapper.find('[data-testid="loading-state"]').exists()).toBe(false),
+    )
     wrapper.unmount()
   })
 
@@ -84,11 +88,13 @@ describe("我的资料页（W2-17）· P0 防锁死", () => {
     server.use(http.get("/api/users/:id", () => HttpResponse.json(USER_DETAIL)))
     const wrapper = mountPage()
     // 挂载瞬间资料请求还没落地：加载态下改密表单已经在（改密不依赖资料数据）
-    expect(wrapper.text()).toContain("正在读取资料")
-    expect(wrapper.text()).toContain("修改密码")
+    expect(wrapper.find('[data-testid="loading-state"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="change-password"]').exists()).toBe(true)
     expect(wrapper.find('input[name="new_password"]').exists()).toBe(true)
     // 资料落地后加载态消失，改密表单仍在
-    await vi.waitFor(() => expect(wrapper.text()).not.toContain("正在读取资料"))
+    await vi.waitFor(() =>
+      expect(wrapper.find('[data-testid="loading-state"]').exists()).toBe(false),
+    )
     expect(wrapper.find('input[name="new_password"]').exists()).toBe(true)
     wrapper.unmount()
   })
@@ -97,9 +103,9 @@ describe("我的资料页（W2-17）· P0 防锁死", () => {
     seedUser()
     server.use(http.get("/api/users/:id", () => problemResponse(500, "INTERNAL", "服务内部错误")))
     const wrapper = mountPage()
-    await vi.waitFor(() => expect(wrapper.text()).toContain("资料加载失败"))
+    await vi.waitFor(() => expect(wrapper.find('[data-testid="error-state"]').exists()).toBe(true))
     expect(wrapper.find('input[name="new_password"]').exists()).toBe(true)
-    expect(wrapper.text()).toContain("重试")
+    expect(wrapper.find('[data-testid="error-retry"]').exists()).toBe(true)
     wrapper.unmount()
   })
 
@@ -146,7 +152,7 @@ describe("我的资料页（W2-17）", () => {
     const auth = seedUser()
     auth.user = { ...auth.user!, id: "missing" }
     const wrapper = mountPage()
-    await vi.waitFor(() => expect(wrapper.text()).toContain("资料加载失败"))
+    await vi.waitFor(() => expect(wrapper.find('[data-testid="error-state"]').exists()).toBe(true))
     expect(wrapper.text()).toContain("用户不存在")
     wrapper.unmount()
   })
@@ -165,7 +171,9 @@ describe("我的资料页（W2-17）", () => {
     const forms = wrapper.findAll("form")
     await forms[forms.length - 1]!.trigger("submit")
     expect(wrapper.text()).toContain("密码至少 10 位")
-    await vi.waitFor(() => expect(wrapper.text()).not.toContain("正在读取资料"))
+    await vi.waitFor(() =>
+      expect(wrapper.find('[data-testid="loading-state"]').exists()).toBe(false),
+    )
     wrapper.unmount()
   })
 
@@ -182,7 +190,9 @@ describe("我的资料页（W2-17）", () => {
       }),
     )
     const wrapper = mountPage()
-    await vi.waitFor(() => expect(wrapper.text()).toContain("首次登录或密码被重置"))
+    await vi.waitFor(() =>
+      expect(wrapper.find('[data-testid="must-change-guide"]').exists()).toBe(true),
+    )
     await vi.waitFor(() => expect(fetched).toBe(true))
     await new Promise((resolve) => setTimeout(resolve, 10))
     expect(wrapper.find('input[name="new_password"]').exists()).toBe(true)

@@ -27,8 +27,7 @@
       </button>
     </div>
 
-    <p v-if="teacher" class="notice">教师账号只读：不能申请入队，也不能审批团队申请。</p>
-    <p v-else-if="scope === 'REVIEW'" class="notice">
+    <p v-if="scope === 'REVIEW' && !teacher" class="notice">
       仅展示待你审批的申请：组长看本队，管理员看全部。队伍满员时无法再通过申请。
     </p>
     <p v-else class="notice">

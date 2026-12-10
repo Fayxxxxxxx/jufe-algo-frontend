@@ -1,5 +1,5 @@
 <template>
-  <div class="card">
+  <div class="card" data-testid="loading-state">
     <div class="card-h">
       <div class="card-t">{{ title }}</div>
       <div v-if="subtitle" class="card-s">{{ subtitle }}</div>

@@ -149,8 +149,10 @@ describe("公告编辑器（W5-10）", () => {
   it("非 staff：直接走无权限五态，不发请求", async () => {
     seed("STUDENT")
     const wrapper = mountPage()
-    await vi.waitFor(() => expect(wrapper.text()).toContain("没有访问权限"))
-    expect(wrapper.text()).not.toContain("保存")
+    await vi.waitFor(() =>
+      expect(wrapper.find('[data-testid="no-permission"]').exists()).toBe(true),
+    )
+    expect(wrapper.find('[data-testid="bulletin-save"]').exists()).toBe(false)
     await settle()
     wrapper.unmount()
   })

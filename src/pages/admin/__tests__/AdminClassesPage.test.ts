@@ -62,14 +62,14 @@ describe("班级管理页（W2-18）", () => {
     expect(document.body.textContent ?? "").toContain("学生")
 
     // 08 §0.1：成员**表格**不含学号/邮箱列（副标题里的说明文字不算）
-    const headers = Array.from(document.querySelectorAll(".table th")).map(
+    const headers = Array.from(document.querySelectorAll('[data-testid="data-header"]')).map(
       (th) => th.textContent?.trim() ?? "",
     )
     expect(headers.length).toBeGreaterThan(0)
     expect(headers.join("|")).not.toContain("学号")
     expect(headers.join("|")).not.toContain("邮箱")
     // 也不应有学号值渲染出来（成员 fixture 的 student_id 为 null）
-    const cells = Array.from(document.querySelectorAll(".table td")).map(
+    const cells = Array.from(document.querySelectorAll('[data-testid="data-cell"]')).map(
       (td) => td.textContent?.trim() ?? "",
     )
     expect(cells.join("|")).not.toContain("2202506853")

@@ -174,8 +174,9 @@ describe("文化审核台（W5-09）", () => {
       ),
     )
     const wrapper = mountPage()
-    await vi.waitFor(() => expect(document.body.textContent ?? "").toContain("没有访问权限"))
-    expect(document.body.textContent ?? "").toContain("只有助教 / 教师 / 管理员可以审核投稿。")
+    await vi.waitFor(() =>
+      expect(document.querySelector('[data-testid="no-permission"]')).toBeTruthy(),
+    )
     expect(wrapper.find('[data-testid="review-list"]').exists()).toBe(false)
     wrapper.unmount()
   })

@@ -1,5 +1,5 @@
 <template>
-  <div class="card no-permission">
+  <div class="card no-permission" data-testid="no-permission">
     <div class="empty">
       <div class="ic">
         <font-awesome-icon icon="fa-solid fa-lock" aria-hidden="true" />

@@ -125,7 +125,7 @@ describe("荣誉墙（W5-09）", () => {
   it("空态：没有荣誉记录时给出来因与维护入口判断", async () => {
     server.use(http.get("/api/culture/honors", () => HttpResponse.json(pageOf([]))))
     const wrapper = mountPage()
-    await vi.waitFor(() => expect(wrapper.text()).toContain("还没有荣誉记录"))
+    await vi.waitFor(() => expect(wrapper.find('[data-testid="honor-empty"]').exists()).toBe(true))
     expect(wrapper.find('[data-testid="honor-empty"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="honor-add"]').exists()).toBe(false)
     wrapper.unmount()
@@ -168,7 +168,7 @@ describe("荣誉墙（W5-09）", () => {
       }),
     )
     const wrapper = mountPage()
-    await vi.waitFor(() => expect(wrapper.text()).toContain("还没有荣誉记录"))
+    await vi.waitFor(() => expect(wrapper.find('[data-testid="honor-empty"]').exists()).toBe(true))
     await wrapper.find('[data-testid="honor-add"]').trigger("click")
     await vi.waitFor(() => expect(bodyEl("honor-contest-name")).toBeTruthy())
 
@@ -179,7 +179,9 @@ describe("荣誉墙（W5-09）", () => {
     expect(keywordSeen).toBe("李四")
     bodyEl<HTMLButtonElement>("honor-member-result")!.click()
     await vi.waitFor(() =>
-      expect(document.body.querySelector(".selected-item")?.textContent ?? "").toContain("李四"),
+      expect(
+        document.body.querySelector('[data-testid="honor-selected-member"]')?.textContent ?? "",
+      ).toContain("李四"),
     )
 
     bodyEl<HTMLButtonElement>("honor-submit")!.click()
@@ -207,7 +209,7 @@ describe("荣誉墙（W5-09）", () => {
       }),
     )
     const wrapper = mountPage()
-    await vi.waitFor(() => expect(wrapper.text()).toContain("还没有荣誉记录"))
+    await vi.waitFor(() => expect(wrapper.find('[data-testid="honor-empty"]').exists()).toBe(true))
     await wrapper.find('[data-testid="honor-add"]').trigger("click")
     await vi.waitFor(() => expect(bodyEl("honor-contest-name")).toBeTruthy())
 

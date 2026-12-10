@@ -1,5 +1,5 @@
 <template>
-  <div class="err">
+  <div class="err" data-testid="error-state">
     <span class="ic">
       <font-awesome-icon icon="fa-solid fa-circle-exclamation" aria-hidden="true" />
     </span>
@@ -7,7 +7,9 @@
       <b>{{ title }}</b>
       <template v-if="message"> · {{ message }}</template>
     </span>
-    <AppButton size="sm" class="retry" @click="$emit('retry')">{{ retryText }}</AppButton>
+    <AppButton size="sm" class="retry" data-testid="error-retry" @click="$emit('retry')">{{
+      retryText
+    }}</AppButton>
   </div>
 </template>
 

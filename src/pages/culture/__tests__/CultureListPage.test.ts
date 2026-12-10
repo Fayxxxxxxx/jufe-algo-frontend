@@ -135,7 +135,9 @@ describe("文化列表页（W5-09）", () => {
   it("空态：栏目下没有文章时给出原因与投稿动作", async () => {
     server.use(http.get("/api/culture/articles", () => HttpResponse.json(pageOf([]))))
     const wrapper = mountPage()
-    await vi.waitFor(() => expect(wrapper.text()).toContain("这个栏目还没有文章"))
+    await vi.waitFor(() =>
+      expect(wrapper.find('[data-testid="culture-empty"]').exists()).toBe(true),
+    )
     expect(wrapper.find('[data-testid="culture-empty"]').exists()).toBe(true)
     expect(wrapper.text()).toContain("去投稿")
     wrapper.unmount()
@@ -153,7 +155,7 @@ describe("文化列表页（W5-09）", () => {
     )
     const wrapper = mountPage()
     await vi.waitFor(() => expect(wrapper.text()).toContain("文章服务暂时不可用"))
-    const retry = wrapper.findAll("button").find((button) => button.text().includes("重试"))
+    const retry = wrapper.find('[data-testid="error-retry"]')
     expect(retry).toBeTruthy()
     await retry!.trigger("click")
     await vi.waitFor(() => expect(wrapper.text()).toContain(ARTICLE.title))

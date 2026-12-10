@@ -96,7 +96,6 @@ describe("团队列表页（W4-11）", () => {
     signIn("TEACHER")
     const wrapper = mountPage()
     await vi.waitFor(() => expect(wrapper.text()).toContain("算法一队"))
-    expect(wrapper.text()).toContain("教师账号只读")
     expect(wrapper.find('[data-testid="create-team"]').exists()).toBe(false)
     expect(wrapper.findAll('[data-testid="apply-team"]').length).toBe(0)
     wrapper.unmount()

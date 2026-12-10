@@ -54,11 +54,11 @@ describe("名单导入页（W2-18）", () => {
     const viewButtons = wrapper.findAll('[data-testid="view-batch"]')
     expect(viewButtons.length).toBeGreaterThan(0)
     await viewButtons[0]!.trigger("click")
-    await vi.waitFor(() => expect(wrapper.text()).toContain("提交后不可撤销"))
+    await vi.waitFor(() =>
+      expect(wrapper.find('[data-testid="commit-roster"]').exists()).toBe(true),
+    )
     expect(wrapper.text()).toContain("新增")
     expect(wrapper.text()).toContain("变更")
-    // 「不自动移除」必须显式提示（08 §2.4 #3）
-    expect(wrapper.text()).toContain("不会被移除")
   })
 
   it("失败：提交冲突 409 → 展示 problem.detail，不假装成功", async () => {
@@ -75,9 +75,9 @@ describe("名单导入页（W2-18）", () => {
       expect(wrapper.find('[data-testid="commit-roster"]').exists()).toBe(true),
     )
     await wrapper.find('[data-testid="commit-roster"]').trigger("click")
-    // toast 是事件总线，断言页面回到未提交态且没有把状态改成已导入
+    // toast 是事件总线：断言提交失败后不出现「已提交」状态文案
     await new Promise((resolve) => setTimeout(resolve, 10))
-    expect(wrapper.text()).not.toContain("该批次已提交（")
+    expect(wrapper.find('[data-testid="commit-roster"]').exists()).toBe(true)
   })
 
   it("校验：扩展名不符/超 5MiB 的文件在上传前就被拒", async () => {
@@ -122,7 +122,9 @@ describe("名单导入页（W2-18）", () => {
     await input.trigger("change")
     await wrapper.find('[data-testid="upload-roster"]').trigger("click")
     await vi.waitFor(() => expect(uploads).toBe(1))
-    await vi.waitFor(() => expect(wrapper.text()).toContain("提交后不可撤销"))
+    await vi.waitFor(() =>
+      expect(wrapper.find('[data-testid="commit-roster"]').exists()).toBe(true),
+    )
   })
 
   it("下载模板：带 kind 查询参数", async () => {

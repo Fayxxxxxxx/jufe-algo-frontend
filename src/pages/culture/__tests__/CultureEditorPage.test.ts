@@ -190,7 +190,9 @@ describe("文化投稿/编辑页（W5-09）", () => {
       ),
     )
     const wrapper = mountPage()
-    await vi.waitFor(() => expect(wrapper.text()).toContain("只能编辑自己投稿的文章"))
+    await vi.waitFor(() =>
+      expect(wrapper.find('[data-testid="no-permission"]').exists()).toBe(true),
+    )
     expect(wrapper.find('[data-testid="editor-form"]').exists()).toBe(false)
     await settle()
     wrapper.unmount()

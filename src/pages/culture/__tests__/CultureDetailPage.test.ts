@@ -86,7 +86,9 @@ describe("文化详情页（W5-09）", () => {
       ),
     )
     const wrapper = mountPage()
-    await vi.waitFor(() => expect(wrapper.text()).toContain("文章不存在或尚未发布"))
+    await vi.waitFor(() =>
+      expect(wrapper.find('[data-testid="detail-not-found"]').exists()).toBe(true),
+    )
     expect(wrapper.find('[data-testid="detail-not-found"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="detail-like"]').exists()).toBe(false)
     wrapper.unmount()
@@ -134,7 +136,7 @@ describe("文化详情页（W5-09）", () => {
       expect(wrapper.find('[data-testid="detail-like"]').text()).toContain("点赞 2"),
     )
     expect(wrapper.find('[data-testid="detail-action-error"]').exists()).toBe(true)
-    expect(wrapper.text()).toContain("点赞失败，请稍后重试。")
+    expect(wrapper.find('[data-testid="detail-action-error"]').exists()).toBe(true)
     wrapper.unmount()
   })
 
@@ -189,7 +191,7 @@ describe("文化详情页（W5-09）", () => {
     const wrapper = mountPage()
     await vi.waitFor(() => expect(wrapper.text()).toContain("缺少题目来源"))
     expect(wrapper.find('[data-testid="detail-reject"]').exists()).toBe(true)
-    expect(wrapper.text()).toContain("修改后重新提交")
+    expect(wrapper.find('[data-testid="detail-reject"]').exists()).toBe(true)
     wrapper.unmount()
   })
 })

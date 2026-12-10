@@ -39,6 +39,7 @@
         />
         <EmptyState
           v-else-if="isEmpty"
+          data-testid="bulletin-empty"
           title="还没有公告"
           description="助教、管理员或教师发布公告后会出现在这里"
           icon="inbox"

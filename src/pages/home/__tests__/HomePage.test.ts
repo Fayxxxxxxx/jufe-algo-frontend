@@ -105,7 +105,7 @@ describe("首页编排", () => {
     server.use(...homeHandlers())
     const wrapper = mountPage()
 
-    expect(wrapper.get("nav.breadcrumb h1").text()).toBe("主页")
+    expect(wrapper.get('[data-testid="crumb-current"]').text()).toBe("主页")
     // 面包屑即标题：同一文案只出现一次
     expect(wrapper.text().split("主页").length - 1).toBe(1)
 
