@@ -72,7 +72,7 @@ describe("名单上传→立即导入（页面级 MSW，W6-06）", () => {
       }),
     )
     const wrapper = mountPage(AdminRosterPage)
-    await vi.waitFor(() => expect(wrapper.text()).toContain("还没有导入记录"))
+    await vi.waitFor(() => expect(wrapper.find("[data-testid='table-empty']").exists()).toBe(true))
 
     const input = wrapper.find("[data-testid='roster-file']")
     const file = new File(["x"], "new-roster.xlsx", {

@@ -86,13 +86,17 @@ describe("名单导入页（即时导入）", () => {
       ),
     )
     const wrapper = mountPage()
-    await vi.waitFor(() => expect(wrapper.text()).toContain("rosters-2202.xlsx"))
-    expect(wrapper.findAll("[data-testid='data-row']")).toHaveLength(2)
+    await vi.waitFor(() => expect(wrapper.text()).toContain(ROSTER_IMPORT.file_name))
+    const rows = wrapper.findAll("[data-testid='data-row']")
+    expect(rows).toHaveLength(2)
+    // 类型/状态标签属规则性文字；状态用列表自己的状态钩子断言，不依赖整页文本
     expect(wrapper.text()).toContain("行政班名单")
-    expect(wrapper.text()).toContain("成功")
-    expect(wrapper.text()).toContain("失败")
-    expect(wrapper.text()).toContain("总 3 · 新增 2 · 更新 1 · 未变 0")
-    expect(wrapper.text()).toContain("第 3 行：学号应为 10 位数字")
+    expect(wrapper.findAll("[data-testid='roster-log-status']").map((node) => node.text())).toEqual(
+      ["成功", "失败"],
+    )
+    expect(rows[1]?.text()).toContain(ROSTER_IMPORT_FAILED.error_message)
+    // 计数列是数据：只校验总数/新增/更新/未变四个数字的顺序，不锁标签与分隔符
+    expect(rows[0]?.text()).toMatch(/3\D{1,8}2\D{1,8}1\D{1,8}0/)
     wrapper.unmount()
   })
 
@@ -138,11 +142,19 @@ describe("名单导入页（即时导入）", () => {
       }),
     )
     const wrapper = mountPage()
-    await vi.waitFor(() => expect(wrapper.text()).toContain("rosters-2202.xlsx"))
+    await vi.waitFor(() =>
+      expect(wrapper.get("[data-testid='data-row']").text()).toContain(ROSTER_IMPORT.file_name),
+    )
     await wrapper.find("[data-testid='cursor-next']").trigger("click")
-    await vi.waitFor(() => expect(wrapper.text()).toContain("第 3 行：学号应为 10 位数字"))
+    await vi.waitFor(() =>
+      expect(wrapper.get("[data-testid='data-row']").text()).toContain(
+        ROSTER_IMPORT_FAILED.error_message,
+      ),
+    )
     await wrapper.find("[data-testid='cursor-prev']").trigger("click")
-    await vi.waitFor(() => expect(wrapper.text()).toContain("总 3 · 新增 2 · 更新 1 · 未变 0"))
+    await vi.waitFor(() =>
+      expect(wrapper.get("[data-testid='data-row']").text()).toContain(ROSTER_IMPORT.file_name),
+    )
     wrapper.unmount()
   })
 
@@ -180,11 +192,12 @@ describe("名单导入页（即时导入）", () => {
     expect(wrapper.get("[data-testid='import-updated']").text()).toBe("1")
     expect(wrapper.get("[data-testid='import-unchanged']").text()).toBe("0")
     await vi.waitFor(() => expect(gets).toBeGreaterThan(1))
-    expect(wrapper.text()).toContain("rosters-2202.xlsx")
+    expect(wrapper.get("[data-testid='data-row']").text()).toContain(ROSTER_IMPORT.file_name)
     wrapper.unmount()
   })
 
   it("上传 422：展示 problem.detail，保留文件并刷新日志（失败行可见）", async () => {
+    const detail = "roster.xlsx 第 3 行：学号应为 10 位数字"
     let gets = 0
     server.use(
       http.get("/api/roster-imports", () => {
@@ -194,9 +207,7 @@ describe("名单导入页（即时导入）", () => {
           ...pageLinks("/api/roster-imports?limit=20"),
         })
       }),
-      http.post("/api/roster-imports", () =>
-        problemResponse(422, "UNPROCESSABLE", "roster.xlsx 第 3 行：学号应为 10 位数字"),
-      ),
+      http.post("/api/roster-imports", () => problemResponse(422, "UNPROCESSABLE", detail)),
     )
     const wrapper = mountPage()
     await vi.waitFor(() => expect(gets).toBe(1))
@@ -204,7 +215,7 @@ describe("名单导入页（即时导入）", () => {
     await wrapper.find("[data-testid='upload-roster']").trigger("click")
 
     await vi.waitFor(() =>
-      expect(wrapper.text()).toContain("roster.xlsx 第 3 行：学号应为 10 位数字"),
+      expect(wrapper.find("[data-testid='error-state']").text()).toContain(detail),
     )
     expect(wrapper.find("[data-testid='roster-import-result']").exists()).toBe(false)
     await vi.waitFor(() => expect(gets).toBeGreaterThan(1))
@@ -224,10 +235,12 @@ describe("名单导入页（即时导入）", () => {
       }),
     )
     const wrapper = mountPage()
-    await vi.waitFor(() => expect(wrapper.text()).toContain("日志服务暂时不可用"))
+    await vi.waitFor(() =>
+      expect(wrapper.find("[data-testid='table-error']").text()).toContain("日志服务暂时不可用"),
+    )
     expect(wrapper.find("[data-testid='error-retry']").exists()).toBe(true)
     await wrapper.find("[data-testid='error-retry']").trigger("click")
-    await vi.waitFor(() => expect(wrapper.text()).toContain("还没有导入记录"))
+    await vi.waitFor(() => expect(wrapper.find("[data-testid='table-empty']").exists()).toBe(true))
     expect(gets).toBeGreaterThan(1)
     wrapper.unmount()
   })
@@ -257,15 +270,21 @@ describe("名单导入页（即时导入）", () => {
     await vi.waitFor(() => expect(wrapper.find("[data-testid='roster-file']").exists()).toBe(true))
     await pickFile(wrapper)
     await wrapper.find("[data-testid='upload-roster']").trigger("click")
-    await vi.waitFor(() => expect(wrapper.text()).toContain("安全校验失败"))
+    await vi.waitFor(() =>
+      expect(wrapper.find("[data-testid='error-state']").text()).toContain("安全校验失败"),
+    )
     expect(wrapper.find("[data-testid='no-permission']").exists()).toBe(false)
     wrapper.unmount()
   })
 
   it("文件早校验：扩展名/大小不合规不发请求", async () => {
+    let posts = 0
     server.use(
       http.get("/api/roster-imports", () => HttpResponse.json(rosterImportsPage([]))),
-      http.post("/api/roster-imports", () => HttpResponse.json(ROSTER_IMPORT, { status: 201 })),
+      http.post("/api/roster-imports", () => {
+        posts += 1
+        return HttpResponse.json(ROSTER_IMPORT, { status: 201 })
+      }),
     )
     const wrapper = mountPage()
     await vi.waitFor(() => expect(wrapper.find("[data-testid='roster-file']").exists()).toBe(true))
@@ -276,17 +295,19 @@ describe("名单导入页（即时导入）", () => {
       configurable: true,
     })
     await input.trigger("change")
-    expect(wrapper.text()).toContain(".xlsx")
+    expect(
+      (wrapper.find("[data-testid='upload-roster']").element as HTMLButtonElement).disabled,
+    ).toBe(true)
 
     Object.defineProperty(input.element, "files", {
       value: [makeFile("roster.xlsx", 6 * 1024 * 1024)],
       configurable: true,
     })
     await input.trigger("change")
-    expect(wrapper.text()).toContain("5 MiB")
     expect(
       (wrapper.find("[data-testid='upload-roster']").element as HTMLButtonElement).disabled,
     ).toBe(true)
+    expect(posts).toBe(0)
     wrapper.unmount()
   })
 

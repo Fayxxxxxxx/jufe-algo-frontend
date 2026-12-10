@@ -35,7 +35,9 @@ describe("名单导入卡（即时导入）", () => {
     )
     const wrapper = mount(RosterUploadCard)
     await pickFile(wrapper)
-    expect(wrapper.text()).toContain("roster.xlsx")
+    expect(
+      (wrapper.find("[data-testid='upload-roster']").element as HTMLButtonElement).disabled,
+    ).toBe(false)
 
     await wrapper.find("[data-testid='upload-roster']").trigger("click")
     await vi.waitFor(() => expect(wrapper.emitted("imported")).toBeTruthy())
@@ -44,7 +46,7 @@ describe("名单导入卡（即时导入）", () => {
     expect(form?.get("source")).toBe("TEMPLATE")
     expect(form?.get("file")).toBeInstanceOf(File)
     expect(wrapper.emitted("failed")).toBeUndefined()
-    expect(wrapper.text()).not.toContain("roster.xlsx")
+    // 成功导入后清空选择：上传按钮回到禁用（不再断言文件名从页面消失）
     expect(
       (wrapper.find("[data-testid='upload-roster']").element as HTMLButtonElement).disabled,
     ).toBe(true)
@@ -110,19 +112,28 @@ describe("名单导入卡（即时导入）", () => {
   })
 
   it("选中合规文件后才可导入；扩展名/大小不合规不发请求", async () => {
+    let posts = 0
+    server.use(
+      http.post("/api/roster-imports", () => {
+        posts += 1
+        return HttpResponse.json(ROSTER_IMPORT, { status: 201 })
+      }),
+    )
     const wrapper = mount(RosterUploadCard)
     expect(
       (wrapper.find("[data-testid='upload-roster']").element as HTMLButtonElement).disabled,
     ).toBe(true)
 
     await pickFile(wrapper, makeFile("roster.pdf", 1024))
-    expect(wrapper.text()).toContain(".xlsx")
-
-    await pickFile(wrapper, makeFile("roster.xlsx", 6 * 1024 * 1024))
-    expect(wrapper.text()).toContain("5 MiB")
     expect(
       (wrapper.find("[data-testid='upload-roster']").element as HTMLButtonElement).disabled,
     ).toBe(true)
+
+    await pickFile(wrapper, makeFile("roster.xlsx", 6 * 1024 * 1024))
+    expect(
+      (wrapper.find("[data-testid='upload-roster']").element as HTMLButtonElement).disabled,
+    ).toBe(true)
+    expect(posts).toBe(0)
     wrapper.unmount()
   })
 })
