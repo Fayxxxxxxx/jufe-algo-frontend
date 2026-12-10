@@ -2925,6 +2925,13 @@ export interface components {
       career_ac: number
       period_ac: number
       period_submits: number
+      /**
+       * Format: double
+       * @description 周期 AC 率 = 周期内 AC 提交数 ÷ 周期提交数（08 §1 period_ac_rate；两者同为提交级、
+       *     同一 submissions 源）。分子排除力扣（无提交流水），由 availability.excluded_platforms
+       *     声明；**分母为 0 时为 null**，不用 0 冒充；不在 required 内（向后兼容）。
+       */
+      period_ac_rate?: number | null
       solved_problems?: number
       active_days?: number
       /** Format: date-time */
