@@ -41,13 +41,13 @@
 
         <section class="card kpi-card" data-testid="admin-home-failed">
           <div class="card-h">
-            <div class="card-t">失败导入批次</div>
+            <div class="card-t">失败导入</div>
             <div class="card-s">失败</div>
           </div>
           <div class="card-b">
             <ErrorState
               v-if="rosterError"
-              title="失败批次数量加载失败"
+              title="失败导入数量加载失败"
               :message="rosterError"
               @retry="loadRoster"
             />
@@ -55,7 +55,7 @@
             <template v-else>
               <div class="big num" data-testid="admin-home-failed-count">{{ failedText }}</div>
               <p class="hint">
-                {{ failedCount === 0 ? "没有失败批次" : "个批次导入失败，需重新上传" }}
+                {{ failedCount === 0 ? "没有失败的导入" : "次导入失败，需重新上传" }}
               </p>
               <AppButton size="sm" data-testid="admin-home-failed-link" @click="goRoster">
                 去名单导入
@@ -103,7 +103,7 @@
 
 <script setup lang="ts">
 /**
- * 后台首页（A01）：文化待审数 + 失败导入批次数。
+ * 后台首页（A01）：文化待审数 + 失败导入数。
  *
  * 口径（附录 J A01）：GET /api/culture/articles?status=PENDING 与
  * GET /api/roster-imports?status=FAILED；契约没有 total 字段，因此用 limit=100 取回后计数，

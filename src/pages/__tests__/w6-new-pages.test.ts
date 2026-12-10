@@ -1,6 +1,6 @@
 /**
  * W6-01 新增页面的五态与关键口径（训练 / 他人主页 / 我的提交 / 收藏 / 插件说明 /
- * 全组状态 / 后台首页 / 运维系统 / 名单预览 / 后台文化 / 后台公告）。
+ * 全组状态 / 后台首页 / 运维系统 / 后台文化 / 后台公告）。
  *
  * 每个页面至少覆盖：成功渲染 + 错误或空态 +（可触发的）无权限；长文本由组件 LongText 承担。
  * MSW onUnhandledRequest=error，所以每个用例只 mock 该页真正会发的请求。
@@ -41,10 +41,9 @@ import UserscriptHelpPage from "@/pages/userscript-help/UserscriptHelpPage.vue"
 import CoachOverviewPage from "@/pages/coach-overview/CoachOverviewPage.vue"
 import AdminHomePage from "@/pages/admin/home/AdminHomePage.vue"
 import AdminSystemPage from "@/pages/admin/system/AdminSystemPage.vue"
-import AdminRosterPreviewPage from "@/pages/admin/roster-preview/AdminRosterPreviewPage.vue"
 import AdminCulturePage from "@/pages/admin/culture/AdminCulturePage.vue"
 import AdminBulletinsPage from "@/pages/admin/bulletins/AdminBulletinsPage.vue"
-import { ROSTER_BATCH } from "@/test/msw/handlers"
+import { ROSTER_IMPORT_FAILED } from "@/test/msw/handlers"
 
 const stubs = {
   "font-awesome-icon": true,
@@ -462,7 +461,7 @@ describe("A01 后台首页 /dashboard", () => {
       ),
       http.get("/api/roster-imports", () =>
         HttpResponse.json({
-          items: [{ ...ROSTER_BATCH, status: "FAILED" }],
+          items: [ROSTER_IMPORT_FAILED],
           ...PAGE_LINKS("/api/roster-imports"),
         }),
       ),
@@ -528,32 +527,6 @@ describe("A11 运维与系统 /dashboard/system", () => {
       expect(wrapper.find('[data-testid="system-health-note"]').exists()).toBe(true),
     )
     expect(wrapper.find('[data-testid="system-health-status"]').text()).not.toBe("正常")
-    wrapper.unmount()
-  })
-})
-
-describe("A05 名单预览 /dashboard/roster/:batchId", () => {
-  beforeEach(() => setActivePinia(createPinia()))
-
-  it("成功：渲染批次与差异表；提交 409 保留页面并提示", async () => {
-    seed("ADMIN")
-    routerState.params = { batchId: ROSTER_BATCH.id }
-    let committed = 0
-    server.use(
-      http.get("/api/roster-imports/:id", () => HttpResponse.json(ROSTER_BATCH)),
-      http.patch("/api/roster-imports/:id", () => {
-        committed += 1
-        return problemResponse(409, "ABORTED", "批次已被提交（CAS 冲突）")
-      }),
-    )
-    const wrapper = mountPage(AdminRosterPreviewPage)
-    await vi.waitFor(() => expect(wrapper.text()).toContain(ROSTER_BATCH.file_name))
-    expect(wrapper.find('[data-testid="roster-preview-refresh"]').exists()).toBe(true)
-    const commit = wrapper.find('[data-testid="commit-roster"]')
-    expect(commit.exists(), "差异表应有提交按钮").toBe(true)
-    await commit.trigger("click")
-    await vi.waitFor(() => expect(committed).toBe(1))
-    expect(wrapper.text()).toContain(ROSTER_BATCH.file_name)
     wrapper.unmount()
   })
 })

@@ -1,5 +1,5 @@
 /**
- * W2-18：名单导入页（成功 / 失败 CAS 409 / 校验文件大小类型 / 不自动移除提示）。
+ * 名单导入页（即时导入）：日志四态、kind/status 过滤、游标分页、上传成功计数、失败刷新、403。
  */
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { mount } from "@vue/test-utils"
@@ -7,17 +7,30 @@ import { createPinia, setActivePinia } from "pinia"
 import { http, HttpResponse } from "msw"
 import { server } from "@/test/msw/server"
 import AdminRosterPage from "@/pages/admin/roster/AdminRosterPage.vue"
-import { ROSTER_BATCH, problemResponse, rosterImportsPage } from "@/test/msw/handlers"
+import {
+  ROSTER_IMPORT,
+  ROSTER_IMPORT_FAILED,
+  problemResponse,
+  rosterImportsPage,
+} from "@/test/msw/handlers"
+
+const routerState = vi.hoisted(() => ({
+  push: vi.fn(),
+  replace: vi.fn(),
+  query: {} as Record<string, string>,
+  params: {} as Record<string, string>,
+}))
 
 vi.mock("vue-router", async (importOriginal) => {
   const actual = await importOriginal<typeof import("vue-router")>()
   return {
     ...actual,
     useRouter: () => ({
-      push: vi.fn(),
-      replace: vi.fn(),
-      currentRoute: { value: { name: "AdminRoster" } },
+      push: routerState.push,
+      replace: routerState.replace,
+      currentRoute: { value: { name: "AdminRoster", params: routerState.params } },
     }),
+    useRoute: () => ({ params: routerState.params, query: routerState.query }),
     RouterLink: { template: "<a><slot /></a>" },
   }
 })
@@ -27,64 +40,237 @@ const mountPage = () =>
     global: {
       stubs: {
         "font-awesome-icon": true,
-        AppButton: { template: '<button v-bind="$attrs"><slot /></button>' },
+        AppButton: {
+          template: '<button v-bind="$attrs" @click="$emit(\'click\')"><slot /></button>',
+        },
         RouterLink: { template: "<a><slot /></a>" },
       },
     },
   })
 
-/** 造一个 File（happy-dom 支持 File 构造） */
-const makeFile = (name: string, size: number): File => {
-  const file = new File(["x"], name, { type: "application/vnd.ms-excel" })
+const makeFile = (name = "roster.xlsx", size = 4096): File => {
+  const file = new File(["x"], name, {
+    type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  })
   Object.defineProperty(file, "size", { value: size })
   return file
 }
 
-describe("名单导入页（W2-18）", () => {
+const pickFile = async (wrapper: ReturnType<typeof mountPage>): Promise<void> => {
+  const input = wrapper.find("[data-testid='roster-file']")
+  Object.defineProperty(input.element, "files", { value: [makeFile()], configurable: true })
+  await input.trigger("change")
+}
+
+const pageLinks = (path: string, next: string | null = null, prev: string | null = null) => ({
+  self: path,
+  first: "/api/roster-imports?limit=20",
+  prev,
+  next,
+  last: "/api/roster-imports?limit=20",
+})
+
+describe("名单导入页（即时导入）", () => {
   beforeEach(() => {
     setActivePinia(createPinia())
+    routerState.query = {}
   })
 
-  it("成功：列出批次，并渲染 diff 预览（新增/变更/未变）", async () => {
-    const wrapper = mountPage()
-    await vi.waitFor(() => expect(wrapper.text()).toContain("rosters-2202.xlsx"))
-    expect(wrapper.text()).toContain("行政班名单")
-    expect(wrapper.text()).toContain("待确认")
-
-    const viewButtons = wrapper.findAll('[data-testid="view-batch"]')
-    expect(viewButtons.length).toBeGreaterThan(0)
-    await viewButtons[0]!.trigger("click")
-    await vi.waitFor(() =>
-      expect(wrapper.find('[data-testid="commit-roster"]').exists()).toBe(true),
-    )
-    expect(wrapper.text()).toContain("新增")
-    expect(wrapper.text()).toContain("变更")
-  })
-
-  it("失败：提交冲突 409 → 展示 problem.detail，不假装成功", async () => {
+  it("日志成功：时间/类型/文件/计数/状态/失败原因齐备，没有旧详情操作", async () => {
     server.use(
-      http.get("/api/roster-imports", () => HttpResponse.json(rosterImportsPage())),
-      http.patch("/api/roster-imports/:id", () =>
-        problemResponse(409, "FAILED_PRECONDITION", "该批次已被提交或状态已变更。"),
+      http.get("/api/roster-imports", () =>
+        HttpResponse.json({
+          items: [ROSTER_IMPORT, ROSTER_IMPORT_FAILED],
+          ...pageLinks("/api/roster-imports?limit=20"),
+        }),
       ),
     )
     const wrapper = mountPage()
     await vi.waitFor(() => expect(wrapper.text()).toContain("rosters-2202.xlsx"))
-    await wrapper.findAll('[data-testid="view-batch"]')[0]!.trigger("click")
-    await vi.waitFor(() =>
-      expect(wrapper.find('[data-testid="commit-roster"]').exists()).toBe(true),
-    )
-    await wrapper.find('[data-testid="commit-roster"]').trigger("click")
-    // toast 是事件总线：断言提交失败后不出现「已提交」状态文案
-    await new Promise((resolve) => setTimeout(resolve, 10))
-    expect(wrapper.find('[data-testid="commit-roster"]').exists()).toBe(true)
+    expect(wrapper.findAll("[data-testid='data-row']")).toHaveLength(2)
+    expect(wrapper.text()).toContain("行政班名单")
+    expect(wrapper.text()).toContain("成功")
+    expect(wrapper.text()).toContain("失败")
+    expect(wrapper.text()).toContain("总 3 · 新增 2 · 更新 1 · 未变 0")
+    expect(wrapper.text()).toContain("第 3 行：学号应为 10 位数字")
+    wrapper.unmount()
   })
 
-  it("校验：扩展名不符/超 5MiB 的文件在上传前就被拒", async () => {
+  it("?status=FAILED 作为初始筛选；kind 切换保留 status", async () => {
+    routerState.query = { status: "FAILED" }
+    const urls: string[] = []
+    server.use(
+      http.get("/api/roster-imports", ({ request }) => {
+        urls.push(new URL(request.url).search)
+        return HttpResponse.json(pageLinks("/api/roster-imports?limit=20"))
+      }),
+    )
     const wrapper = mountPage()
-    const input = wrapper.find('[data-testid="roster-file"]')
-    expect(input.exists()).toBe(true)
+    await vi.waitFor(() => expect(urls.length).toBe(1))
+    expect(new URL("http://x" + urls[0]).searchParams.get("status")).toBe("FAILED")
 
+    await wrapper.find("[data-testid='roster-kind-filter']").setValue("ELECTIVE")
+    await vi.waitFor(() => expect(urls.length).toBe(2))
+    const second = new URL("http://x" + urls[1])
+    expect(second.searchParams.get("kind")).toBe("ELECTIVE")
+    expect(second.searchParams.get("status")).toBe("FAILED")
+    wrapper.unmount()
+  })
+
+  it("游标分页：下一页/上一页都按链接游标取数", async () => {
+    server.use(
+      http.get("/api/roster-imports", ({ request }) => {
+        const current = new URL(request.url)
+        if (current.searchParams.get("cursor") === "abc") {
+          return HttpResponse.json({
+            items: [ROSTER_IMPORT_FAILED],
+            ...pageLinks(
+              "/api/roster-imports?limit=20&cursor=abc",
+              null,
+              "/api/roster-imports?limit=20",
+            ),
+          })
+        }
+        return HttpResponse.json({
+          items: [ROSTER_IMPORT],
+          ...pageLinks("/api/roster-imports?limit=20", "/api/roster-imports?limit=20&cursor=abc"),
+        })
+      }),
+    )
+    const wrapper = mountPage()
+    await vi.waitFor(() => expect(wrapper.text()).toContain("rosters-2202.xlsx"))
+    await wrapper.find("[data-testid='cursor-next']").trigger("click")
+    await vi.waitFor(() => expect(wrapper.text()).toContain("第 3 行：学号应为 10 位数字"))
+    await wrapper.find("[data-testid='cursor-prev']").trigger("click")
+    await vi.waitFor(() => expect(wrapper.text()).toContain("总 3 · 新增 2 · 更新 1 · 未变 0"))
+    wrapper.unmount()
+  })
+
+  it("上传成功：显示本次导入计数并刷新日志", async () => {
+    let imported = false
+    let gets = 0
+    let form: FormData | null = null
+    server.use(
+      http.get("/api/roster-imports", () => {
+        gets += 1
+        return HttpResponse.json({
+          items: imported ? [ROSTER_IMPORT] : [],
+          ...pageLinks("/api/roster-imports?limit=20"),
+        })
+      }),
+      http.post("/api/roster-imports", async ({ request }) => {
+        form = await request.formData()
+        imported = true
+        return HttpResponse.json(ROSTER_IMPORT, { status: 201 })
+      }),
+    )
+    const wrapper = mountPage()
+    await vi.waitFor(() => expect(gets).toBe(1))
+    await pickFile(wrapper)
+    await wrapper.find("[data-testid='upload-roster']").trigger("click")
+
+    await vi.waitFor(() => expect(form).toBeTruthy())
+    expect(form?.get("kind")).toBe("ADMIN")
+    expect(form?.get("source")).toBe("TEMPLATE")
+    await vi.waitFor(() =>
+      expect(wrapper.find("[data-testid='roster-import-result']").exists()).toBe(true),
+    )
+    expect(wrapper.get("[data-testid='import-total']").text()).toBe("3")
+    expect(wrapper.get("[data-testid='import-inserted']").text()).toBe("2")
+    expect(wrapper.get("[data-testid='import-updated']").text()).toBe("1")
+    expect(wrapper.get("[data-testid='import-unchanged']").text()).toBe("0")
+    await vi.waitFor(() => expect(gets).toBeGreaterThan(1))
+    expect(wrapper.text()).toContain("rosters-2202.xlsx")
+    wrapper.unmount()
+  })
+
+  it("上传 422：展示 problem.detail，保留文件并刷新日志（失败行可见）", async () => {
+    let gets = 0
+    server.use(
+      http.get("/api/roster-imports", () => {
+        gets += 1
+        return HttpResponse.json({
+          items: [ROSTER_IMPORT_FAILED],
+          ...pageLinks("/api/roster-imports?limit=20"),
+        })
+      }),
+      http.post("/api/roster-imports", () =>
+        problemResponse(422, "UNPROCESSABLE", "roster.xlsx 第 3 行：学号应为 10 位数字"),
+      ),
+    )
+    const wrapper = mountPage()
+    await vi.waitFor(() => expect(gets).toBe(1))
+    await pickFile(wrapper)
+    await wrapper.find("[data-testid='upload-roster']").trigger("click")
+
+    await vi.waitFor(() =>
+      expect(wrapper.text()).toContain("roster.xlsx 第 3 行：学号应为 10 位数字"),
+    )
+    expect(wrapper.find("[data-testid='roster-import-result']").exists()).toBe(false)
+    await vi.waitFor(() => expect(gets).toBeGreaterThan(1))
+    expect(
+      (wrapper.find("[data-testid='upload-roster']").element as HTMLButtonElement).disabled,
+    ).toBe(false)
+    wrapper.unmount()
+  })
+
+  it("日志加载失败：表格错误态 + 重试后恢复", async () => {
+    let gets = 0
+    server.use(
+      http.get("/api/roster-imports", () => {
+        gets += 1
+        if (gets === 1) return problemResponse(500, "INTERNAL", "日志服务暂时不可用")
+        return HttpResponse.json(rosterImportsPage([]))
+      }),
+    )
+    const wrapper = mountPage()
+    await vi.waitFor(() => expect(wrapper.text()).toContain("日志服务暂时不可用"))
+    expect(wrapper.find("[data-testid='error-retry']").exists()).toBe(true)
+    await wrapper.find("[data-testid='error-retry']").trigger("click")
+    await vi.waitFor(() => expect(wrapper.text()).toContain("还没有导入记录"))
+    expect(gets).toBeGreaterThan(1)
+    wrapper.unmount()
+  })
+
+  it("403：整页无权限，不渲染导入卡", async () => {
+    server.use(
+      http.get("/api/roster-imports", () =>
+        problemResponse(403, "PERMISSION_DENIED", "没有权限执行该操作"),
+      ),
+    )
+    const wrapper = mountPage()
+    await vi.waitFor(() =>
+      expect(wrapper.find("[data-testid='no-permission']").exists()).toBe(true),
+    )
+    expect(wrapper.find("[data-testid='roster-file']").exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it("CSRF 403：按错误提示展示，不当作无权限", async () => {
+    server.use(
+      http.get("/api/roster-imports", () => HttpResponse.json(rosterImportsPage([]))),
+      http.post("/api/roster-imports", () =>
+        problemResponse(403, "CSRF_FAILED", "安全校验失败，请刷新页面重试。"),
+      ),
+    )
+    const wrapper = mountPage()
+    await vi.waitFor(() => expect(wrapper.find("[data-testid='roster-file']").exists()).toBe(true))
+    await pickFile(wrapper)
+    await wrapper.find("[data-testid='upload-roster']").trigger("click")
+    await vi.waitFor(() => expect(wrapper.text()).toContain("安全校验失败"))
+    expect(wrapper.find("[data-testid='no-permission']").exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it("文件早校验：扩展名/大小不合规不发请求", async () => {
+    server.use(
+      http.get("/api/roster-imports", () => HttpResponse.json(rosterImportsPage([]))),
+      http.post("/api/roster-imports", () => HttpResponse.json(ROSTER_IMPORT, { status: 201 })),
+    )
+    const wrapper = mountPage()
+    await vi.waitFor(() => expect(wrapper.find("[data-testid='roster-file']").exists()).toBe(true))
+
+    const input = wrapper.find("[data-testid='roster-file']")
     Object.defineProperty(input.element, "files", {
       value: [makeFile("roster.pdf", 1024)],
       configurable: true,
@@ -99,38 +285,15 @@ describe("名单导入页（W2-18）", () => {
     await input.trigger("change")
     expect(wrapper.text()).toContain("5 MiB")
     expect(
-      (wrapper.find('[data-testid="upload-roster"]').element as HTMLButtonElement).disabled,
+      (wrapper.find("[data-testid='upload-roster']").element as HTMLButtonElement).disabled,
     ).toBe(true)
+    wrapper.unmount()
   })
 
-  it("上传成功：生成预览并刷新批次列表", async () => {
-    let uploads = 0
-    server.use(
-      http.get("/api/roster-imports", () => HttpResponse.json(rosterImportsPage())),
-      http.post("/api/roster-imports", () => {
-        uploads += 1
-        return HttpResponse.json(ROSTER_BATCH, { status: 201 })
-      }),
-    )
-    const wrapper = mountPage()
-    await vi.waitFor(() => expect(wrapper.text()).toContain("rosters-2202.xlsx"))
-    const input = wrapper.find('[data-testid="roster-file"]')
-    Object.defineProperty(input.element, "files", {
-      value: [makeFile("new-roster.xlsx", 4096)],
-      configurable: true,
-    })
-    await input.trigger("change")
-    await wrapper.find('[data-testid="upload-roster"]').trigger("click")
-    await vi.waitFor(() => expect(uploads).toBe(1))
-    await vi.waitFor(() =>
-      expect(wrapper.find('[data-testid="commit-roster"]').exists()).toBe(true),
-    )
-  })
-
-  it("下载模板：带 kind 查询参数", async () => {
+  it("下载模板带 kind 查询参数", async () => {
     const queries: string[] = []
     server.use(
-      http.get("/api/roster-imports", () => HttpResponse.json(rosterImportsPage())),
+      http.get("/api/roster-imports", () => HttpResponse.json(rosterImportsPage([]))),
       http.get("/api/roster-templates", ({ request }) => {
         queries.push(new URL(request.url).search)
         return new HttpResponse(new Uint8Array([0x50, 0x4b]), {
@@ -143,8 +306,12 @@ describe("名单导入页（W2-18）", () => {
       }),
     )
     const wrapper = mountPage()
-    await wrapper.find('[data-testid="download-template"]').trigger("click")
-    await vi.waitFor(() => expect(queries.length).toBe(1))
-    expect(queries[0]).toContain("kind=ADMIN")
+    await vi.waitFor(() =>
+      expect(wrapper.find("[data-testid='download-template']").exists()).toBe(true),
+    )
+    await wrapper.find("[data-testid='download-template']").trigger("click")
+    await vi.waitFor(() => expect(queries.length).toBeGreaterThan(0))
+    for (const query of queries) expect(query).toContain("kind=ADMIN")
+    wrapper.unmount()
   })
 })

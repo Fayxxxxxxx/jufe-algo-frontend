@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest"
 import {
   classStatusText,
   classTypeText,
-  rosterChangeText,
   rosterKindText,
   rosterStatusText,
   rosterStatusTone,
@@ -28,14 +27,12 @@ describe("后台枚举文案（W2-18）", () => {
     expect(classStatusText("ARCHIVED")).toBe("已归档")
   })
 
-  it("名单类型/批次状态/变更类型", () => {
+  it("名单类型/导入状态", () => {
     expect(rosterKindText("ADMIN")).toBe("行政班名单")
-    expect(rosterStatusText("PREVIEWED")).toBe("待确认")
-    expect(rosterStatusText("COMMITTED")).toBe("已导入")
+    expect(rosterKindText("ELECTIVE")).toBe("选课班名单")
+    expect(rosterStatusText("SUCCEEDED")).toBe("成功")
+    expect(rosterStatusText("FAILED")).toBe("失败")
+    expect(rosterStatusTone("SUCCEEDED")).toBe("ok")
     expect(rosterStatusTone("FAILED")).toBe("bad")
-    expect(rosterStatusTone("COMMITTED")).toBe("ok")
-    expect(rosterChangeText("ADDED")).toBe("新增")
-    expect(rosterChangeText("UPDATED")).toBe("变更")
-    expect(rosterChangeText("UNCHANGED")).toBe("未变")
   })
 })

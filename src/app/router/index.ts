@@ -324,10 +324,10 @@ export const routes: RouteRecordRaw[] = [
     meta: { requiresRole: "admin", title: "名单导入" },
   },
   {
+    // 旧导入详情深链不再有页面；永久跳到名单导入列表，避免 404
     path: "/dashboard/roster/:batchId",
-    name: "AdminRosterPreview",
-    component: () => import("@/pages/admin/roster-preview/AdminRosterPreviewPage.vue"),
-    meta: { requiresRole: "admin", title: "名单预览" },
+    redirect: "/dashboard/roster",
+    meta: { requiresRole: "admin", title: "名单导入" },
   },
   {
     path: "/dashboard/classes",
@@ -386,7 +386,7 @@ export const routes: RouteRecordRaw[] = [
   { path: "/admin/users", redirect: "/dashboard/users" },
   { path: "/admin/teachers", redirect: "/dashboard/teachers" },
   { path: "/admin/roster", redirect: "/dashboard/roster" },
-  { path: "/admin/roster/:batchId", redirect: "/dashboard/roster/:batchId" },
+  { path: "/admin/roster/:batchId", redirect: "/dashboard/roster" },
   { path: "/admin/classes", redirect: "/dashboard/classes" },
   { path: "/admin/teams", redirect: "/dashboard/teams" },
   { path: "/admin/tasks", redirect: "/dashboard/tasks" },

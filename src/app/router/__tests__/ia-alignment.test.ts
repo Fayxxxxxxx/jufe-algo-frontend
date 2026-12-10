@@ -31,7 +31,6 @@ const LEGACY_REDIRECTS: { from: string; to: string }[] = [
 
 const MATERIALIZED: Record<string, string> = {
   ":id": "01930000-0000-7000-8000-000000000001",
-  ":batchId": "01930000-0000-7000-8000-000000000401",
   ":conversationId": "01930000-0000-7000-8000-000000000501",
   ":pathMatch(.*)*": "definitely-not-a-real-page",
 }
@@ -113,7 +112,8 @@ describe("路由表自洽", () => {
       const target = String(record?.redirect)
       expect(target.startsWith(legacy.to.split("?")[0]), legacy.from + " → " + target).toBe(true)
     }
-    expect(byPath.get("/admin/roster/:batchId")?.redirect).toBe("/dashboard/roster/:batchId")
+    expect(byPath.get("/admin/roster/:batchId")?.redirect).toBe("/dashboard/roster")
+    expect(byPath.get("/dashboard/roster/:batchId")?.redirect).toBe("/dashboard/roster")
   })
 
   it("已合并的页面保留永久 redirect（比赛赛历 → 比赛页赛历 tab）", () => {

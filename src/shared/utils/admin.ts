@@ -1,9 +1,9 @@
 /**
  * 二期后台（F6）展示口径与跨组件刷新事件。
  *
- * - 角色复用 @/shared/utils/role；这里只放后台独有的「班级类型 / 用户状态 / 名单批次」文案与校验；
+ * - 角色复用 @/shared/utils/role；这里只放后台独有的「班级类型 / 用户状态」文案与校验；
  * - 后台写操作（导入 / 班级 / 用户 / 教师账号 / 团队治理 / 任务归档 / 文化审核）成功后广播
- *   ADMIN_TODO_EVENT：App.vue 侧栏「后台管理」红点（文化待审 + 失败导入批次）据此刷新。
+ *   ADMIN_TODO_EVENT：App.vue 侧栏「后台管理」红点（文化待审 + 失败导入）据此刷新。
  */
 
 import { formatTeamDateTime } from "./team"
@@ -83,46 +83,6 @@ export const USER_STATUS_OPTIONS: Array<{ value: string; label: string }> = [
   { value: "disabled", label: "禁用" },
 ]
 
-/** 名单类型文案 */
-export const rosterKindLabel = (kind: unknown): string => {
-  switch (String(kind || "")) {
-    case "admin":
-      return "行政班名单"
-    case "elective":
-      return "选班班名单"
-    default:
-      return "名单"
-  }
-}
-
-/** 名单批次状态文案 */
-export const rosterBatchStatusLabel = (status: unknown): string => {
-  switch (String(status || "")) {
-    case "previewed":
-      return "待确认"
-    case "committed":
-      return "已导入"
-    case "failed":
-      return "失败"
-    default:
-      return "未知状态"
-  }
-}
-
-/** 名单批次状态 → 公共状态色类 */
-export const rosterBatchStatusClass = (status: unknown): "ok" | "wait" | "none" | "bad" => {
-  switch (String(status || "")) {
-    case "committed":
-      return "ok"
-    case "previewed":
-      return "wait"
-    case "failed":
-      return "bad"
-    default:
-      return "none"
-  }
-}
-
 /** 秒级时间戳 → 北京时间 YYYY-MM-DD HH:mm；0/非法值给「—」 */
 export const formatAdminDateTime = (seconds: unknown): string => {
   const value = Number(seconds)
@@ -184,7 +144,7 @@ export const normalizeStudentIdInput = (
   return { studentId10: "", studentId7: "", error: "学号应为 7 位或 10 位数字" }
 }
 
-/** 后台待办汇总：文化待审 + 失败导入批次（R15 / B6 口径） */
+/** 后台待办汇总：文化待审 + 失败导入（R15 / B6 口径） */
 export const sumAdminTodo = (culturePending: unknown, failedRosterBatches: unknown): number => {
   const culture = Math.max(0, Math.floor(Number(culturePending) || 0))
   const roster = Math.max(0, Math.floor(Number(failedRosterBatches) || 0))

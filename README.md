@@ -28,6 +28,8 @@
 
 代码按 `app / pages / features / shared` 四层组织，接口只走生成客户端。**进度表不随仓库维护**；页面与路由以 [`src/app/router/index.ts`](./src/app/router/index.ts) 与 [`src/app/nav.ts`](./src/app/nav.ts) 为准。
 
+后台名单导入（`/dashboard/roster`）按「上传即写入 + 导入日志」工作：选择名单类型 / 来源与文件后直接导入，页面展示本次计数与历史日志，不再有预览 / 确认提交两步。
+
 ## 技术栈
 
 - **Vue 3.5**（`<script setup lang="ts">`）+ **TypeScript 5.9** + **Vite 8**

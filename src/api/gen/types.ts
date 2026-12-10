@@ -404,50 +404,24 @@ export interface paths {
       cookie?: never
     }
     /**
-     * 名单批次列表（管理员）
-     * @description 按 kind/status 过滤的分页列表；同一 (kind, sha256) 的 PREVIEWED/COMMITTED 批次唯一（07 §3.3）。
+     * 名单导入日志列表（管理员）
+     * @description 游标分页、按 kind/status 过滤；每次导入一条日志。解析失败也会留一条 FAILED（error_message 仅后台可见）。
      */
     get: operations["getRosterImports"]
     put?: never
     /**
-     * 上传名单（管理员，multipart）
-     * @description 上传 xlsx/csv（≤5MB、≤2000 行、BOM/GBK 兼容）→ 逐人对比「该学生最近一条 committed 记录」→
-     *     写 PREVIEWED 批次 + entries + diff，返回 201 + Location: /api/roster-imports/{id}。
-     *     整批校验失败（重复学号/异常行）不半写，返回 422 并给文件+行号。
+     * 导入名单（管理员，multipart，立即生效）
+     * @description 上传 xlsx/csv（≤5MiB、≤2000 行、BOM/GBK 兼容）→ 整份文件校验 → 一个事务内按学号逐行写入
+     *     org.students（新建或更新）、按需创建/恢复班级、同步已认领用户的班级归属，并记录一条导入日志。
+     *     没有「预览 / 提交」两步，重复导入同一文件结果不变（计为 unchanged，不返回 409）。
+     *     解析或行校验失败时整份文件不写入任何学生，返回 422（错误信息含文件名与行号），同时留一条 FAILED 日志。
+     *     source=JWC（教务处导出）本轮返回 422「教务处名单解析暂未支持」。
      */
     post: operations["postRosterImport"]
     delete?: never
     options?: never
     head?: never
     patch?: never
-    trace?: never
-  }
-  "/api/roster-imports/{id}": {
-    parameters: {
-      query?: never
-      header?: never
-      path: {
-        /** @description 名单批次 UUIDv7。 */
-        id: string
-      }
-      cookie?: never
-    }
-    /**
-     * 名单批次详情
-     * @description 返回批次汇总与 preview diff；diff 为 null 表示该批次无 diff 快照（需重新上传）。
-     */
-    get: operations["getRosterImport"]
-    put?: never
-    post?: never
-    delete?: never
-    options?: never
-    head?: never
-    /**
-     * 提交名单批次（管理员）
-     * @description 仅允许 status=COMMITTED（CAS PREVIEWED→COMMITTED，08 §2.4 #2 / §3）。事务内重算 diff、建缺失班级（同名归档恢复）、
-     *     写 memberships + committed_at + 审计，返回 200 + 最新汇总。非 PREVIEWED 状态提交返回 409 FAILED_PRECONDITION（不是 409 ALREADY_EXISTS）。
-     */
-    patch: operations["patchRosterImport"]
     trace?: never
   }
   "/api/roster-templates": {
@@ -2626,74 +2600,66 @@ export interface components {
       moved_members: number
     }
     /**
-     * @description 名单批次类型（org.roster_batches.kind CHECK），决定导入后写入哪一类班级归属。
+     * @description 名单类型（org.students / org.roster_imports 的 kind CHECK；与 org.classes.type 同值）。
+     *     ADMIN=行政班名单；ELECTIVE=选课班名单。决定这次导入写学生/成员表的哪一列。
      * @example ADMIN
      * @enum {string}
      */
-    RosterBatchKind: "ADMIN" | "ELECTIVE"
+    RosterKind: "ADMIN" | "ELECTIVE"
     /**
-     * @description 名单批次状态（org.roster_batches.status CHECK）。PREVIEWED=已解析待确认；COMMITTED=已提交；
-     *     **COMMITTED / FAILED 均为终态**（FAILED=解析/校验失败，只保留文件元数据与审计，见 08 §2.4-1）。
-     *     状态机见 08 §3（CAS PREVIEWED→COMMITTED 或 →FAILED，终态无回退）。
-     * @example PREVIEWED
+     * @description 名单导入日志状态（org.roster_imports.status CHECK）。SUCCEEDED=本次导入已写入；FAILED=文件无法解析或行校验失败，
+     *     整份文件没有写入任何学生（error_message 记录文件名与行号，仅后台可见）。没有「等待提交」的中间态。
+     * @example SUCCEEDED
      * @enum {string}
      */
-    RosterBatchStatus: "PREVIEWED" | "COMMITTED" | "FAILED"
-    /** @description 名单批次（org.roster_batches）。实现注意：契约字段名 diff 对应数据库列 org.roster_batches.diff（避免与 SQL 关键字/JSON 命名冲突）。 */
+    RosterImportStatus: "SUCCEEDED" | "FAILED"
+    /** @description 名单导入日志（org.roster_imports）。只记计数与状态，不存文件内容、哈希或差异。 */
     RosterImport: {
       /** Format: uuid */
       id: string
-      kind: components["schemas"]["RosterBatchKind"]
+      kind: components["schemas"]["RosterKind"]
       /** @description 原始文件名。 */
       file_name: string
-      /** @description 文件大小（字节，≤5MiB）。 */
-      file_size_bytes?: number
-      /** @description 文件 SHA-256（同 kind+sha256 的 PREVIEWED/COMMITTED 批次唯一）。 */
-      file_sha256: string
-      status: components["schemas"]["RosterBatchStatus"]
+      /** @description 解析出的数据行数（空行不计）。 */
       total_rows: number
-      added_rows: number
+      /** @description 新建学生数。 */
+      inserted_rows: number
+      /** @description 已存在且本次字段有变化的学生数。 */
       updated_rows: number
+      /** @description 已存在且本次字段无变化的学生数。 */
       unchanged_rows: number
-      /** @description preview diff 快照；null 表示无快照（需重新上传）。 */
-      diff?: {
-        [key: string]: unknown
-      } | null
+      status: components["schemas"]["RosterImportStatus"]
+      /** @description 失败原因（含文件名与行号），仅后台可见；成功为 null。 */
+      error_message: string | null
       /**
        * Format: uuid
-       * @description 上传者用户 ID。
+       * @description 操作人用户 ID。
        */
       uploaded_by: string
       /** Format: date-time */
       created_at: string
-      /**
-       * Format: date-time
-       * @description 提交时间；PREVIEWED 为 null。
-       */
-      committed_at?: string | null
     }
     /** @description 游标分页页对象（items 已具体化，link 六字段复用 Page）。 */
     RosterImportsPage: components["schemas"]["Page"] & {
       items?: components["schemas"]["RosterImport"][]
     }
-    /** @description 名单上传的 multipart 请求体（xlsx/csv）。 */
-    RosterImportCreateRequest: {
-      kind: components["schemas"]["RosterBatchKind"]
-      /**
-       * Format: binary
-       * @description 名单文件（xlsx/csv，≤5MB、≤2000 行）。
-       */
-      file: string
-    }
     /**
-     * @description PATCH /api/roster-imports/{id} 允许提交的目标状态；只允许 COMMITTED（08 §2.4
-     * @example COMMITTED
+     * @description 名单来源（multipart 表单字段，不落库）。TEMPLATE=平台提供的 xlsx/csv 模板；JWC=教务处「班级名册」导出。
+     *     本轮 JWC 解析器未实现，提交 source=JWC 返回 422（下一任务补齐）。
+     * @example TEMPLATE
      * @enum {string}
      */
-    RosterImportCommitStatus: "COMMITTED"
-    /** @description 提交名单批次；只允许 status=COMMITTED（CAS PREVIEWED→COMMITTED）。 */
-    RosterImportPatchRequest: {
-      status: components["schemas"]["RosterImportCommitStatus"]
+    RosterSource: "TEMPLATE" | "JWC"
+    /** @description 名单上传的 multipart 请求体（xlsx/csv）。 */
+    RosterImportCreateRequest: {
+      kind: components["schemas"]["RosterKind"]
+      /** @description 名单来源；缺省 TEMPLATE。JWC（教务处导出）本轮返回 422「暂未支持」。 */
+      source?: components["schemas"]["RosterSource"]
+      /**
+       * Format: binary
+       * @description 名单文件（xlsx/csv，≤5MiB、≤2000 行）。
+       */
+      file: string
     }
     /**
      * @description OJ 平台（07 §3.6 / ADR-018 的 6 平台；力扣只支持中国站 leetcode.cn）。数据库侧为 ojdata.*.platform CHECK 枚举。
@@ -5538,10 +5504,10 @@ export interface operations {
          * @example eyJpZCI6IjAxOTJmMGM0LTdhM2ItN2M0ZC04ZTlmLTAxMjM0NTY3ODlhYiJ9
          */
         cursor?: components["parameters"]["Cursor"]
-        /** @description 批次类型过滤。 */
-        kind?: components["schemas"]["RosterBatchKind"]
-        /** @description 批次状态过滤。 */
-        status?: components["schemas"]["RosterBatchStatus"]
+        /** @description 名单类型过滤。 */
+        kind?: components["schemas"]["RosterKind"]
+        /** @description 导入状态过滤（后台首页用 FAILED 查看失败记录）。 */
+        status?: components["schemas"]["RosterImportStatus"]
       }
       header?: never
       path?: never
@@ -5549,7 +5515,7 @@ export interface operations {
     }
     requestBody?: never
     responses: {
-      /** @description 批次页 */
+      /** @description 导入日志页 */
       200: {
         headers: {
           [name: string]: unknown
@@ -5579,10 +5545,10 @@ export interface operations {
       }
     }
     responses: {
-      /** @description 已创建 PREVIEWED 批次 */
+      /** @description 导入完成（成功） */
       201: {
         headers: {
-          /** @description 批次地址（/api/roster-imports/{id}）。 */
+          /** @description 导入日志地址（/api/roster-imports/{id}）。 */
           Location?: string
           [name: string]: unknown
         }
@@ -5593,72 +5559,8 @@ export interface operations {
       400: components["responses"]["BadRequest"]
       401: components["responses"]["Unauthenticated"]
       403: components["responses"]["Forbidden"]
-      409: components["responses"]["Conflict"]
       413: components["responses"]["PayloadTooLarge"]
       415: components["responses"]["UnsupportedMediaType"]
-      422: components["responses"]["Unprocessable"]
-    }
-  }
-  getRosterImport: {
-    parameters: {
-      query?: never
-      header?: never
-      path: {
-        /** @description 名单批次 UUIDv7。 */
-        id: string
-      }
-      cookie?: never
-    }
-    requestBody?: never
-    responses: {
-      /** @description 批次详情 */
-      200: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          "application/json": components["schemas"]["RosterImport"]
-        }
-      }
-      400: components["responses"]["BadRequest"]
-      401: components["responses"]["Unauthenticated"]
-      403: components["responses"]["Forbidden"]
-      404: components["responses"]["NotFound"]
-    }
-  }
-  patchRosterImport: {
-    parameters: {
-      query?: never
-      header: {
-        /** @description CSRF 双提交令牌；值来自 GET /api/auth/session 返回的 csrf_token，Cookie 认证的不安全方法必填。 */
-        "X-CSRF-Token": components["parameters"]["CsrfToken"]
-      }
-      path: {
-        /** @description 名单批次 UUIDv7。 */
-        id: string
-      }
-      cookie?: never
-    }
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["RosterImportPatchRequest"]
-      }
-    }
-    responses: {
-      /** @description 提交后的批次 */
-      200: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          "application/json": components["schemas"]["RosterImport"]
-        }
-      }
-      400: components["responses"]["BadRequest"]
-      401: components["responses"]["Unauthenticated"]
-      403: components["responses"]["Forbidden"]
-      404: components["responses"]["NotFound"]
-      409: components["responses"]["FailedPrecondition"]
       422: components["responses"]["Unprocessable"]
     }
   }
@@ -5666,7 +5568,7 @@ export interface operations {
     parameters: {
       query: {
         /** @description 模板类型。 */
-        kind: components["schemas"]["RosterBatchKind"]
+        kind: components["schemas"]["RosterKind"]
       }
       header?: {
         /** @description 可选条件请求：与当前模板校验器一致 → 304（无响应体）；缺失或不匹配 → 200 完整文件。 */

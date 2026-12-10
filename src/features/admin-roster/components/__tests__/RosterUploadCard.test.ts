@@ -1,13 +1,13 @@
 /**
- * W6-06：名单上传卡的错误分支（重复文件 409 用专门标题、模板下载失败可读）。
+ * 名单导入卡：上传即导入（kind/source/file）、成功派发 imported、422/模板失败/403 分支。
  */
-import { beforeEach, describe, expect, it } from "vitest"
+import { describe, expect, it } from "vitest"
 import { nextTick } from "vue"
 import { mount } from "@vue/test-utils"
-import { http } from "msw"
+import { http, HttpResponse } from "msw"
 import { server } from "@/test/msw/server"
 import RosterUploadCard from "../RosterUploadCard.vue"
-import { problemResponse } from "@/test/msw/handlers"
+import { ROSTER_IMPORT, problemResponse } from "@/test/msw/handlers"
 
 const makeFile = (name = "roster.xlsx", size = 4096): File => {
   const file = new File(["x"], name, {
@@ -24,33 +24,62 @@ const pickFile = async (wrapper: ReturnType<typeof mount>, file = makeFile()): P
   await nextTick()
 }
 
-describe("名单上传卡（W6-06）", () => {
-  beforeEach(() => {
-    document.body.style.overflow = ""
-  })
-
-  it("重复文件 409：错误态带 ALREADY_EXISTS 并展示 detail，不派发 uploaded", async () => {
+describe("名单导入卡（即时导入）", () => {
+  it("成功：multipart 带 kind/source/file，派发 imported 并清空选择", async () => {
+    let form: FormData | null = null
     server.use(
-      http.post("/api/roster-imports", () =>
-        problemResponse(409, "ALREADY_EXISTS", "该文件内容（sha256）已经导入过。"),
-      ),
+      http.post("/api/roster-imports", async ({ request }) => {
+        form = await request.formData()
+        return HttpResponse.json(ROSTER_IMPORT, { status: 201 })
+      }),
     )
-    let uploads = 0
     const wrapper = mount(RosterUploadCard)
     await pickFile(wrapper)
     expect(wrapper.text()).toContain("roster.xlsx")
+
     await wrapper.find("[data-testid='upload-roster']").trigger("click")
-    uploads += 1
-    await vi.waitFor(() => expect(wrapper.text()).toContain("该文件内容（sha256）已经导入过"))
-    expect(wrapper.find('[data-testid="error-state"]').attributes("data-error-code")).toBe(
-      "ALREADY_EXISTS",
-    )
-    expect(uploads).toBe(1)
-    expect(wrapper.emitted("uploaded")).toBeUndefined()
+    await vi.waitFor(() => expect(wrapper.emitted("imported")).toBeTruthy())
+
+    expect(form?.get("kind")).toBe("ADMIN")
+    expect(form?.get("source")).toBe("TEMPLATE")
+    expect(form?.get("file")).toBeInstanceOf(File)
+    expect(wrapper.emitted("failed")).toBeUndefined()
+    expect(wrapper.text()).not.toContain("roster.xlsx")
+    expect(
+      (wrapper.find("[data-testid='upload-roster']").element as HTMLButtonElement).disabled,
+    ).toBe(true)
     wrapper.unmount()
   })
 
-  it("模板下载失败：错误态带 INTERNAL + detail，且不派发 templateDownloaded", async () => {
+  it("JWC：source 原样提交；422 原样展示问题详情，不派发 imported", async () => {
+    let source = ""
+    server.use(
+      http.post("/api/roster-imports", async ({ request }) => {
+        const form = await request.formData()
+        source = String(form.get("source"))
+        return problemResponse(422, "UNPROCESSABLE", "教务处名单解析暂未支持")
+      }),
+    )
+    const wrapper = mount(RosterUploadCard)
+    await wrapper.find("[data-testid='roster-source']").setValue("JWC")
+    await pickFile(wrapper)
+    await wrapper.find("[data-testid='upload-roster']").trigger("click")
+
+    await vi.waitFor(() => expect(wrapper.text()).toContain("教务处名单解析暂未支持"))
+    expect(source).toBe("JWC")
+    expect(wrapper.emitted("imported")).toBeUndefined()
+    expect(wrapper.emitted("failed")).toHaveLength(1)
+    expect(wrapper.find('[data-testid="error-state"]').attributes("data-error-code")).toBe(
+      "UNPROCESSABLE",
+    )
+    // 模板按钮不因 JWC 禁用（教务处名单由后端解析器决定是否支持）
+    expect(
+      (wrapper.find("[data-testid='download-template']").element as HTMLButtonElement).disabled,
+    ).toBe(false)
+    wrapper.unmount()
+  })
+
+  it("模板下载失败：错误码可见，不派发 templateDownloaded", async () => {
     server.use(
       http.get("/api/roster-templates", () =>
         problemResponse(500, "INTERNAL", "模板服务暂时不可用。"),
@@ -66,16 +95,34 @@ describe("名单上传卡（W6-06）", () => {
     wrapper.unmount()
   })
 
-  it("选中合规文件后才可上传，并展示文件名与大小提示", async () => {
+  it("403 PERMISSION_DENIED：派发 forbidden，不在卡片内假装普通错误", async () => {
+    server.use(
+      http.post("/api/roster-imports", () =>
+        problemResponse(403, "PERMISSION_DENIED", "没有权限执行该操作"),
+      ),
+    )
+    const wrapper = mount(RosterUploadCard)
+    await pickFile(wrapper)
+    await wrapper.find("[data-testid='upload-roster']").trigger("click")
+    await vi.waitFor(() => expect(wrapper.emitted("forbidden")).toBeTruthy())
+    expect(wrapper.emitted("imported")).toBeUndefined()
+    wrapper.unmount()
+  })
+
+  it("选中合规文件后才可导入；扩展名/大小不合规不发请求", async () => {
     const wrapper = mount(RosterUploadCard)
     expect(
       (wrapper.find("[data-testid='upload-roster']").element as HTMLButtonElement).disabled,
     ).toBe(true)
-    await pickFile(wrapper)
-    expect(wrapper.text()).toContain("roster.xlsx")
+
+    await pickFile(wrapper, makeFile("roster.pdf", 1024))
+    expect(wrapper.text()).toContain(".xlsx")
+
+    await pickFile(wrapper, makeFile("roster.xlsx", 6 * 1024 * 1024))
+    expect(wrapper.text()).toContain("5 MiB")
     expect(
       (wrapper.find("[data-testid='upload-roster']").element as HTMLButtonElement).disabled,
-    ).toBe(false)
+    ).toBe(true)
     wrapper.unmount()
   })
 })

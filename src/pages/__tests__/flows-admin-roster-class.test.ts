@@ -1,5 +1,5 @@
 /**
- * W6-06 页面级 MSW 流程：名单上传→diff 预览→提交成功；班级合并成功。
+ * W6-06 页面级 MSW 流程：名单上传→立即导入→日志可见；班级合并成功。
  */
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { mount } from "@vue/test-utils"
@@ -8,7 +8,7 @@ import { http, HttpResponse } from "msw"
 import { server } from "@/test/msw/server"
 import AdminRosterPage from "@/pages/admin/roster/AdminRosterPage.vue"
 import AdminClassesPage from "@/pages/admin/classes/AdminClassesPage.vue"
-import { ADMIN_CLASS, ROSTER_BATCH } from "@/test/msw/handlers"
+import { ADMIN_CLASS, ROSTER_IMPORT } from "@/test/msw/handlers"
 
 vi.mock("vue-router", async (importOriginal) => {
   const actual = await importOriginal<typeof import("vue-router")>()
@@ -16,6 +16,7 @@ vi.mock("vue-router", async (importOriginal) => {
     ...actual,
     RouterLink: { props: ["to"], template: '<a :href="String(to)"><slot /></a>' },
     useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+    useRoute: () => ({ params: {}, query: {} }),
   }
 })
 
@@ -25,11 +26,21 @@ const mountPage = (component: unknown) =>
     global: {
       stubs: {
         "font-awesome-icon": true,
-        AppButton: { template: '<button v-bind="$attrs"><slot /></button>' },
+        AppButton: {
+          template: '<button v-bind="$attrs" @click="$emit(\'click\')"><slot /></button>',
+        },
         RouterLink: { props: ["to"], template: '<a :href="String(to)"><slot /></a>' },
       },
     },
   })
+
+const pageLinks = (path: string) => ({
+  self: path,
+  first: path,
+  prev: null,
+  next: null,
+  last: path,
+})
 
 const TARGET_CLASS = {
   ...ADMIN_CLASS,
@@ -38,39 +49,30 @@ const TARGET_CLASS = {
   member_count: 5,
 }
 
-describe("名单上传→diff→提交（页面级 MSW，W6-06）", () => {
+describe("名单上传→立即导入（页面级 MSW，W6-06）", () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     document.body.style.overflow = ""
   })
 
-  it("上传生成预览 → 确认提交后状态变已提交", async () => {
-    let current = ROSTER_BATCH as Record<string, unknown>
-    let uploads = 0
-    let commitBody: Record<string, unknown> | null = null
+  it("上传后直接显示本次导入计数与日志行", async () => {
+    let imported = false
+    let form: FormData | null = null
     server.use(
       http.get("/api/roster-imports", () =>
         HttpResponse.json({
-          items: [current],
-          self: "/api/roster-imports?limit=20",
-          first: "/api/roster-imports?limit=20",
-          prev: null,
-          next: null,
-          last: "/api/roster-imports?limit=20",
+          items: imported ? [ROSTER_IMPORT] : [],
+          ...pageLinks("/api/roster-imports?limit=20"),
         }),
       ),
-      http.post("/api/roster-imports", () => {
-        uploads += 1
-        return HttpResponse.json(ROSTER_BATCH, { status: 201 })
-      }),
-      http.patch("/api/roster-imports/:id", async ({ request }) => {
-        commitBody = (await request.json()) as Record<string, unknown>
-        current = { ...ROSTER_BATCH, status: "COMMITTED", committed_at: "2026-12-08T08:20:00Z" }
-        return HttpResponse.json(current)
+      http.post("/api/roster-imports", async ({ request }) => {
+        form = await request.formData()
+        imported = true
+        return HttpResponse.json(ROSTER_IMPORT, { status: 201 })
       }),
     )
     const wrapper = mountPage(AdminRosterPage)
-    await vi.waitFor(() => expect(wrapper.text()).toContain("rosters-2202.xlsx"))
+    await vi.waitFor(() => expect(wrapper.text()).toContain("还没有导入记录"))
 
     const input = wrapper.find("[data-testid='roster-file']")
     const file = new File(["x"], "new-roster.xlsx", {
@@ -80,16 +82,14 @@ describe("名单上传→diff→提交（页面级 MSW，W6-06）", () => {
     await input.trigger("change")
     await wrapper.find("[data-testid='upload-roster']").trigger("click")
 
-    await vi.waitFor(() => expect(uploads).toBe(1))
+    await vi.waitFor(() => expect(form).toBeTruthy())
+    expect(form?.get("kind")).toBe("ADMIN")
+    expect(form?.get("source")).toBe("TEMPLATE")
     await vi.waitFor(() =>
-      expect(wrapper.find('[data-testid="commit-roster"]').exists()).toBe(true),
+      expect(wrapper.find("[data-testid='roster-import-result']").exists()).toBe(true),
     )
-
-    await wrapper.find("[data-testid='commit-roster']").trigger("click")
-    await vi.waitFor(() => expect(commitBody).toEqual({ status: "COMMITTED" }))
-    await vi.waitFor(() =>
-      expect(wrapper.find('[data-testid="commit-roster"]').exists()).toBe(false),
-    )
+    expect(wrapper.get("[data-testid='import-inserted']").text()).toBe("2")
+    await vi.waitFor(() => expect(wrapper.text()).toContain("rosters-2202.xlsx"))
     wrapper.unmount()
   })
 })
@@ -108,11 +108,7 @@ describe("班级合并（页面级 MSW，W6-06）", () => {
         gets += 1
         return HttpResponse.json({
           items: [ADMIN_CLASS, TARGET_CLASS],
-          self: "/api/classes?limit=20",
-          first: "/api/classes?limit=20",
-          prev: null,
-          next: null,
-          last: "/api/classes?limit=20",
+          ...pageLinks("/api/classes?limit=20"),
         })
       }),
       http.post("/api/class-merges", async ({ request }) => {

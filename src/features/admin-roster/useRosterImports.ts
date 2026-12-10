@@ -1,16 +1,17 @@
 /**
- * 名单批次列表状态（W2-18）：kind/status 过滤 + 游标分页 + 五态。
+ * 名单导入日志状态：kind/status 过滤 + 游标分页 + 五态（含 403 无权限）。
+ *
+ * 游标不解析：next/prev 链接原样进 trail，取 cursor= 时复用 shared/utils/cursor.ts。
  */
 import { computed, ref } from "vue"
 import {
-  commitRosterImport,
-  getRosterImport,
   listRosterImports,
   type RosterImport,
   type RosterImportsPage,
   type RosterQuery,
 } from "./api"
 import {
+  cursorFromLink,
   hasNextPage,
   hasPrevPage,
   nextCursorOf,
@@ -20,22 +21,20 @@ import {
   trailReset,
   type CursorTrail,
 } from "@/shared/utils/cursor"
-import { problemMessage } from "@/shared/api/problem"
+import { problemMessage, type Problem } from "@/shared/api/problem"
 
-/** 从页链接里取 cursor（trail 里存的是完整链接） */
-const cursorOfLink = (link: string | undefined): string | undefined => {
-  if (!link) return undefined
-  const index = link.indexOf("cursor=")
-  return index < 0 ? undefined : link.slice(index + "cursor=".length)
-}
+/** 403 PERMISSION_DENIED 才是无权限；CSRF_FAILED 也是 403，但要提示刷新而不是整页拒绝 */
+const isPermissionDenied = (problem: Problem): boolean =>
+  problem.status === 403 && problem.code !== "CSRF_FAILED"
 
-export const useRosterBatches = () => {
-  const query = ref<RosterQuery>({ limit: 20 })
+export const useRosterImports = (initial?: Partial<RosterQuery>) => {
+  const query = ref<RosterQuery>({ limit: 20, ...initial })
   const rows = ref<RosterImport[]>([])
   const page = ref<RosterImportsPage | null>(null)
   const trail = ref<CursorTrail>(trailReset())
   const loading = ref(false)
   const errorText = ref("")
+  const forbidden = ref(false)
 
   const hasNext = computed(() => hasNextPage(page.value))
   const hasPrev = computed(() => hasPrevPage(page.value))
@@ -44,23 +43,28 @@ export const useRosterBatches = () => {
   const load = async (cursor?: string): Promise<void> => {
     loading.value = true
     errorText.value = ""
+    forbidden.value = false
     const result = await listRosterImports({ ...query.value, ...(cursor ? { cursor } : {}) })
     loading.value = false
     if (result.problem) {
       rows.value = []
       page.value = null
+      if (isPermissionDenied(result.problem)) {
+        forbidden.value = true
+        return
+      }
       errorText.value = problemMessage(result.problem)
       return
     }
     rows.value = (result.data?.items ?? []) as RosterImport[]
-    page.value = result.data
+    page.value = result.data ?? null
   }
 
   const refresh = async (): Promise<void> => {
-    const current = cursorOfLink(trail.value.current)
-    await load(current)
+    await load(cursorFromLink(trail.value.current))
   }
 
+  /** 换筛选：重置到第 1 页（上传成功后也用它回到最新一条日志） */
   const applyQuery = async (next: Partial<RosterQuery>): Promise<void> => {
     query.value = { ...query.value, ...next }
     trail.value = trailReset()
@@ -77,21 +81,7 @@ export const useRosterBatches = () => {
   const goPrev = async (): Promise<void> => {
     const previous = trailBack(trail.value)
     trail.value = previous
-    await load(cursorOfLink(previous.current))
-  }
-
-  /** 详情（提交后也用它刷新单条，保留 diff 快照） */
-  const detail = async (id: string): Promise<{ batch: RosterImport | null; error: string }> => {
-    const result = await getRosterImport(id)
-    if (result.problem) return { batch: null, error: problemMessage(result.problem) }
-    return { batch: result.data, error: "" }
-  }
-
-  /** 提交（CAS）：409 = 已被别人提交/状态不符，按 problem.detail 提示并刷新 */
-  const commit = async (id: string): Promise<{ batch: RosterImport | null; error: string }> => {
-    const result = await commitRosterImport(id)
-    if (result.problem) return { batch: null, error: problemMessage(result.problem) }
-    return { batch: result.data, error: "" }
+    await load(cursorFromLink(previous.current))
   }
 
   return {
@@ -100,6 +90,7 @@ export const useRosterBatches = () => {
     page,
     loading,
     errorText,
+    forbidden,
     hasNext,
     hasPrev,
     depth,
@@ -107,7 +98,5 @@ export const useRosterBatches = () => {
     applyQuery,
     goNext,
     goPrev,
-    detail,
-    commit,
   }
 }

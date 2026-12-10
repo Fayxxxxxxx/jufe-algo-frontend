@@ -38,9 +38,6 @@ export const MOCK_IDS = {
   contestId: "0192f0c4-0000-7000-8000-000000000201",
 } as const
 
-/** 名单批次 fixture 的第一条 id（A05 深链用） */
-export const ROSTER_BATCH_ID = "0192f0c4-0000-7800-8000-000000000010"
-
 export interface VisualRoute {
   /** 用例名 + 截图文件名（短、唯一） */
   name: string
@@ -131,7 +128,7 @@ export const VISUAL_ROUTES: VisualRoute[] = [
     name: "admin-roster",
     path: "/dashboard/roster",
     session: "admin",
-    note: "名单上传卡 + 批次表",
+    note: "名单导入卡 + 本次导入计数 + 导入日志表",
     landmark: byHeading("名单导入"),
   },
   {
@@ -239,13 +236,6 @@ export const VISUAL_ROUTES: VisualRoute[] = [
     session: "admin",
     note: "任务管理 A09：全部任务 + 归档确认",
     landmark: byTestId("admin-task-refresh"),
-  },
-  {
-    name: "dashboard-roster-preview",
-    path: "/dashboard/roster/" + ROSTER_BATCH_ID,
-    session: "admin",
-    note: "名单预览 A05：批次差异 + 确认提交（CAS）",
-    landmark: byHeading("名单预览"),
   },
   {
     name: "forbidden",
@@ -1141,75 +1131,31 @@ const syncJobs = Array.from({ length: 12 }, (_, index) => {
 })
 
 /* ------------------------------------------------------------------ *
- * 名单批次
+ * 名单导入日志
  * ------------------------------------------------------------------ */
 
-const rosterDiff = {
-  total: 3,
-  added: 2,
-  updated: 1,
-  unchanged: 0,
-  changes: [
-    {
-      change: "ADDED",
-      row: {
-        RowNo: 1,
-        StudentID: "2024001234",
-        Name: "欧阳娜娜",
-        College: "信息管理学院",
-        Major: "计算机科学与技术（算法方向）",
-        ClassName: "计算机科学与技术 2401 班（算法方向·示范班）",
-      },
-    },
-    {
-      change: "ADDED",
-      row: {
-        RowNo: 2,
-        StudentID: "2024001235",
-        Name: "阿卜杜热合曼·买买提艾力",
-        College: "信息管理学院",
-        Major: "软件工程（卓越工程师方向）",
-        ClassName: "软件工程 2402 班（卓越工程师方向）",
-      },
-    },
-    {
-      change: "UPDATED",
-      row: {
-        RowNo: 3,
-        StudentID: "2023000789",
-        Name: "钱多多",
-        College: "信息管理学院",
-        Major: "信息安全",
-        ClassName: "信息安全 2401 班",
-      },
-    },
-  ],
-}
-
-const rosterStatuses = ["PREVIEWED", "COMMITTED", "FAILED"]
-
 const rosterImports = Array.from({ length: 12 }, (_, index) => {
-  const status = rosterStatuses[index % rosterStatuses.length]
+  const status = index % 3 === 2 ? "FAILED" : "SUCCEEDED"
   return {
     id: "0192f0c4-0000-7800-8000-0000000000" + String(10 + index),
     kind: index % 2 === 0 ? "ADMIN" : "ELECTIVE",
     file_name:
       "2026-2027-1-" +
-      (index % 2 === 0 ? "行政班" : "选班班") +
+      (index % 2 === 0 ? "行政班" : "选课班") +
       "名单-信息管理学院-计算机科学与技术（中外合作办学）-最终版-v" +
       String(index + 1) +
       ".xlsx",
-    file_size_bytes: 18432 + index * 512,
-    file_sha256: "0123456789abcdef".repeat(4),
-    status,
     total_rows: 120 + index * 7,
-    added_rows: 12 + index,
-    updated_rows: index % 5,
-    unchanged_rows: 100 - index,
-    diff: index === 0 ? rosterDiff : null,
+    inserted_rows: status === "FAILED" ? 0 : 12 + index,
+    updated_rows: status === "FAILED" ? 0 : index % 5,
+    unchanged_rows: status === "FAILED" ? 0 : 100 - index,
+    status,
+    error_message:
+      status === "FAILED"
+        ? "名单 第 " + String(index + 2) + " 行：学号应为 10 位数字（演示数据，非真实学生）"
+        : null,
     uploaded_by: MOCK_IDS.admin,
     created_at: at(addDays(FIXED_TODAY, -index - 1), "08:30:00"),
-    committed_at: status === "COMMITTED" ? at(addDays(FIXED_TODAY, -index - 1), "09:10:00") : null,
   }
 })
 
@@ -1483,9 +1429,6 @@ export async function installApiMocks(page: Page, session: SessionKind): Promise
         if (path === "/api/roster-imports" && method === "POST") {
           return sendJson(201, rosterImports[0])
         }
-        if (matches(path, /^\/api\/roster-imports\/[^/]+$/) && method === "PATCH") {
-          return sendJson(200, { ...rosterImports[0], status: "COMMITTED" })
-        }
 
         if (path === "/api/oj-accounts" && method === "POST") {
           return sendJson(201, ojAccounts.items[0])
@@ -1637,14 +1580,12 @@ export async function installApiMocks(page: Page, session: SessionKind): Promise
       }
 
       if (path === "/api/roster-imports") {
-        return sendJson(200, pageOf(rosterImports, path))
-      }
-
-      const rosterImport = matches(path, /^\/api\/roster-imports\/([^/]+)$/)
-      if (rosterImport) {
-        const found =
-          rosterImports.find((batch) => batch.id === rosterImport[1]) ?? rosterImports[0]
-        return sendJson(200, found)
+        const kind = url.searchParams.get("kind")
+        const status = url.searchParams.get("status")
+        const items = rosterImports.filter(
+          (item) => (!kind || item.kind === kind) && (!status || item.status === status),
+        )
+        return sendJson(200, pageOf(items, path))
       }
 
       /* ---- W6 新增页面用到的资源 ---- */

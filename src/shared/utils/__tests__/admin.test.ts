@@ -36,9 +36,6 @@ const {
   formatAdminDateTime,
   normalizeStudentIdInput,
   onAdminTodoUpdated,
-  rosterBatchStatusClass,
-  rosterBatchStatusLabel,
-  rosterKindLabel,
   studentId10From7,
   studentId7From10,
   sumAdminTodo,
@@ -47,7 +44,7 @@ const {
 } = await import("../admin")
 
 describe("后台展示口径与学号规则（F6 / B6）", () => {
-  it("班级类型 / 用户状态 / 名单类型 / 批次状态文案与色类", () => {
+  it("班级类型 / 用户状态文案与色类", () => {
     expect(classTypeLabel("admin")).toBe("行政班")
     expect(classTypeLabel("elective")).toBe("选班班")
     expect(classTypeLabel("other")).toBe("班级")
@@ -58,14 +55,6 @@ describe("后台展示口径与学号规则（F6 / B6）", () => {
     expect(userStatusClass("active")).toBe("ok")
     expect(userStatusClass("left")).toBe("wait")
     expect(userStatusClass("disabled")).toBe("bad")
-    expect(rosterKindLabel("admin")).toBe("行政班名单")
-    expect(rosterKindLabel("elective")).toBe("选班班名单")
-    expect(rosterBatchStatusLabel("previewed")).toBe("待确认")
-    expect(rosterBatchStatusLabel("committed")).toBe("已导入")
-    expect(rosterBatchStatusLabel("failed")).toBe("失败")
-    expect(rosterBatchStatusClass("committed")).toBe("ok")
-    expect(rosterBatchStatusClass("previewed")).toBe("wait")
-    expect(rosterBatchStatusClass("failed")).toBe("bad")
   })
 
   it("角色筛选选项覆盖 0-3", () => {
@@ -110,7 +99,7 @@ describe("后台展示口径与学号规则（F6 / B6）", () => {
     expect(formatAdminDate(undefined)).toBe("—")
   })
 
-  it("后台待办 = 文化待审 + 失败导入批次", () => {
+  it("后台待办 = 文化待审 + 失败导入", () => {
     expect(sumAdminTodo(2, 1)).toBe(3)
     expect(sumAdminTodo("4", "2")).toBe(6)
     expect(sumAdminTodo(-1, "bad")).toBe(0)

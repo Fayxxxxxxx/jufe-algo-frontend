@@ -27,7 +27,7 @@ import {
  *
  * 账号策略（08 §2.2/§2.3：栈只 seed 管理员，没有预置学生/教师）：
  *   beforeAll 里用**真实接口**造数据 —— 管理员 API 登录 → 写教师邀请码配置 →
- *   roster-imports 上传 CSV 并 COMMITTED → claim-registrations 认领学生 →
+ *   roster-imports 上传 CSV（即时导入）→ claim-registrations 认领学生 →
  *   teacher-registrations 邀请码注册教师。
  *   ⚠️ 自注册账号的 iam.users.password_changed_at 仍为 NULL，首次登录处于强制改密态
  *   （08 §2.1-6：私有接口 403 FAILED_PRECONDITION）。所以再用真实的
@@ -132,7 +132,7 @@ async function configureTeacherInvite(session: AdminSetup): Promise<void> {
   await expectStatus(response, 200, "PATCH /api/system-configs/register.invite_code.teacher")
 }
 
-/** 管理员上传 CSV 名单并提交（08 §2.4），提交后学生才能 claim-register。 */
+/** 管理员上传 CSV 名单（上传即导入，08 §2.4），导入后学生才能 claim-register。 */
 async function importRoster(session: AdminSetup): Promise<void> {
   const csv =
     "学号,姓名,学院,专业,班级\n" +
@@ -153,14 +153,14 @@ async function importRoster(session: AdminSetup): Promise<void> {
     upload.status(),
     `POST /api/roster-imports → ${upload.status()}：${uploadBody.slice(0, 600)}`,
   ).toBe(201)
-  const batch = JSON.parse(uploadBody) as { id: string }
-  expect(batch.id).toBeTruthy()
-
-  const commit = await session.ctx.patch(`/api/roster-imports/${batch.id}`, {
-    headers: csrfHeaders(session.csrf),
-    data: { status: "COMMITTED" },
-  })
-  await expectStatus(commit, 200, `PATCH /api/roster-imports/${batch.id}（COMMITTED）`)
+  const imported = JSON.parse(uploadBody) as {
+    id: string
+    status: string
+    inserted_rows: number
+  }
+  expect(imported.id).toBeTruthy()
+  expect(imported.status, "上传即导入完成").toBe("SUCCEEDED")
+  expect(imported.inserted_rows).toBeGreaterThanOrEqual(1)
 }
 
 test.beforeAll(async ({ playwright }) => {

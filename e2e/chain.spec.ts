@@ -17,7 +17,7 @@ import type { ServerErrorLog } from "./fixtures"
  *
  * 覆盖方式（②④ 已按 W3e-07 要求改成 **UI 驱动**）：
  *   ① 管理员首次登录 + 强制改密                  → UI
- *   ② 名单上传（API 级）/ 预览 / 提交            → UI（/dashboard/roster 查看预览 → 确认提交）+ API 断言后端真的 COMMITTED
+ *   ② 名单上传（API 级）→ UI 导入日志计数        → UI（/dashboard/roster 看日志）+ API 断言后端 SUCCEEDED/inserted_rows
  *   ③ 学生认领 + 登录                            → UI（独立浏览器上下文）
  *   ④ 管理员禁用学生 → 学生下一次请求 401        → **UI（/dashboard/users 点设置→改状态→保存）** + API 断言 status=DISABLED
  *   ⑤ 全程无 5xx                                 → 两侧汇总
@@ -81,14 +81,9 @@ test("① UI：seed 管理员首次登录 → 强制改密 → 回到可用状�
   expect(serverErrors.clean, serverErrors.entries.join("\n")).toBe(true)
 })
 
-test("② API 上传名单 → UI 预览 diff → UI 提交，后端状态确实变成 COMMITTED", async ({
-  page,
-  api,
-  serverErrors,
-}) => {
+test("② API 上传名单 → UI 日志显示计数，后端确实写入名单", async ({ page, api, serverErrors }) => {
   // 随机端口栈下浏览器 multipart 上传不可用（vite 的 /api 代理写死 127.0.0.1:8000，
-  // 见 fixtures.ts installApiProxy）；按 W7 口径改用直连后端的 API 级上传，
-  // 预览与提交仍从页面点出来。
+  // 见 fixtures.ts installApiProxy）；上传走 API，导入日志仍从页面读出来。
   const adminPassword = await loginAdminUI(page)
   const csrf = await apiLogin(api, STACK.adminUser, adminPassword)
   const upload = await api.post("/api/roster-imports", {
@@ -104,49 +99,45 @@ test("② API 上传名单 → UI 预览 diff → UI 提交，后端状态确实
   })
   const uploadBody = await upload.text()
   expect(upload.status(), `上传名单 → ${upload.status()}：${uploadBody.slice(0, 300)}`).toBe(201)
-  const batch = JSON.parse(uploadBody) as {
+  const imported = JSON.parse(uploadBody) as {
     id: string
     kind: string
     status: string
     file_name: string
-    added_rows: number
+    total_rows: number
+    inserted_rows: number
+    updated_rows: number
+    unchanged_rows: number
   }
-  expect(batch.status, "上传后应停在 PREVIEWED（等人确认）").toBe("PREVIEWED")
-  expect(batch.added_rows).toBe(2)
+  expect(imported.status, "上传即导入，201 就是成功日志").toBe("SUCCEEDED")
+  expect(imported.total_rows).toBe(2)
+  expect(imported.inserted_rows).toBe(2)
+  expect(imported.updated_rows).toBe(0)
+  expect(imported.unchanged_rows).toBe(0)
 
-  // UI：名单页打开刚上传批次的预览 → 确认并提交
+  // UI：导入日志里能看到刚导入的文件与计数
   await page.goto("/dashboard/roster")
   await expect(page.getByRole("heading", { name: "名单导入" })).toBeVisible()
-  const batchRow = page
+  const logRow = page
     .locator('[data-testid="data-row"]')
-    .filter({ hasText: batch.file_name })
+    .filter({ hasText: imported.file_name })
     .first()
-  await expect(batchRow, "UI 批次列表应能看到刚上传的批次").toBeVisible({ timeout: 30_000 })
-  await batchRow.getByTestId("view-batch").click()
+  await expect(logRow, "UI 导入日志应能看到刚导入的文件").toBeVisible({ timeout: 30_000 })
+  await expect(logRow).toContainText("成功")
+  await expect(logRow).toContainText(/新增\s*2/)
 
-  // 预览：出现「确认并提交」，且 diff 摘要里有新增行
-  const commitButton = page.locator('[data-testid="commit-roster"]')
-  await expect(commitButton).toBeVisible({ timeout: 30_000 })
-  // 只认预览面板里的 diff 摘要（页面上「新增」类文案有多处，不能全页 getByText）
-  const previewPanel = page.getByTestId("roster-preview")
-  await expect(previewPanel).toContainText(/新增\s*2/)
-
-  // 提交（PATCH status=COMMITTED，CAS）
-  await commitButton.click()
-  await expect(page.getByText(/该批次已提交/)).toBeVisible({ timeout: 30_000 })
-
-  // ★ 后端状态真的变了（不是只有 UI 变了）：用管理员会话查批次列表
+  // ★ 后端状态真的变了（不是只有 UI 变了）：用管理员会话查导入日志
   const list = await api.get("/api/roster-imports?kind=ADMIN")
   expect(list.status(), await list.text()).toBe(200)
   const body = (await list.json()) as {
-    items: Array<{ id: string; status: string; kind: string; added_rows: number }>
+    items: Array<{ id: string; status: string; kind: string; inserted_rows: number }>
   }
-  const committed = body.items.filter(
-    (item) => item.id === batch.id && item.status === "COMMITTED" && item.added_rows === 2,
+  const logged = body.items.filter(
+    (item) => item.id === imported.id && item.status === "SUCCEEDED" && item.inserted_rows === 2,
   )
   expect(
-    committed.length,
-    "后端必须存在本批次 COMMITTED 且 added_rows=2 的记录（UI 点按真的写库了）",
+    logged.length,
+    "后端必须存在本次 SUCCEEDED 且 inserted_rows=2 的导入日志（写库成功）",
   ).toBe(1)
 
   expect(serverErrors.clean, serverErrors.entries.join("\n")).toBe(true)

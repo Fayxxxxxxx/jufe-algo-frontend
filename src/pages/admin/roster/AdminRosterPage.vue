@@ -5,16 +5,16 @@
     <template v-else>
       <PageHeader :crumbs="crumbs" />
 
-      <RosterUploadCard @uploaded="onUploaded" @template-downloaded="onTemplateDownloaded" />
-
-      <RosterDiffPanel
-        :batch="current"
-        :committing="committing"
-        @commit="commitBatch"
-        @discard="current = null"
+      <RosterUploadCard
+        @imported="onImported"
+        @failed="onFailed"
+        @forbidden="forbidden = true"
+        @template-downloaded="onTemplateDownloaded"
       />
 
-      <RosterBatchList
+      <RosterImportResult v-if="lastImport" :item="lastImport" @dismiss="lastImport = null" />
+
+      <RosterLogList
         :rows="rows as unknown as Record<string, unknown>[]"
         :query="query"
         :loading="loading"
@@ -24,7 +24,6 @@
         :depth="depth"
         @update:query="applyQuery"
         @refresh="refresh"
-        @view="viewBatch"
         @prev="goPrev"
         @next="goNext"
       />
@@ -34,18 +33,20 @@
 
 <script setup lang="ts">
 /**
- * 名单导入页（W2-18）：上传 → 预览 → 提交（CAS）。
+ * 名单导入页：上传即导入 + 本次导入计数 + 导入日志。
  *
- * 提交是 PATCH 带 status=COMMITTED；409 表示已被别人提交或状态不符（CAS 冲突），
- * 按 problem.detail 提示并刷新，不假装成功。
+ * URL 的 ?status=FAILED（后台首页入口）作为初始状态筛选；kind/status 切换只在本页生效，
+ * 不要求同步回 URL。403 PERMISSION_DENIED 整页无权限；上传失败保留文件并刷新日志（后端会留 FAILED 行）。
  */
 import { onMounted, ref } from "vue"
+import { useRoute } from "vue-router"
 import {
-  RosterBatchList,
-  RosterDiffPanel,
+  RosterImportResult,
+  RosterLogList,
   RosterUploadCard,
-  useRosterBatches,
+  useRosterImports,
   type RosterImport,
+  type RosterQuery,
 } from "@/features/admin-roster"
 import NoPermission from "@/shared/ui/states/NoPermission.vue"
 import { toast } from "@/shared/utils/toast"
@@ -53,11 +54,21 @@ import PageHeader from "@/shared/ui/PageHeader.vue"
 
 const crumbs = [{ label: "后台", to: "/dashboard" }, { label: "名单导入" }]
 
+const route = useRoute()
+
+/** ?status= 只认 FAILED/SUCCEEDED，其它值忽略 */
+const statusFromQuery = (value: unknown): RosterQuery["status"] => {
+  const raw = Array.isArray(value) ? value[0] : value
+  return raw === "FAILED" || raw === "SUCCEEDED" ? raw : undefined
+}
+
+const initialStatus = statusFromQuery(route.query.status)
 const {
   query,
   rows,
   loading,
   errorText,
+  forbidden,
   hasNext,
   hasPrev,
   depth,
@@ -65,48 +76,40 @@ const {
   applyQuery,
   goNext,
   goPrev,
-  detail,
-  commit,
-} = useRosterBatches()
+} = useRosterImports(initialStatus ? { status: initialStatus } : undefined)
 
-const current = ref<RosterImport | null>(null)
-const committing = ref(false)
-const forbidden = ref(false)
+const lastImport = ref<RosterImport | null>(null)
 
-const onUploaded = (batch: RosterImport): void => {
-  current.value = batch
-  toast.success("已生成预览，请确认后提交")
+const importMessage = (item: RosterImport): string => {
+  if (item.inserted_rows === 0 && item.updated_rows === 0) {
+    return "名单没有变化（未变 " + item.unchanged_rows + " 行）"
+  }
+  return (
+    "导入完成：总 " +
+    item.total_rows +
+    " 行，新增 " +
+    item.inserted_rows +
+    "，更新 " +
+    item.updated_rows +
+    "，未变 " +
+    item.unchanged_rows
+  )
+}
+
+const onImported = (item: RosterImport): void => {
+  lastImport.value = item
+  toast.success(importMessage(item))
+  // 回到第 1 页看最新日志；保留当前 kind/status 过滤
+  void applyQuery({})
+}
+
+const onFailed = (): void => {
+  // 解析失败时后端已写一条 FAILED 日志，刷新列表让管理员看到
   void refresh()
 }
 
 const onTemplateDownloaded = (): void => {
   toast.success("模板已开始下载")
-}
-
-const viewBatch = async (batch: RosterImport): Promise<void> => {
-  const result = await detail(batch.id)
-  if (result.error) {
-    if (result.error.includes("无权限")) forbidden.value = true
-    toast.error(result.error)
-    return
-  }
-  current.value = result.batch
-}
-
-const commitBatch = async (batch: RosterImport): Promise<void> => {
-  if (committing.value) return
-  committing.value = true
-  const result = await commit(batch.id)
-  committing.value = false
-  if (result.error) {
-    if (result.error.includes("无权限")) forbidden.value = true
-    toast.error(result.error)
-    void refresh()
-    return
-  }
-  current.value = result.batch
-  toast.success("名单已提交")
-  void refresh()
 }
 
 onMounted(() => {

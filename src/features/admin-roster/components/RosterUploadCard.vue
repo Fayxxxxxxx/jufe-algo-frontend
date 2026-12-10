@@ -1,18 +1,25 @@
 <template>
   <section class="card">
     <div class="card-h">
-      <div class="card-t">上传名单</div>
+      <div class="card-t">导入名单</div>
       <div class="card-s">
-        支持 xlsx / csv，单文件不超过 5 MiB、2000 行；上传后先预览，确认后才生效
+        支持 xlsx / csv，单文件不超过 5 MiB、2000 行；上传后立即导入，无需再确认
       </div>
     </div>
     <div class="card-b">
       <ErrorState
-        v-if="errorText"
-        :title="errorTitle"
-        :message="errorText"
-        :data-error-code="errorCode"
+        v-if="uploadError"
+        :title="uploadErrorTitle"
+        :message="uploadError"
+        :data-error-code="uploadErrorCode"
         @retry="submit"
+      />
+      <ErrorState
+        v-if="templateError"
+        title="模板下载失败"
+        :message="templateError"
+        :data-error-code="templateErrorCode"
+        @retry="download"
       />
 
       <div class="row">
@@ -20,7 +27,15 @@
           <span>名单类型</span>
           <select v-model="kind" data-testid="roster-kind" :disabled="busy">
             <option value="ADMIN">行政班名单</option>
-            <option value="ELECTIVE">选班班名单</option>
+            <option value="ELECTIVE">选课班名单</option>
+          </select>
+        </label>
+
+        <label class="fld">
+          <span>名单来源</span>
+          <select v-model="source" data-testid="roster-source" :disabled="busy">
+            <option value="TEMPLATE">平台模板</option>
+            <option value="JWC">教务处名单</option>
           </select>
         </label>
 
@@ -49,46 +64,80 @@
             data-testid="upload-roster"
             @click="submit"
           >
-            {{ busy ? "上传中…" : "上传并预览" }}
+            {{ busy ? "导入中…" : "导入名单" }}
           </AppButton>
         </div>
       </div>
 
-      <p class="tips">同一份文件只能导入一次；名单里没出现的同学不会被自动移除。</p>
+      <p class="tips">{{ sourceHint }}</p>
+      <p class="tips">同一份文件重复导入不会重复写学生；名单里没有出现的同学不会被移除。</p>
     </div>
   </section>
 </template>
 
 <script setup lang="ts">
 /**
- * 名单上传卡（W2-18 / 08 §2.4）。
+ * 名单导入卡（上传即导入）。
  *
- * 前端只做大小与扩展名早校验（后端还会做行数/内容/重复文件校验）；
- * 上传成功返回 PREVIEWED 批次（含 diff 快照），页面拿它渲染预览。
+ * 前端只做大小与扩展名早校验；行数/表头/重复学号由后端整份校验（422 含文件名+行号）。
+ * source=JWC 由后端解析器决定是否支持；本轮未实现时后端返回 422，卡片原样展示 detail。
  */
-import { ref } from "vue"
+import { computed, ref } from "vue"
 import AppButton from "@/shared/ui/AppButton.vue"
 import ErrorState from "@/shared/ui/states/ErrorState.vue"
 import {
   downloadRosterTemplate,
   uploadRoster,
-  type RosterBatchKind,
   type RosterImport,
+  type RosterKind,
+  type RosterSource,
 } from "../api"
 import { checkRosterFile, formatFileSize, ROSTER_ACCEPT } from "@/shared/utils/rosterFile"
-import { problemMessage } from "@/shared/api/problem"
+import { problemMessage, type Problem } from "@/shared/api/problem"
 
-const emit = defineEmits<{ uploaded: [batch: RosterImport]; templateDownloaded: [] }>()
+const emit = defineEmits<{
+  imported: [item: RosterImport]
+  failed: []
+  forbidden: []
+  templateDownloaded: []
+}>()
 
-const kind = ref<RosterBatchKind>("ADMIN")
+const kind = ref<RosterKind>("ADMIN")
+const source = ref<RosterSource>("TEMPLATE")
 const file = ref<File | null>(null)
 const fileInput = ref<HTMLInputElement | null>(null)
 const fileError = ref("")
 const fileHint = ref("")
 const busy = ref(false)
-const errorText = ref("")
-const errorTitle = ref("上传失败")
-const errorCode = ref("")
+const uploadError = ref("")
+const uploadErrorCode = ref("")
+const uploadErrorTitle = ref("导入失败")
+const templateError = ref("")
+const templateErrorCode = ref("")
+
+const sourceHint = computed(() =>
+  source.value === "JWC"
+    ? "教务处「班级名册」导出文件；后端暂不支持时会在上方显示具体原因。"
+    : "平台模板：学号、姓名、学院、专业、班级；学号列建议设为文本格式。",
+)
+
+const errorTitle = (problem: Problem): string => {
+  if (problem.code === "CSRF_FAILED") return "安全校验失败"
+  switch (problem.status) {
+    case 400:
+      return "文件无法解析"
+    case 403:
+      return "没有权限"
+    case 413:
+      return "文件超过 5 MiB"
+    case 415:
+      return "文件格式不支持"
+    case 422:
+      return "名单内容有误"
+    default:
+      return "导入失败"
+  }
+}
 
 const onPick = (event: Event): void => {
   const picked = (event.target as HTMLInputElement).files?.[0] ?? null
@@ -107,20 +156,25 @@ const onPick = (event: Event): void => {
 
 const submit = async (): Promise<void> => {
   if (busy.value || !file.value) return
-  errorText.value = ""
-  errorCode.value = ""
+  uploadError.value = ""
+  uploadErrorCode.value = ""
   busy.value = true
-  const result = await uploadRoster(kind.value, file.value)
+  const result = await uploadRoster(kind.value, source.value, file.value)
   busy.value = false
   if (result.problem) {
-    errorTitle.value = result.problem.code === "ALREADY_EXISTS" ? "这个文件已经导入过" : "上传失败"
-    errorCode.value = result.problem.code
-    errorText.value = problemMessage(result.problem)
+    if (result.problem.status === 403 && result.problem.code !== "CSRF_FAILED") {
+      emit("forbidden")
+      return
+    }
+    uploadErrorTitle.value = errorTitle(result.problem)
+    uploadErrorCode.value = result.problem.code
+    uploadError.value = problemMessage(result.problem)
+    emit("failed")
     return
   }
   if (result.data) {
-    emit("uploaded", result.data)
-    // 清空选择，避免重复点上传同一个文件
+    emit("imported", result.data)
+    // 清空选择，避免重复点导入同一个文件
     file.value = null
     fileHint.value = ""
     if (fileInput.value) fileInput.value.value = ""
@@ -128,13 +182,12 @@ const submit = async (): Promise<void> => {
 }
 
 const download = async (): Promise<void> => {
-  errorText.value = ""
-  errorCode.value = ""
+  templateError.value = ""
+  templateErrorCode.value = ""
   const result = await downloadRosterTemplate(kind.value)
   if (result.problem) {
-    errorTitle.value = "模板下载失败"
-    errorCode.value = result.problem.code
-    errorText.value = problemMessage(result.problem)
+    templateErrorCode.value = result.problem.code
+    templateError.value = problemMessage(result.problem)
     return
   }
   emit("templateDownloaded")
@@ -142,26 +195,7 @@ const download = async (): Promise<void> => {
 </script>
 
 <style scoped>
-.card {
-  border: 1px solid var(--line);
-  border-radius: var(--r-card);
-  background: var(--card);
-}
-.card-h {
-  padding: 14px 16px;
-  border-bottom: 1px solid var(--line);
-}
-.card-t {
-  font-size: 14px;
-  font-weight: var(--fw-bold);
-  color: var(--ink);
-}
-.card-s {
-  font-size: 12px;
-  color: var(--ink-3);
-}
 .card-b {
-  padding: 16px;
   display: flex;
   flex-direction: column;
   gap: 12px;

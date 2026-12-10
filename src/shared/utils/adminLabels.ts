@@ -2,7 +2,7 @@
  * 后台展示文案（W2-18）：后端字符串枚举 → 中文。
  *
  * 与 v1 的 @/shared/utils/admin.ts（小写枚举 + 秒级时间戳）分开：
- * 新契约用大写下划线枚举（UserStatus/ClassType/ClassStatus/RosterBatchKind/RosterBatchStatus）
+ * 新契约用大写下划线枚举（UserStatus/ClassType/ClassStatus/RosterKind/RosterImportStatus）
  * 与 RFC 3339 时间戳，两套口径不要混用（v1 那套是历史数据口径）。
  */
 
@@ -56,7 +56,7 @@ export const classStatusText = (status: unknown): string => {
 
 export const ROSTER_KIND_TEXT: Record<string, string> = {
   ADMIN: "行政班名单",
-  ELECTIVE: "选班班名单",
+  ELECTIVE: "选课班名单",
 }
 
 export const rosterKindText = (kind: unknown): string => {
@@ -65,8 +65,7 @@ export const rosterKindText = (kind: unknown): string => {
 }
 
 export const ROSTER_STATUS_TEXT: Record<string, string> = {
-  PREVIEWED: "待确认",
-  COMMITTED: "已导入",
+  SUCCEEDED: "成功",
   FAILED: "失败",
 }
 
@@ -77,27 +76,11 @@ export const rosterStatusText = (status: unknown): string => {
 
 export const rosterStatusTone = (status: unknown): "ok" | "wait" | "none" | "bad" => {
   switch (status) {
-    case "COMMITTED":
+    case "SUCCEEDED":
       return "ok"
-    case "PREVIEWED":
-      return "wait"
     case "FAILED":
       return "bad"
     default:
       return "none"
-  }
-}
-
-/** 名单 diff 单行变更类型 → 中文 */
-export const rosterChangeText = (change: unknown): string => {
-  switch (change) {
-    case "ADDED":
-      return "新增"
-    case "UPDATED":
-      return "变更"
-    case "UNCHANGED":
-      return "未变"
-    default:
-      return "未知"
   }
 }
