@@ -290,7 +290,13 @@ test("① 文化：学生编辑器投稿 → 教师审核台通过 → 详情页
     await expect(studentSession.page.getByTestId("detail-like-count")).toHaveText("点赞 0")
     const likeButton = studentSession.page.getByTestId("detail-like")
     await expect(likeButton).toHaveText(/点赞 0/)
+    const likeResponse = studentSession.page.waitForResponse(
+      (response) =>
+        response.url().includes(`/api/culture/articles/${articleId}/likes`) &&
+        response.request().method() === "PUT",
+    )
     await likeButton.click()
+    expect((await likeResponse).status(), "PUT likes 应 200").toBe(200)
     await expect(likeButton).toHaveText(/已点赞 1/)
     await expect(likeButton).toHaveAttribute("aria-pressed", "true")
     await expect(studentSession.page.getByTestId("detail-like-count")).toHaveText("点赞 1")
