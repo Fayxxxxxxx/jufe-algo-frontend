@@ -61,7 +61,7 @@ test("① 任务链路：表单+粘贴解析 → 保存 → 详情人工确认 �
 
   await page.locator('[data-testid="task-save"]').click()
   await expect(page).toHaveURL(/\/tasks\/[0-9a-f-]{36}$/, { timeout: 20_000 })
-  await expect(page.locator('[data-testid="task-detail-title"]')).toHaveText("W4 E2E · 页面任务")
+  await expect(page.locator('[data-testid="crumb-current"]')).toHaveText("W4 E2E · 页面任务")
 
   // 详情页（08 §2.11-2/4）：统计卡实时判定。
   // 任务有 2 个题项（1 人工 + 1 粘贴的指定题），勾选人工题后：该成员完成度 1/2、50%；

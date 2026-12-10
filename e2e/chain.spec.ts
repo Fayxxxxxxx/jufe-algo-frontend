@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import type { BrowserContext, Page } from "@playwright/test"
 import {
@@ -16,7 +17,7 @@ import type { ServerErrorLog } from "./fixtures"
  *
  * 覆盖方式（②④ 已按 W3e-07 要求改成 **UI 驱动**）：
  *   ① 管理员首次登录 + 强制改密                  → UI
- *   ② 名单上传 / 预览 / 提交                     → **UI（/dashboard/roster 点按）** + API 断言后端状态真的 COMMITTED
+ *   ② 名单上传（API 级）/ 预览 / 提交            → UI（/dashboard/roster 查看预览 → 确认提交）+ API 断言后端真的 COMMITTED
  *   ③ 学生认领 + 登录                            → UI（独立浏览器上下文）
  *   ④ 管理员禁用学生 → 学生下一次请求 401        → **UI（/dashboard/users 点设置→改状态→保存）** + API 断言 status=DISABLED
  *   ⑤ 全程无 5xx                                 → 两侧汇总
@@ -80,19 +81,48 @@ test("① UI：seed 管理员首次登录 → 强制改密 → 回到可用状�
   expect(serverErrors.clean, serverErrors.entries.join("\n")).toBe(true)
 })
 
-test("② UI：管理员在后台名单页上传→预览 diff→提交，后端状态确实变成 COMMITTED", async ({
+test("② API 上传名单 → UI 预览 diff → UI 提交，后端状态确实变成 COMMITTED", async ({
   page,
   api,
   serverErrors,
 }) => {
-  // ② 不再假设口令一定是 ① 里的新口令：统一走 loginAdminUI（兼容 fresh 栈与已改密栈）。
+  // 随机端口栈下浏览器 multipart 上传不可用（vite 的 /api 代理写死 127.0.0.1:8000，
+  // 见 fixtures.ts installApiProxy）；按 W7 口径改用直连后端的 API 级上传，
+  // 预览与提交仍从页面点出来。
   const adminPassword = await loginAdminUI(page)
+  const csrf = await apiLogin(api, STACK.adminUser, adminPassword)
+  const upload = await api.post("/api/roster-imports", {
+    headers: csrfHeaders(csrf),
+    multipart: {
+      kind: "ADMIN",
+      file: {
+        name: "roster-admin.xlsx",
+        mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        buffer: readFileSync(rosterFixture),
+      },
+    },
+  })
+  const uploadBody = await upload.text()
+  expect(upload.status(), `上传名单 → ${upload.status()}：${uploadBody.slice(0, 300)}`).toBe(201)
+  const batch = JSON.parse(uploadBody) as {
+    id: string
+    kind: string
+    status: string
+    file_name: string
+    added_rows: number
+  }
+  expect(batch.status, "上传后应停在 PREVIEWED（等人确认）").toBe("PREVIEWED")
+  expect(batch.added_rows).toBe(2)
+
+  // UI：名单页打开刚上传批次的预览 → 确认并提交
   await page.goto("/dashboard/roster")
   await expect(page.getByRole("heading", { name: "名单导入" })).toBeVisible()
-
-  // 上传（multipart 走 UI，不再是 API 调用）
-  await page.locator('[data-testid="roster-file"]').setInputFiles(rosterFixture)
-  await page.locator('[data-testid="upload-roster"]').click()
+  const batchRow = page
+    .locator('[data-testid="data-row"]')
+    .filter({ hasText: batch.file_name })
+    .first()
+  await expect(batchRow, "UI 批次列表应能看到刚上传的批次").toBeVisible({ timeout: 30_000 })
+  await batchRow.getByTestId("view-batch").click()
 
   // 预览：出现「确认并提交」，且 diff 摘要里有新增行
   const commitButton = page.locator('[data-testid="commit-roster"]')
@@ -106,20 +136,18 @@ test("② UI：管理员在后台名单页上传→预览 diff→提交，后端
   await expect(page.getByText(/该批次已提交/)).toBeVisible({ timeout: 30_000 })
 
   // ★ 后端状态真的变了（不是只有 UI 变了）：用管理员会话查批次列表
-  const csrf = await apiLogin(api, STACK.adminUser, adminPassword)
-  expect(csrf).toBeTruthy()
   const list = await api.get("/api/roster-imports?kind=ADMIN")
   expect(list.status(), await list.text()).toBe(200)
   const body = (await list.json()) as {
     items: Array<{ id: string; status: string; kind: string; added_rows: number }>
   }
   const committed = body.items.filter(
-    (item) => item.kind === "ADMIN" && item.status === "COMMITTED" && item.added_rows === 2,
+    (item) => item.id === batch.id && item.status === "COMMITTED" && item.added_rows === 2,
   )
   expect(
     committed.length,
     "后端必须存在本批次 COMMITTED 且 added_rows=2 的记录（UI 点按真的写库了）",
-  ).toBeGreaterThan(0)
+  ).toBe(1)
 
   expect(serverErrors.clean, serverErrors.entries.join("\n")).toBe(true)
 })

@@ -257,7 +257,7 @@ test("① 文化：学生编辑器投稿 → 教师审核台通过 → 详情页
     await expect(studentSession.page).toHaveURL(/\/culture\/[0-9a-f-]{36}$/, { timeout: 20_000 })
     const articleId = new URL(studentSession.page.url()).pathname.split("/").pop() ?? ""
     expect(articleId).toMatch(/^[0-9a-f-]{36}$/)
-    await expect(studentSession.page.getByTestId("detail-title")).toHaveText(ARTICLE_TITLE)
+    await expect(studentSession.page.getByTestId("crumb-current")).toHaveText(ARTICLE_TITLE)
     // 学生自己的待审文章：详情页必须显示「待审核」状态徽标（作者可见，08 §2.13）。
     await expect(studentSession.page.getByTestId("detail-status")).toHaveText("待审核")
 
@@ -286,7 +286,7 @@ test("① 文化：学生编辑器投稿 → 教师审核台通过 → 详情页
 
     // ---- 段 4：详情页点赞（UI 点按 → PUT /likes） ----
     await studentSession.page.goto(`/culture/${articleId}`)
-    await expect(studentSession.page.getByTestId("detail-title")).toHaveText(ARTICLE_TITLE)
+    await expect(studentSession.page.getByTestId("crumb-current")).toHaveText(ARTICLE_TITLE)
     await expect(studentSession.page.getByTestId("detail-like-count")).toHaveText("点赞 0")
     const likeButton = studentSession.page.getByTestId("detail-like")
     await expect(likeButton).toHaveText(/点赞 0/)
