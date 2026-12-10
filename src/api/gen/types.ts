@@ -415,7 +415,7 @@ export interface paths {
      *     org.students（新建或更新）、按需创建/恢复班级、同步已认领用户的班级归属，并记录一条导入日志。
      *     没有「预览 / 提交」两步，重复导入同一文件结果不变（计为 unchanged，不返回 409）。
      *     解析或行校验失败时整份文件不写入任何学生，返回 422（错误信息含文件名与行号），同时留一条 FAILED 日志。
-     *     source=JWC（教务处导出）本轮返回 422「教务处名单解析暂未支持」。
+     *     source 缺省 TEMPLATE（平台模板，xlsx/csv）；source=JWC 使用教务处导出的「班级名册」xlsx（只收 xlsx）。
      */
     post: operations["postRosterImport"]
     delete?: never
@@ -2653,7 +2653,7 @@ export interface components {
     /** @description 名单上传的 multipart 请求体（xlsx/csv）。 */
     RosterImportCreateRequest: {
       kind: components["schemas"]["RosterKind"]
-      /** @description 名单来源；缺省 TEMPLATE。JWC（教务处导出）本轮返回 422「暂未支持」。 */
+      /** @description 名单来源；缺省 TEMPLATE（平台模板）。JWC 使用教务处导出的「班级名册」xlsx。 */
       source?: components["schemas"]["RosterSource"]
       /**
        * Format: binary
