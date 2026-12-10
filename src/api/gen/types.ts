@@ -4630,7 +4630,7 @@ export interface components {
         "application/problem+json": components["schemas"]["Problem"]
       }
     }
-    /** @description 重复资源（409 ALREADY_EXISTS）；如班级重名、名单文件重复、重复合并。 */
+    /** @description 重复资源（409 ALREADY_EXISTS）；如班级重名、团队重名、重复认领。 */
     Conflict: {
       headers: {
         [name: string]: unknown
@@ -4684,7 +4684,7 @@ export interface components {
         "application/problem+json": components["schemas"]["Problem"]
       }
     }
-    /** @description 当前状态不允许该操作（409 FAILED_PRECONDITION）；如班级仍有成员却要归档、非 PREVIEWED 批次要提交。 */
+    /** @description 当前状态不允许该操作（409 FAILED_PRECONDITION）；如班级仍有学生或成员却要归档、合并的源班已归档。 */
     FailedPrecondition: {
       headers: {
         [name: string]: unknown
