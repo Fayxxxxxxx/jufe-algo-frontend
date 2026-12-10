@@ -104,9 +104,10 @@ describe("文化详情页（W5-09）", () => {
     expect(wrapper.text()).toContain("图论")
     expect(wrapper.text()).toContain("张三")
     expect(wrapper.text()).toContain("2026-12-08 18:00")
-    // Markdown 渲染成 h1 + p（不是原样 # 号）
-    expect(wrapper.find("h1").text()).toContain("建模")
-    expect(wrapper.text()).toContain("先把问题抽象成图")
+    // Markdown 正文渲染在正文卡里（不是原样 # 号）
+    const body = wrapper.get('[data-testid="detail-body"]')
+    expect(body.text()).toContain("建模")
+    expect(body.text()).toContain("先把问题抽象成图")
     // 学生看不到审核/置顶入口；但作者本人可以编辑与归档（契约：作者或 staff 可归档）
     expect(wrapper.find('[data-testid="detail-review-approve"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="detail-pin"]').exists()).toBe(false)

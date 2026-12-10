@@ -70,7 +70,7 @@ describe("排行榜页", () => {
   it("成功：渲染名次/分数，week_score 缺失显示「—」而不是 0", async () => {
     server.use(http.get("/api/rankings", () => HttpResponse.json(rankingsPage(true))))
     const wrapper = mountPage()
-    expect(wrapper.get("nav.breadcrumb h1").text()).toBe("排行榜")
+    expect(wrapper.get('[data-testid="crumb-current"]').text()).toBe("排行榜")
     // 面包屑即标题：同一文案只出现一次
     expect(wrapper.text().split("排行榜").length - 1).toBe(1)
     await vi.waitFor(() => expect(wrapper.text()).toContain("张三"))
