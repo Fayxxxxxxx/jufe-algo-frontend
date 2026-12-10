@@ -121,8 +121,7 @@ describe("我的资料页（W2-17）· P0 防锁死", () => {
     await wrapper.find('input[name="current_password"]').setValue("old-password-123")
     await wrapper.find('input[name="new_password"]').setValue("new-password-456")
     await wrapper.find('input[name="confirm_password"]').setValue("new-password-456")
-    const forms = wrapper.findAll("form")
-    await forms[forms.length - 1]!.trigger("submit")
+    await wrapper.find('[data-testid="change-password-form"]').trigger("submit")
     await vi.waitFor(() => expect(replace).toHaveBeenCalled())
     expect(replace.mock.calls[0]?.[0]).toMatchObject({ path: "/login", query: { changed: "1" } })
     wrapper.unmount()
@@ -168,8 +167,7 @@ describe("我的资料页（W2-17）", () => {
     await current!.setValue("old-password-123")
     await next!.setValue("short")
     await confirm!.setValue("short")
-    const forms = wrapper.findAll("form")
-    await forms[forms.length - 1]!.trigger("submit")
+    await wrapper.find('[data-testid="change-password-form"]').trigger("submit")
     expect(wrapper.text()).toContain("密码至少 10 位")
     await vi.waitFor(() =>
       expect(wrapper.find('[data-testid="loading-state"]').exists()).toBe(false),

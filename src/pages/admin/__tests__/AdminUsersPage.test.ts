@@ -129,12 +129,11 @@ describe("后台用户管理页（W2-18）", () => {
     const wrapper = mountPage()
     await vi.waitFor(() => expect(seen.length).toBeGreaterThan(0))
 
-    const selects = wrapper.findAll("select")
-    await selects[0]!.setValue("ADMIN")
+    await wrapper.find('[data-testid="filter-role-select"]').setValue("ADMIN")
     await flush()
     expect(seen.some((search) => search.includes("role=ADMIN"))).toBe(true)
 
-    await selects[1]!.setValue("DISABLED")
+    await wrapper.find('[data-testid="filter-status-select"]').setValue("DISABLED")
     await flush()
     expect(seen.some((search) => search.includes("status=DISABLED"))).toBe(true)
     wrapper.unmount()

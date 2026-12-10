@@ -1,5 +1,5 @@
 <template>
-  <div v-if="html" class="md-body" v-html="html"></div>
+  <div v-if="html" class="md-body" data-testid="markdown-body" v-html="html"></div>
   <p v-else class="md-empty muted">{{ emptyText }}</p>
 </template>
 

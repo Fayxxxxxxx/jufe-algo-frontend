@@ -12,13 +12,12 @@ describe("CursorPager（W6-06）", () => {
     expect(wrapper.text()).toBe("")
   })
 
-  it("首屏（只有下一页）时上一页禁用、下一页可点，并说明不显示总页数", async () => {
+  it("首屏（只有下一页）时上一页禁用、下一页可点，并显示第 1 页", async () => {
     const wrapper = mount(CursorPager, { props: { hasPrev: false, hasNext: true, depth: 1 } })
     const [prev, next] = wrapper.findAll("button")
     expect(prev?.attributes("disabled")).toBeDefined()
     expect(next?.attributes("disabled")).toBeUndefined()
     expect(wrapper.text()).toContain("第 1 页")
-    expect(wrapper.text()).toContain("分页：不显示总页数")
     await next!.trigger("click")
     expect(wrapper.emitted("next")).toHaveLength(1)
     expect(wrapper.emitted("prev")).toBeUndefined()

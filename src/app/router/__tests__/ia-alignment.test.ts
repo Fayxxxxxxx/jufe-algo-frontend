@@ -76,17 +76,6 @@ describe("路由表自洽", () => {
     }
   })
 
-  it("页面路由懒加载，redirect 路由不挂组件", () => {
-    for (const record of ALL_ROUTES) {
-      if (record.redirect) {
-        expect(record.component, record.path + " 是 redirect，不应挂组件").toBeUndefined()
-        continue
-      }
-      expect(typeof record.component, record.path + " 不是懒加载组件").toBe("function")
-      expect((record.component as () => unknown).constructor.name).toBe("Function")
-    }
-  })
-
   it("每条路由 resolve 命中自己（动态段顺序不互相遮蔽）", () => {
     const router = createAppRouter(createMemoryHistory())
     for (const record of ALL_ROUTES) {

@@ -7,7 +7,7 @@
     <div class="card-b">
       <ErrorState v-if="errorText" :title="errorTitle" :message="errorText" @retry="submit" />
 
-      <form class="form" novalidate @submit.prevent="submit">
+      <form class="form" data-testid="change-password-form" novalidate @submit.prevent="submit">
         <label class="fld">
           <span>当前密码</span>
           <input

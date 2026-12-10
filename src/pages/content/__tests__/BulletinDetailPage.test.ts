@@ -70,7 +70,7 @@ describe("公告详情（W5-10）", () => {
     const wrapper = mountPage()
     await vi.waitFor(() => expect(wrapper.text()).toContain("安全公告"))
 
-    const body = wrapper.find(".md-body")
+    const body = wrapper.find('[data-testid="markdown-body"]')
     expect(body.exists()).toBe(true)
     const html = (body.element as HTMLElement).innerHTML
     expect(html).not.toContain("<script")

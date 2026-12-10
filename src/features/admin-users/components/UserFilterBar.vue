@@ -3,6 +3,7 @@
     <label v-if="!fixedRole" class="fld">
       <span>角色</span>
       <select
+        data-testid="filter-role-select"
         :value="filters.role ?? ''"
         @change="setRole(($event.target as HTMLSelectElement).value)"
       >
@@ -17,6 +18,7 @@
     <label class="fld">
       <span>状态</span>
       <select
+        data-testid="filter-status-select"
         :value="filters.status ?? ''"
         @change="setStatus(($event.target as HTMLSelectElement).value)"
       >

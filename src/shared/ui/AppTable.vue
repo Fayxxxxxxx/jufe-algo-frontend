@@ -1,5 +1,11 @@
 <template>
-  <div class="table-wrap" tabindex="0" role="region" aria-label="数据表格，可横向滚动">
+  <div
+    class="table-wrap"
+    tabindex="0"
+    role="region"
+    aria-label="数据表格，可横向滚动"
+    data-testid="table-scroll"
+  >
     <table class="table">
       <thead>
         <tr>

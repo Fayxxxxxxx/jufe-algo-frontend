@@ -18,7 +18,7 @@ describe("OJ 绑定表（W6-06）", () => {
     const wrapper = mount(OjAccountTable, {
       props: { rows: rowsOf([OJ_ACCOUNT_CF, OJ_ACCOUNT_LUOGU]) },
     })
-    const ojRows = wrapper.findAll(".oj-row")
+    const ojRows = wrapper.findAll('[data-testid="oj-row"]')
     expect(ojRows).toHaveLength(6)
     expect(wrapper.text()).toContain("tourist")
     expect(wrapper.text()).toContain("服务端抓取")

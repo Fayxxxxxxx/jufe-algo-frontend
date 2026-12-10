@@ -24,10 +24,10 @@ const THEMES: VisualTheme[] = [...VISUAL_THEMES]
 
 /**
  * 宽内容容器：表格 / 热力图等必须在卡内滚动，不能把页面撑宽。
- * 这里用语义容器（AppTable 的 role=region、布局关键区与图表 testid）替代原来的 .card class 选择器。
+ * 这里用语义容器（AppTable 的 table-scroll、布局关键区与图表 testid）替代原来的 .card class 选择器。
  */
 const OVERFLOW_TARGETS = [
-  '[role="region"][aria-label="数据表格，可横向滚动"]',
+  '[data-testid="table-scroll"]',
   '[data-testid="layout-card"]',
   '[data-testid="home-cards"]',
   '[data-testid="stats-heatmap"]',

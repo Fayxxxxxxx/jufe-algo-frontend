@@ -4,6 +4,7 @@
       v-for="row in rows"
       :key="row.meta.platform"
       class="oj-row"
+      data-testid="oj-row"
       :data-platform="row.meta.platform"
     >
       <div class="oj-main">

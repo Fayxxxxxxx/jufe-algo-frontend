@@ -77,7 +77,7 @@ const settle = async (): Promise<void> => {
 
 const fillMinimum = async (wrapper: ReturnType<typeof mountPage>): Promise<void> => {
   await wrapper.find('[data-testid="editor-title"]').setValue("线段树入门")
-  await wrapper.find("textarea.md-textarea").setValue("## 区间合并\n\n从递归写起。")
+  await wrapper.find('[data-testid="markdown-editor"]').setValue("## 区间合并\n\n从递归写起。")
 }
 
 describe("文化投稿/编辑页（W5-09）", () => {

@@ -11,14 +11,14 @@ const mountBar = (props: Record<string, unknown> = {}) =>
 describe("用户筛选条（W6-06）", () => {
   it("fixedRole 时隐藏角色下拉，只保留状态/关键词", () => {
     const wrapper = mountBar({ fixedRole: "TEACHER" })
-    expect(wrapper.findAll("select")).toHaveLength(1)
-    expect(wrapper.find("select").text()).toContain("全部状态")
+    expect(wrapper.find('[data-testid="filter-role-select"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="filter-status-select"]').text()).toContain("全部状态")
     expect(wrapper.text()).not.toContain("全部角色")
   })
 
   it("状态下拉即时生效：选中/清空都派发 update:filters", async () => {
     const wrapper = mountBar()
-    const statusSelect = wrapper.findAll("select")[1]!
+    const statusSelect = wrapper.find('[data-testid="filter-status-select"]')
     await statusSelect.setValue("DISABLED")
     expect(wrapper.emitted("update:filters")?.[0]).toEqual([{ status: "DISABLED" }])
     await statusSelect.setValue("")

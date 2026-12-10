@@ -15,7 +15,6 @@
       @click="$emit('next')"
       >下一页</AppButton
     >
-    <span class="tips">分页：不显示总页数</span>
   </nav>
 </template>
 
@@ -53,10 +52,5 @@ defineEmits<{ prev: []; next: [] }>()
   font-size: 12px;
   color: var(--ink-2);
   font-variant-numeric: tabular-nums;
-}
-.tips {
-  margin-left: 8px;
-  font-size: 12px;
-  color: var(--ink-3);
 }
 </style>

@@ -179,7 +179,12 @@ describe("P05 训练页 /training", () => {
     ])
     await vi.waitFor(() => expect(wrapper.text()).toContain("仅汇总"))
     const platformCard = wrapper.find('[data-testid="stats-platforms"]')
-    expect(platformCard.findAll("th")).toHaveLength(4)
+    expect(platformCard.findAll('[data-testid="data-header"]').map((node) => node.text())).toEqual([
+      "平台",
+      "绑定",
+      "AC",
+      "提交",
+    ])
     expect(platformCard.findAll('[data-testid="platform-ac"]').length).toBeGreaterThan(0)
     expect(platformCard.findAll('[data-testid="platform-submit"]').length).toBeGreaterThan(0)
     wrapper.unmount()
