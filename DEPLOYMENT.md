@@ -1,6 +1,6 @@
 # 前端部署速览（greenfield）
 
-> 完整服务器部署 / 备份恢复 / 排障看后端仓 `DEPLOYMENT.md`、`OPERATIONS.md`、`deploy/QUICKSTART.md`；本地开发看 [README.md](./README.md)。
+> 本文件只讲前端产物怎么发；服务器、数据库与运维不在本仓范围。本地开发看 [README.md](./README.md)。
 
 ## 线上怎么跑
 
@@ -11,7 +11,7 @@
 
 ## 部署方式（唯一）
 
-前端**不单独发版**：由后端仓库的发布脚本一起构建、发布、回滚。
+前端**不单独发版**：随发布脚本一起构建、发布、回滚。
 
 ```bash
 cd /opt/jufe-algo/tracker
@@ -22,8 +22,8 @@ bash deploy/scripts/preflight.sh
 bash deploy/scripts/deploy-release.sh
 ```
 
-- 发布脚本：构建后端二进制 → `migrate`（幂等）→ 构建前端 `dist` → 渲染 Nginx（后端仓库 `deploy/nginx/` 模板）→ 重启服务 → 探活 `/healthz`（200 + status=ok）。
-- Nginx 站点与 `/api/` 规则由后端模板渲染，**不要上服务器手改 `/etc/nginx`**；前端仓库 `deploy/` 只保留 `scripts/build-frontend.sh`（只构建 `dist`，不安装 Nginx、不碰 `deploy/.env`）。
+- 发布脚本：构建后端二进制 → `migrate`（幂等）→ 构建前端 `dist` → 渲染站点配置（发布仓模板）→ 重启服务 → 探活 `/healthz`（200 + status=ok）。
+- Nginx 站点与 `/api/` 规则由后端模板渲染，**不要上服务器手改 `/etc/nginx`**；本仓 `deploy/` 只保留 `scripts/build-frontend.sh`（只构建 `dist`，不安装 Nginx、不碰 `deploy/.env`）。
 - `dist/` 与上一版 Nginx 配置由 `deploy-release.sh` 备份；发布失败自动恢复文件级备份（不承诺回滚数据库/旧版本）。
 
 ## 环境与构建

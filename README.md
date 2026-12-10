@@ -8,7 +8,7 @@
 
 > **校队算法训练数据平台（JUFE Algo / 枫零社）前端**：Vue 3 + TypeScript + Vite，展示 6 个 OJ 的刷题统计 / 热力图 / 排行榜 / 班级与团队 / 任务 / 比赛 / 文化 / 公告与后台管理，并承载洛谷 / QOJ 插件授权页。**前端不直接抓任何 OJ。**
 >
-> 后端仓库：[jufe-algo-backend](https://github.com/Mrldr184/jufe-algo-backend) ｜ 版本记录：[CHANGELOG.md](./CHANGELOG.md)
+> 版本记录：[CHANGELOG.md](./CHANGELOG.md)
 
 ## 界面预览
 
@@ -26,7 +26,7 @@
 
 ## 当前状态
 
-greenfield 全量重构已完成（预发布，尚未上生产）：旧 v1 的 `views/`、`stores/`、`utils/api.ts`、`utils/http.ts` 已删除；新代码按 `app / pages / features / shared` 四层组织，接口只走生成客户端。**进度表不随仓库维护**；页面 / 路由的目标口径见后端仓 `docs/架构重构/附录/J-前端信息架构清单.md`，现实现以 [`src/app/router/index.ts`](./src/app/router/index.ts) 为准。
+代码按 `app / pages / features / shared` 四层组织，接口只走生成客户端。**进度表不随仓库维护**；页面与路由以 [`src/app/router/index.ts`](./src/app/router/index.ts) 与 [`src/app/nav.ts`](./src/app/nav.ts) 为准。
 
 ## 技术栈
 
@@ -51,15 +51,15 @@ greenfield 全量重构已完成（预发布，尚未上生产）：旧 v1 的 `
 | `src/assets/css/`      | `theme.css`（唯一调色板）、`design-system.css`、`table.css`、`navagation.css`、`fontsize.css`                                                                                                          |
 | `packages/userscript/` | 洛谷 / QOJ 油猴脚本源码、构建与模拟（独立 package）                                                                                                                                                    |
 | `e2e/`                 | Playwright：真栈链路 + `visual/` 视觉 / a11y                                                                                                                                                           |
-| `deploy/`              | 前端部署脚本（Nginx 模板由后端仓统一渲染）                                                                                                                                                             |
+| `deploy/`              | 前端部署脚本                                                                                                                                                                                           |
 | `docs/screenshots/`    | README 预览截图（不参与打包）                                                                                                                                                                          |
 
 ## 快速开始
 
 ### 环境要求
 
-- **Node.js 22.12+**（`.nvmrc` = 22.23.5；npm 10.9.9）。本机可用工作区 `.tmp/w0-smoke/node22`。
-- 联调真实接口时，本地先起后端 `jufe-algo` 在 `http://127.0.0.1:8000`（见后端仓 `README.md` / `docs/架构重构/附录/` 下的执行手册）。
+- **Node.js 22.12+**（`.nvmrc` = 22.23.5；npm 10.9.9）。
+- 联调真实接口时，本机需要同源的 API 服务监听 `http://127.0.0.1:8000`；`npm run dev` 的 `/api` 代理指向它。
 
 ### 本地开发
 
@@ -93,16 +93,16 @@ npm run dev     # http://127.0.0.1:3000
 
 ### 代码生成
 
-- 后端契约是唯一输入：后端仓 `api/openapi/root.yaml`。
+- 生成类型的输入是服务端 OpenAPI 契约。
 - 本仓 `npm run gen:api` 生成 `src/api/gen/types.ts`；该文件提交进仓，CI 会检查「契约变了但类型没重生成」。
 - **不要手改生成类型**，也不要在页面里 import 它（只允许 feature 的 `api.ts` 使用）。
 
 ## 部署
 
-- 前端 `dist/` 由后端发布脚本统一构建 / 发布；Nginx 站点与 `/api/` 反代模板在后端仓 `deploy/nginx/`，由脚本渲染，**不要上服务器手改 `/etc/nginx`**。
+- 前端 `dist/` 随发布脚本一起构建与发布；站点配置由发布仓模板渲染，**不要上服务器手改 `/etc/nginx`**。
 - 同源部署：`/api/*` 原样反代到 `127.0.0.1:8000`；SPA 用 `try_files ... /index.html`。
 - 油猴脚本随版本构建，静态发布到 `/userscript/`（`packages/userscript/build.mjs --release`，需 bump 版本）。
-- greenfield 部署契约以后端仓 `docs/架构重构/00 §8` / `附录 H §9` 为准；[DEPLOYMENT.md](./DEPLOYMENT.md) 是 greenfield 前端部署速览。
+- 部署细节见 [DEPLOYMENT.md](./DEPLOYMENT.md)。
 
 ## 其他文档
 
