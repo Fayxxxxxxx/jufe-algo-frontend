@@ -86,3 +86,63 @@ describe("ui：面板动作回传", () => {
     expect(document.body.contains(host)).toBe(false)
   })
 })
+
+describe("ui：检查更新入口", () => {
+  it("显示当前版本；点击后 busy，完成后展示结果并恢复按钮", async () => {
+    let resolveUpdate: (message: string) => void = () => {}
+    const onCheckUpdate = vi.fn(
+      () =>
+        new Promise<string>((resolve) => {
+          resolveUpdate = resolve
+        }),
+    )
+    const panel = mountSyncPanel({
+      document,
+      countdown: false,
+      onAction: vi.fn(),
+      version: "0.3.2",
+      onCheckUpdate,
+    })
+    panels.push(panel)
+    panel.update(view({ phase: "idle" }))
+    panel.toggle(true)
+    const shadow = panel.host.shadowRoot
+    expect(shadow?.querySelector(".version")?.textContent).toBe("脚本版本 v0.3.2")
+    const button = shadow?.querySelector('[data-action="check-update"]') as HTMLButtonElement
+    expect(button.textContent).toBe("检查更新")
+
+    button.click()
+    button.click()
+    expect(onCheckUpdate).toHaveBeenCalledTimes(1)
+    expect(button.disabled).toBe(true)
+    expect(button.textContent).toBe("检查中…")
+
+    resolveUpdate("当前已是最新版本 v0.3.2")
+    await vi.waitFor(() => expect(button.disabled).toBe(false))
+    expect(button.textContent).toBe("检查更新")
+    expect(shadow?.querySelector('[data-testid="update-note"]')?.textContent).toContain(
+      "当前已是最新版本",
+    )
+  })
+
+  it("检查失败时给出失败提示", async () => {
+    const panel = mountSyncPanel({
+      document,
+      countdown: false,
+      onAction: vi.fn(),
+      onCheckUpdate: vi.fn(() => Promise.reject(new Error("network"))),
+    })
+    panels.push(panel)
+    panel.update(view({ phase: "idle" }))
+    panel.toggle(true)
+    const shadow = panel.host.shadowRoot
+    const button = shadow?.querySelector('[data-action="check-update"]') as HTMLButtonElement
+    button.click()
+    await vi.waitFor(() =>
+      expect(shadow?.querySelector('[data-testid="update-note"]')?.textContent).toContain(
+        "检查更新失败",
+      ),
+    )
+    expect(button.disabled).toBe(false)
+  })
+})

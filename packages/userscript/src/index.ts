@@ -39,6 +39,7 @@ import {
   type SyncProgress,
 } from "./sync"
 import { mountSyncPanel, type SyncPanelHandle } from "./ui"
+import { checkUserscriptUpdate } from "./update"
 
 export * from "./protocol"
 export { DEFAULT_API_ORIGIN, USERSCRIPT_VERSION }
@@ -360,6 +361,27 @@ export async function startUserscript(
     }
   }
 
+  const checkUpdate = async (): Promise<string> => {
+    try {
+      const result = await checkUserscriptUpdate({
+        currentVersion: USERSCRIPT_VERSION,
+        metaUrl: apiOrigin + "/userscript/jufe-algo-sync.meta.js",
+        downloadUrl: apiOrigin + "/userscript/jufe-algo-sync.user.js",
+        fetchImpl,
+        now: () => Date.now(),
+      })
+      if (result.kind === "available") {
+        const opened = globalThis.open?.(result.downloadUrl, "_blank", "noopener")
+        return opened === null
+          ? "发现新版本 v" + result.version + "，请允许弹窗后再检查"
+          : "发现新版本 v" + result.version + "，已打开安装页"
+      }
+      return "当前已是最新版本 v" + result.version
+    } catch {
+      return "检查更新失败，请稍后重试"
+    }
+  }
+
   const mount = input.mountPanel ?? mountSyncPanel
   panel = mount({
     document,
@@ -368,6 +390,7 @@ export async function startUserscript(
       store.set(STORAGE_KEYS.autoSyncHours, normalizeAutoSyncHours(hours)),
     autoSyncHours,
     version: USERSCRIPT_VERSION,
+    onCheckUpdate: checkUpdate,
   })
   render()
 

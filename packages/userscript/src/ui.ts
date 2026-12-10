@@ -13,7 +13,7 @@ import { DEFAULT_AUTO_SYNC_HOURS, MAX_AUTO_SYNC_HOURS, normalizeAutoSyncHours } 
 
 /** 面板动作：index.ts 负责执行（面板只发意图）。 */
 export type SyncPanelAction =
-  "connect" | "sync" | "pause" | "resume" | "retry" | "cancel" | "close" | "forget"
+  "connect" | "sync" | "pause" | "resume" | "retry" | "cancel" | "close" | "forget" | "check-update"
 
 export interface SyncPanelView {
   progress: SyncProgress
@@ -30,6 +30,8 @@ export interface SyncPanelOptions {
   onAction: (action: SyncPanelAction) => void
   onAutoSyncChange?: (hours: number) => void
   autoSyncHours?: number
+  /** 检查更新（可注入；返回给用户看的结果文案，抛错=检查失败）。 */
+  onCheckUpdate?: () => Promise<string>
   /** 面板标题里的脚本版本（排障用）。 */
   version?: string
   /** 冷却倒计时的时钟（默认 Date.now；测试注入固定值）。 */
@@ -179,7 +181,7 @@ export function mountSyncPanel(options: SyncPanelOptions): SyncPanelHandle {
     document,
     "p",
     "version",
-    options.version ? "脚本版本 " + options.version : "",
+    options.version ? "脚本版本 v" + options.version : "",
   )
   const status = createElement<HTMLElement>(document, "p", "status")
   status.setAttribute("aria-live", "polite")
@@ -210,7 +212,33 @@ export function mountSyncPanel(options: SyncPanelOptions): SyncPanelHandle {
   settingsLabel.append(autoSync)
   settings.append(settingsLabel)
 
+  const updateNote = createElement<HTMLElement>(document, "p", "meta")
+  updateNote.dataset.testid = "update-note"
+  updateNote.hidden = true
+
   const actions = createElement<HTMLElement>(document, "div", "actions")
+  const updateButton = createElement<HTMLButtonElement>(document, "button", "close", "检查更新")
+  updateButton.type = "button"
+  updateButton.dataset.action = "check-update"
+  updateButton.addEventListener("click", () => {
+    if (!options.onCheckUpdate || updateButton.disabled) return
+    updateButton.disabled = true
+    updateButton.textContent = "检查中…"
+    updateNote.hidden = false
+    updateNote.textContent = "正在检查最新版本…"
+    void options
+      .onCheckUpdate()
+      .then((message) => {
+        updateNote.textContent = message
+      })
+      .catch(() => {
+        updateNote.textContent = "检查更新失败，请稍后重试"
+      })
+      .finally(() => {
+        updateButton.disabled = false
+        updateButton.textContent = "检查更新"
+      })
+  })
   const forgetButton = createElement<HTMLButtonElement>(document, "button", "link", "忘记授权")
   forgetButton.type = "button"
   forgetButton.dataset.action = "forget"
@@ -226,8 +254,8 @@ export function mountSyncPanel(options: SyncPanelOptions): SyncPanelHandle {
     const action = primary.dataset.intent as SyncPanelAction | undefined
     if (action) options.onAction(action)
   })
-  actions.append(forgetButton, closeButton, primary)
-  card.append(heading, versionLine, status, meta, progress, settings, actions)
+  actions.append(updateButton, forgetButton, closeButton, primary)
+  card.append(heading, versionLine, status, meta, updateNote, progress, settings, actions)
   root.append(capsule, card)
   shadow.append(root)
   document.body.append(host)

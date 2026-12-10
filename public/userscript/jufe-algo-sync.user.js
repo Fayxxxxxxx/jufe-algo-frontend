@@ -3,7 +3,7 @@
 // @name:zh-CN   JUFE Algo 同步插件
 // @name:en      JUFE Algo Sync Plugin
 // @namespace    https://47.98.117.254
-// @version      0.3.1
+// @version      0.3.2
 // @description  在当前洛谷或 QOJ 登录态下手动同步提交记录到 JUFE Algo
 // @match        https://www.luogu.com.cn/*
 // @match        https://luogu.com.cn/*
@@ -27,7 +27,7 @@
 
   // packages/userscript/src/config.ts
   var DEFAULT_API_ORIGIN = "https://47.98.117.254";
-  var USERSCRIPT_VERSION = "0.3.1";
+  var USERSCRIPT_VERSION = "0.3.2";
 
   // packages/userscript/src/protocol.ts
   var PLUGIN_PROTOCOL_VERSION = 1;
@@ -2169,7 +2169,7 @@
       document,
       "p",
       "version",
-      options.version ? "脚本版本 " + options.version : ""
+      options.version ? "脚本版本 v" + options.version : ""
     );
     const status = createElement(document, "p", "status");
     status.setAttribute("aria-live", "polite");
@@ -2198,7 +2198,28 @@
     });
     settingsLabel.append(autoSync);
     settings.append(settingsLabel);
+    const updateNote = createElement(document, "p", "meta");
+    updateNote.dataset.testid = "update-note";
+    updateNote.hidden = true;
     const actions = createElement(document, "div", "actions");
+    const updateButton = createElement(document, "button", "close", "检查更新");
+    updateButton.type = "button";
+    updateButton.dataset.action = "check-update";
+    updateButton.addEventListener("click", () => {
+      if (!options.onCheckUpdate || updateButton.disabled) return;
+      updateButton.disabled = true;
+      updateButton.textContent = "检查中…";
+      updateNote.hidden = false;
+      updateNote.textContent = "正在检查最新版本…";
+      void options.onCheckUpdate().then((message) => {
+        updateNote.textContent = message;
+      }).catch(() => {
+        updateNote.textContent = "检查更新失败，请稍后重试";
+      }).finally(() => {
+        updateButton.disabled = false;
+        updateButton.textContent = "检查更新";
+      });
+    });
     const forgetButton = createElement(document, "button", "link", "忘记授权");
     forgetButton.type = "button";
     forgetButton.dataset.action = "forget";
@@ -2214,8 +2235,8 @@
       const action = primary.dataset.intent;
       if (action) options.onAction(action);
     });
-    actions.append(forgetButton, closeButton, primary);
-    card.append(heading, versionLine, status, meta, progress, settings, actions);
+    actions.append(updateButton, forgetButton, closeButton, primary);
+    card.append(heading, versionLine, status, meta, updateNote, progress, settings, actions);
     root.append(capsule, card);
     shadow.append(root);
     document.body.append(host);
@@ -2283,6 +2304,33 @@
     };
     return handle;
   }
+
+  // packages/userscript/src/update.ts
+  var parseUserscriptMetaVersion = (meta) => {
+    const match = /@version\s+(\d+\.\d+\.\d+)\b/.exec(meta);
+    return match?.[1] ?? null;
+  };
+  var compareVersions = (left, right) => {
+    const a = left.split(".").map(Number);
+    const b = right.split(".").map(Number);
+    for (let index = 0; index < 3; index += 1) {
+      const diff = (a[index] ?? 0) - (b[index] ?? 0);
+      if (diff !== 0) return diff;
+    }
+    return 0;
+  };
+  var checkUserscriptUpdate = async (input) => {
+    const separator = input.metaUrl.includes("?") ? "&" : "?";
+    const metaUrl = input.metaUrl + separator + "t=" + (input.now?.() ?? Date.now());
+    const response = await input.fetchImpl(metaUrl, {
+      cache: "no-store",
+      headers: { Accept: "text/plain" }
+    });
+    if (!response.ok) throw new Error("检查更新失败，请稍后重试");
+    const latest = parseUserscriptMetaVersion(await response.text());
+    if (!latest) throw new Error("检查更新失败，请稍后重试");
+    return compareVersions(latest, input.currentVersion) > 0 ? { kind: "available", version: latest, downloadUrl: input.downloadUrl } : { kind: "latest", version: input.currentVersion };
+  };
 
   // packages/userscript/src/index.ts
   var STORAGE_KEYS = {
@@ -2542,13 +2590,32 @@
           break;
       }
     };
+    const checkUpdate = async () => {
+      try {
+        const result = await checkUserscriptUpdate({
+          currentVersion: USERSCRIPT_VERSION,
+          metaUrl: apiOrigin + "/userscript/jufe-algo-sync.meta.js",
+          downloadUrl: apiOrigin + "/userscript/jufe-algo-sync.user.js",
+          fetchImpl,
+          now: () => Date.now()
+        });
+        if (result.kind === "available") {
+          const opened = globalThis.open?.(result.downloadUrl, "_blank", "noopener");
+          return opened === null ? "发现新版本 v" + result.version + "，请允许弹窗后再检查" : "发现新版本 v" + result.version + "，已打开安装页";
+        }
+        return "当前已是最新版本 v" + result.version;
+      } catch {
+        return "检查更新失败，请稍后重试";
+      }
+    };
     const mount = input.mountPanel ?? mountSyncPanel;
     panel = mount({
       document,
       onAction: (action) => onAction(action),
       onAutoSyncChange: (hours) => store.set(STORAGE_KEYS.autoSyncHours, normalizeAutoSyncHours(hours)),
       autoSyncHours,
-      version: USERSCRIPT_VERSION
+      version: USERSCRIPT_VERSION,
+      onCheckUpdate: checkUpdate
     });
     render();
     if (currentToken() && shouldAutoSync({
