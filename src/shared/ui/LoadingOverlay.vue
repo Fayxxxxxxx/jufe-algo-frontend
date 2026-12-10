@@ -17,7 +17,7 @@ defineProps<{
   left: 0;
   width: 100%;
   height: 100%;
-  background-color: rgba(0, 0, 0, 0.08);
+  background-color: var(--overlay);
   display: flex;
   justify-content: center;
   align-items: center;

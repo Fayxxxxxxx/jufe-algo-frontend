@@ -82,6 +82,11 @@ html[data-theme="light"] {
   --focus-ring: 0 0 0 3px color-mix(in srgb, var(--accent) 24%, transparent);
   /* 抽屉 / 弹层遮罩（三套主题共用；不跟随文字色，深色主题下也不能变白） */
   --scrim: oklch(0% 0 0 / 0.4);
+  /* 同值 token：弹层遮罩 / 弹窗阴影 / 加载遮罩 / 危险按钮 hover 文字（A3 颜色收口，视觉不变） */
+  --scrim-mask: oklch(0% 0 0 / 0.42);
+  --shadow-modal: 0 16px 48px oklch(0% 0 0 / 0.18);
+  --overlay: rgba(0, 0, 0, 0.08);
+  --on-bad: #fff;
 
   /* OJ 平台品牌色（色点 / 去刷题菜单 / 平台明细） */
   --oj-atcoder: #6b7280;

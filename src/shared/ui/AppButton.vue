@@ -106,7 +106,7 @@ withDefaults(
 .app-button-danger:hover:not(:disabled) {
   border-color: var(--bad);
   background: var(--bad);
-  color: #fff;
+  color: var(--on-bad);
 }
 
 .app-button-ghost {

@@ -143,7 +143,7 @@ onBeforeUnmount(() => {
   position: fixed;
   inset: 0;
   z-index: 200;
-  background: oklch(0% 0 0 / 0.42);
+  background: var(--scrim-mask);
   display: flex;
   align-items: flex-start;
   justify-content: center;
@@ -156,7 +156,7 @@ onBeforeUnmount(() => {
   background: var(--card);
   border: 1px solid var(--line);
   border-radius: var(--r-card);
-  box-shadow: 0 16px 48px oklch(0% 0 0 / 0.18);
+  box-shadow: var(--shadow-modal);
   overflow: hidden;
 }
 

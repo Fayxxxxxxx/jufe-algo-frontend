@@ -149,7 +149,7 @@ onBeforeUnmount(() => {
   z-index: 180;
   display: flex;
   justify-content: flex-end;
-  background: oklch(0% 0 0 / 0.42);
+  background: var(--scrim-mask);
 }
 
 .drawer {
