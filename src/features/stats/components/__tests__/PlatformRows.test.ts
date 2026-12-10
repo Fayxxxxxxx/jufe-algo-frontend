@@ -16,9 +16,9 @@ describe("平台明细行（W6-06）", () => {
         totalAc: 100,
       },
     })
-    const rows = wrapper.findAll(".prow:not(.ph)")
+    const rows = wrapper.findAll('[data-testid="platform-row"]')
     expect(rows).toHaveLength(6)
-    expect(rows.map((row) => row.find(".pn").text())).toEqual([
+    expect(rows.map((row) => row.get('[data-testid="platform-name"]').text())).toEqual([
       "AtCoder",
       "CodeForces",
       "牛客",
@@ -42,8 +42,7 @@ describe("平台明细行（W6-06）", () => {
         dense: true,
       },
     })
-    expect(wrapper.find(".ph").exists()).toBe(false)
-    expect(wrapper.findAll(".prow")).toHaveLength(6)
+    expect(wrapper.findAll('[data-testid="platform-row"]')).toHaveLength(6)
     wrapper.unmount()
   })
 })

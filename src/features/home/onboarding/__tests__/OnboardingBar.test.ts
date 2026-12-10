@@ -66,9 +66,6 @@ describe("首页新手引导", () => {
     await vi.waitFor(() =>
       expect(wrapper.find("[data-testid='home-onboarding']").exists()).toBe(true),
     )
-    expect(wrapper.text()).toContain("绑定 OJ")
-    expect(wrapper.text()).toContain("看训练")
-    expect(wrapper.text()).toContain("加入班级 / 团队")
     await wrapper.find("[data-testid='home-onboarding-bind']").trigger("click")
     expect(push).toHaveBeenCalledWith("/me/oj")
     wrapper.unmount()

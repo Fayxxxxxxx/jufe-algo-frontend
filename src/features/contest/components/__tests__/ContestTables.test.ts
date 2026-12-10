@@ -23,13 +23,13 @@ describe("比赛列表（W6-06）", () => {
       props: { rows: contestsPage().items as unknown as Record<string, unknown>[] },
       global: { stubs },
     })
-    const rows = wrapper.findAll("tbody tr")
+    const rows = wrapper.findAll('[data-testid="data-row"]')
     expect(rows[0]!.text()).toContain("Codeforces Round 1900")
     expect(rows[0]!.text()).toContain("CodeForces")
     expect(rows[0]!.text()).toContain("已结束")
     expect(rows[0]!.text()).toContain("12")
 
-    const lcCells = rows[1]!.findAll("td").map((cell) => cell.text())
+    const lcCells = rows[1]!.findAll('[data-testid="data-cell"]').map((cell) => cell.text())
     expect(lcCells).toContain("力扣")
     // 官方名次、AC 题数两列都是「—」（不渲染成 0）
     const [rankCell, acCell] = lcCells.slice(-2)
@@ -42,7 +42,7 @@ describe("比赛列表（W6-06）", () => {
 
   it("空列表给空态；加载失败给错误条并可重试", async () => {
     const empty = mount(ContestTable, { props: { rows: [] }, global: { stubs } })
-    expect(empty.text()).toContain("没有匹配的比赛")
+    expect(empty.find('[data-testid="table-empty"]').exists()).toBe(true)
     empty.unmount()
 
     const failed = mount(ContestTable, {
@@ -50,8 +50,8 @@ describe("比赛列表（W6-06）", () => {
       global: { stubs },
     })
     expect(failed.text()).toContain("比赛服务暂时不可用")
-    const retry = failed.findAll("button").find((button) => button.text().includes("重试"))
-    await retry!.trigger("click")
+    const retry = failed.find('[data-testid="error-retry"]')
+    await retry.trigger("click")
     expect(failed.emitted("refresh")).toHaveLength(1)
     failed.unmount()
   })
@@ -94,7 +94,7 @@ describe("比赛赛历（W6-06）", () => {
     expect(wrapper.findAll("a")[0]!.attributes("href")).toBe("https://codeforces.com/contest/1901")
 
     const empty = mount(ContestCalendarTable, { props: { rows: [] } })
-    expect(empty.text()).toContain("区间内没有赛历")
+    expect(empty.find('[data-testid="table-empty"]').exists()).toBe(true)
     wrapper.unmount()
     empty.unmount()
   })
@@ -104,8 +104,8 @@ describe("比赛赛历（W6-06）", () => {
       props: { rows: [], errorText: "赛历服务不可用" },
     })
     expect(wrapper.text()).toContain("赛历服务不可用")
-    const retry = wrapper.findAll("button").find((button) => button.text().includes("重试"))
-    await retry!.trigger("click")
+    const retry = wrapper.find('[data-testid="error-retry"]')
+    await retry.trigger("click")
     expect(wrapper.emitted("refresh")).toHaveLength(1)
     wrapper.unmount()
   })

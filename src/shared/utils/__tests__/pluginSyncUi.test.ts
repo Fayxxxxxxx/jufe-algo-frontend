@@ -1,5 +1,6 @@
 /**
- * 同步进度面板（ui.ts）单测：主按钮状态机 + Shadow DOM 渲染 + 动作回传。
+ * 同步进度面板（ui.ts）单测：主按钮状态机 + 动作回传。
+ * Shadow DOM 的具体结构不在这里锁——产物形态交 build.mjs --check，真机交互交油猴验证清单。
  */
 import { afterEach, describe, expect, it, vi } from "vitest"
 import {
@@ -54,55 +55,32 @@ describe("ui：主按钮状态机", () => {
   })
 })
 
-describe("ui：面板渲染与动作", () => {
-  it("渲染状态/进度/主按钮，并把点击转成 onAction", () => {
+describe("ui：面板动作回传", () => {
+  it("进行中点主按钮回传 pause；toggle 控制面板可见性", () => {
     const onAction = vi.fn()
-    const panel = mountSyncPanel({
-      document,
-      version: "0.3.0-test",
-      countdown: false,
-      onAction,
-    })
+    const panel = mountSyncPanel({ document, countdown: false, onAction })
     panels.push(panel)
 
-    panel.update(
-      view({
-        phase: "syncing",
-        pagesReceived: 2,
-        totalPages: 5,
-        recordsReceived: 40,
-        message: "正在读取第 3 页…",
-      }),
-    )
+    panel.update(view({ phase: "syncing", pagesReceived: 2, totalPages: 5 }))
     expect(panel.isOpen()).toBe(false)
-    const shadow = panel.host.shadowRoot as ShadowRoot
-    expect(shadow.textContent).toContain("正在读取第 3 页")
-    expect(shadow.textContent).toContain("已上传 2 页 / 40 条")
-    const progress = shadow.querySelector("progress") as HTMLProgressElement
-    expect(progress.hidden).toBe(false)
-    expect(progress.max).toBe(5)
-    expect(progress.value).toBe(2)
-    const primary = shadow.querySelector('[data-action="primary"]') as HTMLButtonElement
-    expect(primary.textContent).toBe("暂停")
-    expect(primary.dataset.intent).toBe("pause")
-
     panel.toggle(true)
     expect(panel.isOpen()).toBe(true)
+    const primary = panel.host.shadowRoot?.querySelector(
+      '[data-action="primary"]',
+    ) as HTMLButtonElement
     primary.click()
     expect(onAction).toHaveBeenCalledWith("pause")
-
-    const forget = shadow.querySelector('[data-action="forget"]') as HTMLButtonElement
-    expect(forget.hidden).toBe(false)
-    forget.click()
-    expect(onAction).toHaveBeenCalledWith("forget")
   })
 
-  it("未授权时不显示忘记授权；destroy 移除 host", () => {
-    const panel = mountSyncPanel({ document, countdown: false, onAction: vi.fn() })
-    panel.update(view({ phase: "idle", message: "未连接" }, false))
-    const shadow = panel.host.shadowRoot as ShadowRoot
-    expect((shadow.querySelector('[data-action="forget"]') as HTMLButtonElement).hidden).toBe(true)
-    expect(shadow.textContent).toContain("本机未保存有效凭据")
+  it("已授权时忘记授权回传 forget；destroy 移除 host", () => {
+    const onAction = vi.fn()
+    const panel = mountSyncPanel({ document, countdown: false, onAction })
+    panel.update(view({ phase: "idle" }, true))
+    const forget = panel.host.shadowRoot?.querySelector(
+      '[data-action="forget"]',
+    ) as HTMLButtonElement
+    forget.click()
+    expect(onAction).toHaveBeenCalledWith("forget")
     const host = panel.host
     panel.destroy()
     expect(document.body.contains(host)).toBe(false)

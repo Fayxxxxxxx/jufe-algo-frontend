@@ -52,9 +52,9 @@ describe("首页近期比赛卡", () => {
   it("加载中显示加载态", async () => {
     server.use(http.get("/api/contests", () => HttpResponse.json(page([]))))
     const wrapper = mount(RecentContestsCard, { global: { stubs } })
-    expect(wrapper.text()).toContain("正在读取比赛记录")
+    expect(wrapper.find('[data-testid="loading-state"]').exists()).toBe(true)
     // 等请求落地再卸载，避免未完成的请求串到下一个用例的 handler
-    await vi.waitFor(() => expect(wrapper.text()).toContain("还没有比赛记录"))
+    await vi.waitFor(() => expect(wrapper.find('[data-testid="empty-state"]').exists()).toBe(true))
     wrapper.unmount()
   })
 
@@ -84,7 +84,7 @@ describe("首页近期比赛卡", () => {
   it("空态：还没有比赛记录 + 查看赛历跳 /contest-calendar", async () => {
     server.use(http.get("/api/contests", () => HttpResponse.json(page([]))))
     const wrapper = mount(RecentContestsCard, { global: { stubs } })
-    await vi.waitFor(() => expect(wrapper.text()).toContain("还没有比赛记录"))
+    await vi.waitFor(() => expect(wrapper.find('[data-testid="empty-state"]').exists()).toBe(true))
     const calendar = wrapper.find("[data-testid='home-contests-calendar']")
     expect(calendar.exists()).toBe(true)
     await calendar.trigger("click")
@@ -103,8 +103,8 @@ describe("首页近期比赛卡", () => {
     )
     const wrapper = mount(RecentContestsCard, { global: { stubs } })
     await vi.waitFor(() => expect(wrapper.text()).toContain("比赛服务暂时不可用"))
-    const retry = wrapper.findAll("button").find((button) => button.text().includes("重试"))
-    await retry!.trigger("click")
+    const retry = wrapper.find('[data-testid="error-retry"]')
+    await retry.trigger("click")
     await vi.waitFor(() => expect(wrapper.text()).toContain("恢复后的比赛"))
     expect(calls).toBe(2)
     wrapper.unmount()

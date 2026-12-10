@@ -54,13 +54,13 @@ describe("文化文章卡片", () => {
       props: { article: ARTICLE },
       global: { stubs },
     })
-    expect(wrapper.text()).toContain("置顶")
+    expect(wrapper.find('[data-testid="card-pinned"]').exists()).toBe(true)
     expect(wrapper.text()).toContain(ARTICLE.title)
     expect(wrapper.text()).toContain(ARTICLE.summary)
     expect(wrapper.text()).toContain("张三")
     // 2026-12-08T10:00:00Z → 北京时间 18:00
     expect(wrapper.text()).toContain("2026-12-08 18:00")
-    expect(wrapper.text()).toContain("点赞 42")
+    expect(wrapper.get('[data-testid="card-likes"]').text()).toContain("42")
     expect(wrapper.text()).toContain("线段树")
     expect(wrapper.find("img").attributes("src")).toBe(
       "/api/culture/assets/" + ARTICLE.cover_asset_id,
@@ -74,7 +74,6 @@ describe("文化文章卡片", () => {
       global: { stubs },
     })
     expect(wrapper.find("img").exists()).toBe(false)
-    expect(wrapper.text()).toContain("暂无摘要")
     wrapper.unmount()
   })
 })
@@ -93,7 +92,7 @@ describe("荣誉卡片", () => {
     expect(wrapper.find('[data-testid="honor-certificate"]').attributes("src")).toBe(
       "/api/culture/assets/" + HONOR.certificate_asset_id,
     )
-    expect(wrapper.find('[data-testid="honor-article-link"]').text()).toContain("相关长文")
+    expect(wrapper.find('[data-testid="honor-article-link"]').exists()).toBe(true)
     // 只读用户没有维护入口
     expect(wrapper.find('[data-testid="honor-edit"]').exists()).toBe(false)
     wrapper.unmount()

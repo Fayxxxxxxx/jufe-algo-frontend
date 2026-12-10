@@ -39,9 +39,9 @@ describe("首页公告卡", () => {
   it("加载中显示加载态", async () => {
     server.use(http.get("/api/bulletins", () => HttpResponse.json(page([]))))
     const wrapper = mount(AnnouncementsCard, { global: { stubs } })
-    expect(wrapper.text()).toContain("正在读取公告")
+    expect(wrapper.find('[data-testid="loading-state"]').exists()).toBe(true)
     // 等请求落地再卸载，避免未完成的请求串到下一个用例的 handler
-    await vi.waitFor(() => expect(wrapper.text()).toContain("还没有公告"))
+    await vi.waitFor(() => expect(wrapper.find('[data-testid="empty-state"]').exists()).toBe(true))
     wrapper.unmount()
   })
 
@@ -72,7 +72,7 @@ describe("首页公告卡", () => {
   it("空态：还没有公告", async () => {
     server.use(http.get("/api/bulletins", () => HttpResponse.json(page([]))))
     const wrapper = mount(AnnouncementsCard, { global: { stubs } })
-    await vi.waitFor(() => expect(wrapper.text()).toContain("还没有公告"))
+    await vi.waitFor(() => expect(wrapper.find('[data-testid="empty-state"]').exists()).toBe(true))
     expect(wrapper.find("[data-testid='home-announcements-list']").exists()).toBe(false)
     wrapper.unmount()
   })
@@ -88,8 +88,8 @@ describe("首页公告卡", () => {
     )
     const wrapper = mount(AnnouncementsCard, { global: { stubs } })
     await vi.waitFor(() => expect(wrapper.text()).toContain("公告服务暂时不可用"))
-    const retry = wrapper.findAll("button").find((button) => button.text().includes("重试"))
-    await retry!.trigger("click")
+    const retry = wrapper.find('[data-testid="error-retry"]')
+    await retry.trigger("click")
     await vi.waitFor(() => expect(wrapper.text()).toContain("恢复后的公告"))
     expect(calls).toBe(2)
     wrapper.unmount()

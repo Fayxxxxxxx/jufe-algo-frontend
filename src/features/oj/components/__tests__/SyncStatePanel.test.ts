@@ -72,7 +72,7 @@ describe("同步状态面板", () => {
   it("加载中/读取失败分别渲染占位与重试", async () => {
     const loading = mountPanel({ state: null, loading: true })
     await nextTick()
-    expect(document.body.textContent).toContain("正在读取同步状态")
+    expect(document.querySelector('[data-testid="loading-state"]')).toBeTruthy()
     loading.unmount()
 
     const wrapper = mountPanel({ state: null, loading: false, errorText: "同步状态服务不可用" })

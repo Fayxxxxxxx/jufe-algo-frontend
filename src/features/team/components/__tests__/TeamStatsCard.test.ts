@@ -17,15 +17,15 @@ const mountCard = (props: Record<string, unknown>) =>
 describe("团队统计卡五态（W4-11）", () => {
   it("加载态：显示读取提示", () => {
     const wrapper = mountCard({ loading: true, error: "", statistics: null })
-    expect(wrapper.text()).toContain("正在读取团队统计")
+    expect(wrapper.find('[data-testid="loading-state"]').exists()).toBe(true)
     wrapper.unmount()
   })
 
   it("错误态：展示错误文案并可重试", async () => {
     const wrapper = mountCard({ loading: false, error: "统计接口超时", statistics: null })
-    expect(wrapper.text()).toContain("团队统计加载失败")
+    expect(wrapper.find('[data-testid="error-state"]').exists()).toBe(true)
     expect(wrapper.text()).toContain("统计接口超时")
-    const retry = wrapper.findAll("button").find((button) => button.text().includes("重试"))
+    const retry = wrapper.find('[data-testid="error-retry"]')
     expect(retry).toBeTruthy()
     await retry!.trigger("click")
     expect(wrapper.emitted("retry")).toBeTruthy()
@@ -34,7 +34,7 @@ describe("团队统计卡五态（W4-11）", () => {
 
   it("空态：无统计快照时给原因与动作位", () => {
     const wrapper = mountCard({ loading: false, error: "", statistics: null })
-    expect(wrapper.text()).toContain("暂无团队统计")
+    expect(wrapper.find('[data-testid="empty-state"]').exists()).toBe(true)
     wrapper.unmount()
   })
 

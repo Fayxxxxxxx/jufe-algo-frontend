@@ -12,13 +12,13 @@ describe("排行榜表格（W6-06）", () => {
     const wrapper = mount(RankingTable, {
       props: { rows: rankingsPage().items as unknown as Record<string, unknown>[] },
     })
-    const rows = wrapper.findAll("tbody tr")
+    const rows = wrapper.findAll('[data-testid="data-row"]')
     expect(rows[0]!.text()).toContain("张三")
     expect(rows[0]!.text()).toContain("2202 班")
     expect(rows[0]!.text()).toContain("队 A")
     expect(rows[0]!.text()).toContain("420")
 
-    const li = rows[1]!.findAll("td").map((cell) => cell.text())
+    const li = rows[1]!.findAll('[data-testid="data-cell"]').map((cell) => cell.text())
     // 李四没有团队、没有周增量、没有最近提交
     expect(li).toContain("—")
     expect(li).not.toContain("0")

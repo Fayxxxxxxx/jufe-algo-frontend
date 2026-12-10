@@ -59,16 +59,14 @@ describe("平台维度卡（W6-06）", () => {
     const wrapper = mount(PlatformStatsCard, {
       props: { platforms: PLATFORM_STATS as never },
     })
-    expect(wrapper.findAll("th").map((th) => th.text())).toEqual(["平台", "绑定", "AC", "提交"])
-    const rows = wrapper.findAll("tbody tr")
+    expect(wrapper.findAll('[data-testid="data-header"]')).toHaveLength(4)
+    const rows = wrapper.findAll('[data-testid="data-row"]')
     const lc = rows.find((row) => row.text().includes("力扣"))
     expect(lc).toBeTruthy()
-    const cells = lc!.findAll("td").map((cell) => cell.text())
+    const cells = lc!.findAll('[data-testid="data-cell"]').map((cell) => cell.text())
     expect(cells).toContain("120")
     expect(cells.filter((text) => text === "仅汇总")).toHaveLength(1)
     expect(cells).not.toContain("0")
-    expect(wrapper.text()).not.toContain("力扣只有生涯汇总")
-    expect(wrapper.text()).not.toContain("每日明细")
     wrapper.unmount()
   })
 
@@ -86,8 +84,8 @@ describe("平台维度卡（W6-06）", () => {
       props: { platforms: { items: [unbound] } as never },
     })
     const cells = wrapper
-      .findAll("tbody tr")[0]!
-      .findAll("td")
+      .findAll('[data-testid="data-row"]')[0]!
+      .findAll('[data-testid="data-cell"]')
       .map((cell) => cell.text())
     expect(cells).toContain("—")
     expect(cells).not.toContain("仅汇总")

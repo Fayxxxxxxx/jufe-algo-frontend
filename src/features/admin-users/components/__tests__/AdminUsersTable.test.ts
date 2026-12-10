@@ -18,7 +18,7 @@ describe("后台用户表格（W6-06）", () => {
     expect(wrapper.text()).toContain("正常")
     expect(wrapper.text()).toContain("2202 班")
 
-    const headers = wrapper.findAll("th").map((th) => th.text())
+    const headers = wrapper.findAll('[data-testid="data-header"]').map((th) => th.text())
     expect(headers.join("|")).not.toContain("学号")
     expect(headers.join("|")).not.toContain("邮箱")
     // fixture 里 student_id 有值，但 UI 不应把它渲染出来
@@ -49,11 +49,11 @@ describe("后台用户表格（W6-06）", () => {
 
   it("空数据显示空态；加载失败时点重试派发 refresh", async () => {
     const empty = mountTable({ rows: [] })
-    expect(empty.text()).toContain("没有匹配的用户")
+    expect(empty.find('[data-testid="table-empty"]').exists()).toBe(true)
 
     const failed = mountTable({ rows: [], error: "只有管理员可以查看用户列表。" })
     expect(failed.text()).toContain("只有管理员可以查看用户列表")
-    const retry = failed.findAll("button").find((button) => button.text().includes("重试"))
+    const retry = failed.find('[data-testid="error-retry"]')
     await retry!.trigger("click")
     expect(failed.emitted("refresh")).toHaveLength(1)
   })

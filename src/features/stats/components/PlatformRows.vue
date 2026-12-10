@@ -7,9 +7,9 @@
       <span class="pv">AC</span>
       <span class="pv">提交</span>
     </div>
-    <div v-for="row in rows" :key="row.platform" class="prow">
+    <div v-for="row in rows" :key="row.platform" class="prow" data-testid="platform-row">
       <i class="pdot" :data-platform="row.platform"></i>
-      <span class="pn" :title="row.label">{{ row.label }}</span>
+      <span class="pn" :title="row.label" data-testid="platform-name">{{ row.label }}</span>
       <span class="pb"><b :style="barStyle(row.ac)"></b></span>
       <span class="pv">{{ formatCount(row.ac) }}</span>
       <span class="pv">{{ formatCount(row.submit) }}</span>

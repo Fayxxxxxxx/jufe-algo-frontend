@@ -77,7 +77,7 @@ describe("首页仪表盘卡", () => {
     const { handler } = useStatistics(() => ({ periodAc: 3, careerAc: 420 }))
     server.use(handler)
     const wrapper = mount(DashboardCard)
-    expect(wrapper.text()).toContain("正在读取仪表盘")
+    expect(wrapper.find('[data-testid="loading-state"]').exists()).toBe(true)
     // 等请求落地再卸载，避免未完成的请求串到下一个用例的 handler
     await vi.waitFor(() =>
       expect(wrapper.find("[data-testid='dashboard-today-ac']").exists()).toBe(true),
@@ -138,7 +138,7 @@ describe("首页仪表盘卡", () => {
     )
     const wrapper = mount(DashboardCard)
     await vi.waitFor(() => expect(wrapper.text()).toContain("统计服务暂时不可用"))
-    const retry = wrapper.findAll("button").find((button) => button.text().includes("重试"))
+    const retry = wrapper.find('[data-testid="error-retry"]')
     expect(retry).toBeTruthy()
     await retry!.trigger("click")
     await vi.waitFor(() =>
@@ -153,7 +153,7 @@ describe("首页仪表盘卡", () => {
     const { handler } = useStatistics(() => ({ periodAc: 0, careerAc: 0, periodSubmits: 0 }))
     server.use(handler)
     const wrapper = mount(DashboardCard)
-    await vi.waitFor(() => expect(wrapper.text()).toContain("还没有刷题数据"))
+    await vi.waitFor(() => expect(wrapper.find('[data-testid="empty-state"]').exists()).toBe(true))
     expect(wrapper.find("[data-testid='home-dashboard-metrics']").exists()).toBe(false)
     wrapper.unmount()
   })
