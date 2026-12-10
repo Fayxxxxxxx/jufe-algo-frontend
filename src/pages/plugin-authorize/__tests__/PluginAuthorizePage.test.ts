@@ -1,5 +1,6 @@
 /**
- * W3e-02：插件授权页（成功 / 失败 / 校验 / 权限 4 类 + 不假设插件已装）。
+ * W3e-02：插件授权页（弹窗精简态 / 手动兜底 / 领取成功 / 失败 / 权限）。
+ * 只锁行为：是否存在手动兜底、领取码是否展示/隐藏，不锁 DOM 结构与文案措辞。
  */
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { mount } from "@vue/test-utils"
@@ -34,28 +35,43 @@ const mountPage = () =>
     },
   })
 
-/** 让页面进入正常上下文（window.opener 为真 = 由插件弹窗打开） */
-const enterPopupContext = async (): Promise<void> => {
-  Object.defineProperty(window, "opener", { value: {}, configurable: true })
-  const wrapper = mountPage()
-  const continueButton = document.querySelector('[data-testid="context-continue"]')
-  if (continueButton) {
-    ;(continueButton as HTMLButtonElement).click()
-  }
-  await vi.waitFor(() => {
-    const created = document.querySelector('[data-testid="auth-create"]')
-    expect(created).toBeTruthy()
-  })
-  void wrapper
+const setOpener = (value: unknown): void => {
+  Object.defineProperty(window, "opener", { value, configurable: true })
 }
+
+const waitForSelector = async (selector: string): Promise<Element> => {
+  let found: Element | null = null
+  await vi.waitFor(() => {
+    found = document.querySelector(selector)
+    expect(found).toBeTruthy()
+  })
+  return found!
+}
+
+const clickAuthCreate = async (): Promise<void> => {
+  const button = await waitForSelector('[data-testid="auth-create"]')
+  ;(button as HTMLButtonElement).click()
+}
+
+const activeGrantList = () => ({
+  items: [
+    ...PLUGIN_AUTHORIZATIONS.items,
+    {
+      ...PLUGIN_AUTHORIZATIONS.items[0],
+      id: PLUGIN_GRANT.id,
+      platform: "LUOGU",
+      status: "ACTIVE",
+    },
+  ],
+})
 
 describe("插件授权页（W3e-02）", () => {
   beforeEach(() => {
     setActivePinia(createPinia())
-    Object.defineProperty(window, "opener", { value: {}, configurable: true })
+    setOpener({ postMessage: vi.fn() })
   })
 
-  it("成功：发起授权后展示 authorization_url + 一次性 claim_code", async () => {
+  it("插件弹窗：发起后进入等待态，默认不展示领取码；手动兜底可展开", async () => {
     server.use(
       http.get("/api/plugin-authorizations", () => HttpResponse.json(PLUGIN_AUTHORIZATIONS)),
       http.post("/api/plugin-authorizations", () =>
@@ -63,29 +79,49 @@ describe("插件授权页（W3e-02）", () => {
       ),
     )
     const wrapper = mountPage()
-    await vi.waitFor(() =>
-      expect(document.querySelector('[data-testid="auth-create"]')).toBeTruthy(),
-    )
-    ;(document.querySelector('[data-testid="auth-create"]') as HTMLButtonElement).click()
-    await vi.waitFor(() =>
-      expect(document.querySelector('[data-testid="grant-code"]')).toBeTruthy(),
-    )
+    await clickAuthCreate()
+    await waitForSelector('[data-testid="plugin-waiting"]')
+
+    expect(document.querySelector('[data-testid="grant-code"]')).toBeNull()
+    expect(document.body.textContent ?? "").not.toContain("本页不假设插件已安装")
+
+    const toggle = await waitForSelector('[data-testid="fallback-toggle"]')
+    ;(toggle as HTMLButtonElement).click()
+    await waitForSelector('[data-testid="grant-code"]')
     const code = document.querySelector('[data-testid="grant-code"]') as HTMLInputElement
-    const url = document.querySelector('[data-testid="grant-url"]') as HTMLInputElement
     expect(code.value).toBe(PLUGIN_GRANT.claim_code)
-    expect(url.value).toBe(PLUGIN_GRANT.authorization_url)
-    expect(document.body.textContent ?? "").toContain("只显示这一次")
     wrapper.unmount()
   })
 
-  it("不假设插件已装：页面显式说明需在插件里完成，并提供脚本地址", async () => {
+  it("非弹窗：不阻断，发起后直接展示手动兜底卡", async () => {
+    setOpener(null)
     server.use(
       http.get("/api/plugin-authorizations", () => HttpResponse.json(PLUGIN_AUTHORIZATIONS)),
+      http.post("/api/plugin-authorizations", () =>
+        HttpResponse.json(PLUGIN_GRANT, { status: 201 }),
+      ),
     )
     const wrapper = mountPage()
-    await vi.waitFor(() => expect(document.body.textContent ?? "").toContain("插件授权"))
-    expect(document.querySelector('[data-testid="no-assumption"]')).toBeTruthy()
-    expect(document.body.textContent ?? "").toContain("jufe-algo-sync.user.js")
+    await clickAuthCreate()
+    await waitForSelector('[data-testid="grant-code"]')
+    expect(document.querySelector('[data-testid="fallback-tips"]')).toBeTruthy()
+    expect(document.querySelector('[data-testid="context-blocked"]')).toBeNull()
+    expect(document.querySelector('[data-testid="plugin-waiting"]')).toBeNull()
+    wrapper.unmount()
+  })
+
+  it("成功：插件领取后显示已生效，领取码与兜底卡都消失", async () => {
+    server.use(
+      http.get("/api/plugin-authorizations", () => HttpResponse.json(activeGrantList())),
+      http.post("/api/plugin-authorizations", () =>
+        HttpResponse.json(PLUGIN_GRANT, { status: 201 }),
+      ),
+    )
+    const wrapper = mountPage()
+    await clickAuthCreate()
+    await waitForSelector('[data-testid="plugin-active"]')
+    expect(document.querySelector('[data-testid="grant-code"]')).toBeNull()
+    expect(document.querySelector('[data-testid="fallback-tips"]')).toBeNull()
     wrapper.unmount()
   })
 
@@ -97,10 +133,7 @@ describe("插件授权页（W3e-02）", () => {
       ),
     )
     const wrapper = mountPage()
-    await vi.waitFor(() =>
-      expect(document.querySelector('[data-testid="auth-create"]')).toBeTruthy(),
-    )
-    ;(document.querySelector('[data-testid="auth-create"]') as HTMLButtonElement).click()
+    await clickAuthCreate()
     await vi.waitFor(() =>
       expect(document.body.textContent ?? "").toContain("该平台已有生效中的授权"),
     )
@@ -131,30 +164,11 @@ describe("插件授权页（W3e-02）", () => {
       }),
     )
     const wrapper = mountPage()
-    await vi.waitFor(() =>
-      expect(document.querySelector('[data-testid="revoke-auth"]')).toBeTruthy(),
-    )
-    ;(document.querySelector('[data-testid="revoke-auth"]') as HTMLButtonElement).click()
-    await vi.waitFor(() =>
-      expect(document.querySelector('[data-testid="confirm-ok"]')).toBeTruthy(),
-    )
-    ;(document.querySelector('[data-testid="confirm-ok"]') as HTMLButtonElement).click()
+    const revoke = await waitForSelector('[data-testid="revoke-auth"]')
+    ;(revoke as HTMLButtonElement).click()
+    const confirm = await waitForSelector('[data-testid="confirm-ok"]')
+    ;(confirm as HTMLButtonElement).click()
     await vi.waitFor(() => expect(deletes).toBe(1))
     wrapper.unmount()
-  })
-
-  it("校验：非弹窗上下文时阻断并给出说明（不静默继续）", async () => {
-    Object.defineProperty(window, "opener", { value: null, configurable: true })
-    server.use(
-      http.get("/api/plugin-authorizations", () => HttpResponse.json(PLUGIN_AUTHORIZATIONS)),
-    )
-    const wrapper = mountPage()
-    await vi.waitFor(() =>
-      expect(document.body.textContent ?? "").toContain("请从浏览器插件打开本页"),
-    )
-    expect(document.querySelector('[data-testid="context-blocked"]')).toBeTruthy()
-    expect(document.querySelector('[data-testid="auth-create"]')).toBeNull()
-    wrapper.unmount()
-    void enterPopupContext
   })
 })

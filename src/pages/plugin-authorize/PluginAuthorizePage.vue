@@ -8,45 +8,63 @@
     <template v-else>
       <PageHeader :crumbs="crumbs" />
 
-      <!-- 非弹窗上下文阻断（IA P03：脚本 window.open 打开此页） -->
-      <section v-if="blocked" class="card" data-testid="context-blocked">
+      <PluginAuthorizePanel :create-handler="createAuthorization" @created="onCreated" />
+
+      <section v-if="pluginContext" class="card" data-testid="plugin-status">
         <div class="card-b">
-          <h3 class="blocked-t">请从浏览器插件打开本页</h3>
-          <p class="blocked-p">
-            授权流程需要由插件发起（脚本会 window.open 本页并在你确认后回传一次性
-            code）。直接访问本页拿到的授权码无法被插件领取。
+          <p v-if="claimed" class="status-ok" data-testid="plugin-active">
+            已生效：插件已完成领取，可以关闭本页。
           </p>
-          <p class="blocked-p">
-            如果你确认是在插件弹窗里打开的，可以继续（部分浏览器会屏蔽 window.opener）。
+          <template v-else-if="grant">
+            <p class="blocked-t" data-testid="plugin-waiting">已发起授权，等待插件确认…</p>
+            <p class="blocked-p">请回到浏览器插件面板完成确认；成功后本页会显示「已生效」。</p>
+            <p v-if="grantWarning" class="warn" data-testid="grant-warning">{{ grantWarning }}</p>
+            <AppButton
+              v-if="!manualFallback"
+              size="sm"
+              data-testid="fallback-toggle"
+              @click="manualFallback = true"
+            >
+              插件没反应？手动兜底
+            </AppButton>
+            <p v-else class="blocked-p" data-testid="fallback-open">
+              已展开手动兜底：把下面的领取码粘贴到插件面板（仅兜底用）。
+            </p>
+          </template>
+          <p v-else class="blocked-p" data-testid="plugin-idle">
+            在插件面板点「连接」会打开本页；点上方「发起授权」后回到插件确认。
           </p>
-          <AppButton size="sm" data-testid="context-continue" @click="forceContinue = true">
-            仍要继续
-          </AppButton>
         </div>
       </section>
 
-      <template v-else>
-        <PluginAuthorizePanel :create-handler="createAuthorization" @created="onCreated" />
-        <PluginGrantPanel :grant="grant" :warning="grantWarning" @dismiss="dismissGrant" />
+      <p v-if="!pluginContext && !grant" class="fallback-hint" data-testid="manual-context">
+        当前不是从插件弹窗打开：发起后需要手动复制领取码到插件面板。
+      </p>
 
-        <PluginAuthorizationList
-          :rows="authorizationRows"
-          :loading="authLoading"
-          :error-text="authError"
-          @reload="loadAuthorizations"
-          @revoke="revokeAuthorization"
-        />
+      <PluginGrantPanel
+        v-if="showGrantFallback"
+        :grant="grant"
+        :warning="grantWarning"
+        @dismiss="onDismissFallback"
+      />
 
-        <section class="card">
-          <div class="card-b tips-block">
-            <p class="tips">
-              还没有安装插件？脚本地址
-              <a href="/userscript/jufe-algo-sync.user.js">/userscript/jufe-algo-sync.user.js</a>
-              （用 Tampermonkey 打开安装）。授权撤销后插件会立即停止同步。
-            </p>
-          </div>
-        </section>
-      </template>
+      <section v-if="showGrantFallback" class="card" data-testid="fallback-tips">
+        <div class="card-b tips-block">
+          <p class="tips">
+            插件没反应时，才需要手动把上面的领取码粘贴到插件面板。还没有安装插件？脚本地址
+            <a href="/userscript/jufe-algo-sync.user.js">/userscript/jufe-algo-sync.user.js</a>
+            （用 Tampermonkey 打开安装）。授权撤销后插件会立即停止同步。
+          </p>
+        </div>
+      </section>
+
+      <PluginAuthorizationList
+        :rows="authorizationRows"
+        :loading="authLoading"
+        :error-text="authError"
+        @reload="loadAuthorizations()"
+        @revoke="revokeAuthorization"
+      />
     </template>
 
     <ConfirmDialog
@@ -66,11 +84,11 @@
 /**
  * 插件授权页（W3e-02，P03 /plugin/authorize）。
  *
- * IA 要求「非弹窗上下文则阻断」：该页正常由插件脚本 window.open 打开，
- * 直接在地址栏访问拿到的 claim_code 插件领不到。这里给阻断说明 +
- * 显式「仍要继续」出口（部分浏览器/嵌入式环境拿不到 window.opener）。
+ * 由插件弹窗打开时（opener 存在）：发起授权后只显示「等待插件确认」，
+ * 成功后显示「已生效」；领取码/授权链接收进「插件没反应？手动兜底」。
+ * 只有非弹窗、拿不到 opener 或超时未领取，才默认展开手动兜底卡。
  */
-import { computed, ref, watch } from "vue"
+import { computed, onMounted, onUnmounted, ref } from "vue"
 import {
   PluginAuthorizationList,
   PluginAuthorizePanel,
@@ -96,16 +114,23 @@ const {
   create: createAuthorization,
   dismissGrant,
   revoke,
+  isClaimed,
 } = usePluginAuthorizations()
 
-/** 是否由插件弹窗打开（拿不到 opener 时按「非弹窗」处理，再给显式出口） */
-const isPopupContext = (): boolean => {
-  if (typeof window === "undefined") return false
-  return Boolean(window.opener)
-}
+/** 是否由插件弹窗打开：opener 存在且可 postMessage（拿不到时按「非弹窗」走手动兜底）。 */
+const opener = typeof window !== "undefined" ? window.opener : null
+const pluginContext = Boolean(
+  opener && typeof (opener as { postMessage?: unknown }).postMessage === "function",
+)
 
-const forceContinue = ref(false)
-const blocked = computed(() => !forceContinue.value && !isPopupContext())
+/** 手动兜底卡是否展开：非弹窗默认展开，插件上下文默认收起、超时后自动展开。 */
+const manualFallback = ref(!pluginContext)
+const claimed = ref(false)
+
+const showGrantFallback = computed(
+  () =>
+    Boolean(grant.value) && !claimed.value && (manualFallback.value || Boolean(grantWarning.value)),
+)
 
 const authorizationRows = computed(() => items.value as unknown as Record<string, unknown>[])
 
@@ -114,8 +139,55 @@ const revoking = ref(false)
 
 const revokeMessage = "撤销后该插件会立即无法同步，需要重新授权才能继续。"
 
+let pollTimer: ReturnType<typeof setInterval> | null = null
+let fallbackTimer: ReturnType<typeof setTimeout> | null = null
+
+const stopTimers = (): void => {
+  if (pollTimer !== null) {
+    clearInterval(pollTimer)
+    pollTimer = null
+  }
+  if (fallbackTimer !== null) {
+    clearTimeout(fallbackTimer)
+    fallbackTimer = null
+  }
+}
+
+const markClaimed = (): void => {
+  claimed.value = true
+  manualFallback.value = false
+  stopTimers()
+}
+
+/** 轮询列表，确认插件是否已经领取；领取后隐藏领取码。 */
+const refreshClaim = async (): Promise<void> => {
+  const id = grant.value?.id
+  if (!id || claimed.value) return
+  await loadAuthorizations(true)
+  if (isClaimed(id)) markClaimed()
+}
+
 const onCreated = (): void => {
-  void loadAuthorizations()
+  stopTimers()
+  const id = grant.value?.id
+  if (!id) return
+  if (isClaimed(id)) {
+    markClaimed()
+    return
+  }
+  pollTimer = setInterval(() => {
+    void refreshClaim()
+  }, 2000)
+  // 插件迟迟没领取：自动展开手动兜底（仍可随时点按钮展开）。
+  fallbackTimer = setTimeout(() => {
+    if (!claimed.value) manualFallback.value = true
+  }, 12_000)
+}
+
+const onDismissFallback = (): void => {
+  stopTimers()
+  claimed.value = false
+  dismissGrant()
 }
 
 const revokeAuthorization = (auth: { id: string }): void => {
@@ -135,16 +207,11 @@ const confirmRevoke = async (): Promise<void> => {
   toast.success("已撤销该授权")
 }
 
-// 被阻断时不请求私有接口（避免无意义的 401/403 噪音），确认继续后再加载。
-// immediate 已在 setup 阶段按当前 blocked 值加载一次；不要在 onMounted 里再调一次
-// （那会变成同一页面两次 GET /api/plugin-authorizations）。
-watch(
-  () => blocked.value,
-  (isBlocked) => {
-    if (!isBlocked) void loadAuthorizations()
-  },
-  { immediate: true },
-)
+onMounted(() => {
+  void loadAuthorizations()
+})
+
+onUnmounted(stopTimers)
 </script>
 
 <style scoped>
@@ -177,6 +244,22 @@ watch(
   font-size: 13px;
   color: var(--ink-2);
   line-height: 1.6;
+}
+.status-ok {
+  margin: 0;
+  font-size: 14px;
+  font-weight: var(--fw-medium);
+  color: var(--ink);
+}
+.warn {
+  margin: 0;
+  font-size: 12px;
+  color: var(--warn);
+}
+.fallback-hint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--ink-3);
 }
 .tips-block {
   padding: 12px 16px;

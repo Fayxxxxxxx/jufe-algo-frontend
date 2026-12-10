@@ -7,10 +7,6 @@
     <div class="card-b">
       <ErrorState v-if="errorText" title="发起授权失败" :message="errorText" @retry="submit" />
 
-      <p class="tips" data-testid="no-assumption">
-        本页不会自动检测你是否安装插件：请先确认浏览器已安装 JUFE Algo 同步脚本，再进行授权。
-      </p>
-
       <label class="fld">
         <span>平台</span>
         <select v-model="platform" :disabled="busy" data-testid="auth-platform">

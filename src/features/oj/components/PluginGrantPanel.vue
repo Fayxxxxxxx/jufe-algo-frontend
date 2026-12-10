@@ -32,10 +32,6 @@
       </label>
 
       <p class="tips">领取码 {{ expiresText }}。若已过期，请撤销后重新发起。</p>
-      <p class="tips" data-testid="plugin-not-assumed">
-        本页不假设插件已安装：若还没有插件，请先到「插件安装说明」按步骤安装。
-      </p>
-
       <div class="acts">
         <AppButton size="sm" @click="copy(grant.claim_code)">复制领取码</AppButton>
         <AppButton size="sm" @click="copy(grant.authorization_url)">复制授权链接</AppButton>

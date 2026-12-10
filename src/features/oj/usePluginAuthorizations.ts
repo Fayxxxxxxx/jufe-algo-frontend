@@ -6,7 +6,7 @@
  * - 领取以 claim-code 轮询为主通道，所以页面要轮询「列表里是否已 ACTIVE」；
  * - PKCE verifier 由授权页生成，只能交给**打开本页的插件窗口**（洛谷/QOJ opener）：
  *   targetOrigin 必须是 pluginSync 的 opener 白名单，用本站 origin 会被浏览器静默丢弃（I-172）；
- * - 不假设插件已安装：文案一律「请在浏览器插件里完成」，并提供安装说明入口。
+ * - 从插件弹窗进入时（opener 存在）以「等待插件确认」为主路径；拿不到 opener/超时才走手动兜底。
  */
 import { computed, ref } from "vue"
 import {
@@ -89,11 +89,11 @@ export const usePluginAuthorizations = () => {
   const activeItems = computed(() => items.value.filter((item) => item.status === "ACTIVE"))
   const pendingItems = computed(() => items.value.filter((item) => item.status === "PENDING"))
 
-  const load = async (): Promise<void> => {
-    loading.value = true
+  const load = async (silent = false): Promise<void> => {
+    if (!silent) loading.value = true
     errorText.value = ""
     const result = await listPluginAuthorizations()
-    loading.value = false
+    if (!silent) loading.value = false
     if (result.problem) {
       items.value = []
       if (result.problem.status === 403) forbidden.value = true
