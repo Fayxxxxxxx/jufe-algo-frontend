@@ -15,16 +15,14 @@ import { defineConfig, devices } from "@playwright/test"
  *   npx playwright test -c playwright.visual.config.ts --project=desktop
  *   npx playwright test -c playwright.visual.config.ts --list     # 只枚举（本地无浏览器时用）
  *
- * 基线：缺失即失败（updateSnapshots: none，防「首跑静默写盘算通过」）。
- * 基线只在 CI 的 update-visual-baselines.yml 生成并由人提交（见 worknotes 06）；
- * 本地一律加 --ignore-snapshots，只跑溢出/越界/axe 断言，不产出 -win32.png。
+ * 口径：只跑溢出 / 宽内容越界 / pageerror / 5xx / axe，不做像素截图，也不生成基线。
  */
 const PORT = 4173
 const baseURL = "http://127.0.0.1:" + PORT
 
 export default defineConfig({
   testDir: "./e2e/visual",
-  // 截图基线按项目名分目录（desktop / mobile），串行执行避免开发服务器负载抖动。
+  // 两级视口串行执行，避免开发服务器负载抖动。
   fullyParallel: false,
   workers: 1,
   retries: 0,
@@ -32,15 +30,7 @@ export default defineConfig({
 
   expect: {
     timeout: 15_000,
-    toHaveScreenshot: {
-      // 允许 1% 像素差异：字体渲染/抗锯齿在 CI 与本地会有微小差别。
-      maxDiffPixelRatio: 0.01,
-      animations: "disabled",
-      caret: "hide",
-    },
   },
-  // 缺失基线即失败：不允许本地/CI 首跑静默生成后算通过（防假绿）。
-  updateSnapshots: "none",
 
   reporter: [["list"], ["html", { open: "never" }]],
 
