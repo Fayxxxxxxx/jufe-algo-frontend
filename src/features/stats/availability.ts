@@ -62,7 +62,7 @@ export const availabilityNote = (
 ): string => {
   const labels = excludedPlatformLabels(availability, labelOf)
   if (!labels.length) return ""
-  return labels.join("、") + "仅生涯汇总，时间窗与每日明细不含这些平台。"
+  return labels.join("、") + "仅生涯汇总，今日/本周与每日明细不含这些平台。"
 }
 
 /**

@@ -90,7 +90,7 @@ const excludedNote = computed(() => {
   if (!platforms.length) return ""
   return (
     platforms.map((platform) => platformLabelOf(platform)).join("、") +
-    " 没有时间窗明细，今日 / 本周 AC 不含这些平台。"
+    " 没有逐日明细，今日 / 本周 AC 不含这些平台。"
   )
 })
 

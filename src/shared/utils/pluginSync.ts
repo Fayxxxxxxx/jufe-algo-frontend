@@ -286,7 +286,7 @@ export const parsePluginAuthorizeQuery = (
     return parseFailure(
       state,
       PLUGIN_ERROR_CODES.invalidPkceChallenge,
-      "授权请求的 PKCE 校验参数不合法（需要 S256 + 43 位 code_challenge），请更新插件后重试。",
+      "授权请求的校验参数不合法，请更新插件后重试。",
     )
   }
 

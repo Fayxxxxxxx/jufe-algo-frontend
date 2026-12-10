@@ -42,7 +42,7 @@
             <p class="tips">
               还没有安装插件？脚本地址
               <a href="/userscript/jufe-algo-sync.user.js">/userscript/jufe-algo-sync.user.js</a>
-              （用 Tampermonkey 打开安装）。授权撤销后插件同步接口会立即拒绝（fail-closed）。
+              （用 Tampermonkey 打开安装）。授权撤销后插件会立即停止同步。
             </p>
           </div>
         </section>
@@ -112,7 +112,7 @@ const authorizationRows = computed(() => items.value as unknown as Record<string
 const pendingRevoke = ref<string | null>(null)
 const revoking = ref(false)
 
-const revokeMessage = "撤销后该插件会立即无法同步（fail-closed），需要重新授权才能继续。"
+const revokeMessage = "撤销后该插件会立即无法同步，需要重新授权才能继续。"
 
 const onCreated = (): void => {
   void loadAuthorizations()

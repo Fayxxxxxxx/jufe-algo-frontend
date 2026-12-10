@@ -1,5 +1,5 @@
 <template>
-  <nav v-if="hasPrev || hasNext" class="cursor-pager" aria-label="游标分页">
+  <nav v-if="hasPrev || hasNext" class="cursor-pager" aria-label="分页">
     <AppButton
       size="sm"
       data-testid="cursor-prev"
@@ -15,7 +15,7 @@
       @click="$emit('next')"
       >下一页</AppButton
     >
-    <span class="tips">游标分页：不显示总页数</span>
+    <span class="tips">分页：不显示总页数</span>
   </nav>
 </template>
 

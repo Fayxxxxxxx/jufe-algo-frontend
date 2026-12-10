@@ -8,7 +8,7 @@ import CursorPager from "@/shared/ui/CursorPager.vue"
 describe("CursorPager（W6-06）", () => {
   it("没有上一页也没有下一页时整个控件不渲染", () => {
     const wrapper = mount(CursorPager, { props: { hasPrev: false, hasNext: false, depth: 1 } })
-    expect(wrapper.find("nav[aria-label='游标分页']").exists()).toBe(false)
+    expect(wrapper.find("nav[aria-label='分页']").exists()).toBe(false)
     expect(wrapper.text()).toBe("")
   })
 
@@ -18,7 +18,7 @@ describe("CursorPager（W6-06）", () => {
     expect(prev?.attributes("disabled")).toBeDefined()
     expect(next?.attributes("disabled")).toBeUndefined()
     expect(wrapper.text()).toContain("第 1 页")
-    expect(wrapper.text()).toContain("游标分页：不显示总页数")
+    expect(wrapper.text()).toContain("分页：不显示总页数")
     await next!.trigger("click")
     expect(wrapper.emitted("next")).toHaveLength(1)
     expect(wrapper.emitted("prev")).toBeUndefined()

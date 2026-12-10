@@ -97,7 +97,7 @@ describe("排行榜页", () => {
     )
     const wrapper = mountPage()
     await vi.waitFor(() => expect(wrapper.text()).toContain("张三"))
-    const buttons = wrapper.findAll("nav[aria-label='游标分页'] button")
+    const buttons = wrapper.findAll("nav[aria-label='分页'] button")
     expect(buttons.length).toBe(2)
     // 第一页：上一页禁用
     expect(buttons[0]!.attributes("disabled")).toBeDefined()
@@ -120,9 +120,9 @@ describe("排行榜页", () => {
     )
     const wrapper = mountPage()
     await vi.waitFor(() => expect(wrapper.text()).toContain("张三"))
-    const buttons = wrapper.findAll("nav[aria-label='游标分页'] button")
+    const buttons = wrapper.findAll("nav[aria-label='分页'] button")
     await buttons[1]!.trigger("click")
-    await vi.waitFor(() => expect(document.body.textContent ?? "").toContain("翻页游标已失效"))
+    await vi.waitFor(() => expect(document.body.textContent ?? "").toContain("翻页位置已失效"))
     expect(document.querySelector('[data-testid="cursor-error"]')).toBeTruthy()
     // 重试按钮存在且能回到第一页
     ;(document.querySelector('[data-testid="cursor-retry"]') as HTMLButtonElement).click()

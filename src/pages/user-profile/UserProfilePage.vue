@@ -37,7 +37,7 @@
         <section class="card" data-testid="user-profile-card">
           <div class="card-h">
             <div class="card-t">资料</div>
-            <div class="card-s">公开字段按 08 §0.1：不展示邮箱与 OJ 账号名</div>
+            <div class="card-s">公开资料不展示邮箱与 OJ 账号名</div>
           </div>
           <div class="card-b">
             <dl class="kv">

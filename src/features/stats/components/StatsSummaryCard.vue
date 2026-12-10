@@ -1,7 +1,7 @@
 <template>
   <section class="card" data-testid="stats-summary">
     <div class="card-h">
-      <div class="card-t">刷题战报</div>
+      <div class="card-t">刷题总览</div>
       <div class="card-s">{{ periodLabel }} · 数据来自统计服务</div>
     </div>
     <div class="card-b">
@@ -49,7 +49,7 @@
       <EmptyState
         v-else
         title="还没有统计数据"
-        description="绑定 OJ 账号并同步一次后这里会出现战报"
+        description="绑定 OJ 账号并同步一次后这里会出现统计数据"
         icon="inbox"
       />
     </div>

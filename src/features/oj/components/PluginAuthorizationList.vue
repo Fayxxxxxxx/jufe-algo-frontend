@@ -2,7 +2,7 @@
   <section class="card">
     <div class="card-h">
       <div class="card-t">已授权插件</div>
-      <div class="card-s">插件同步需要授权；撤销后插件立即失效（fail-closed 401）</div>
+      <div class="card-s">插件同步需要授权；撤销后插件立即失效。</div>
     </div>
     <div class="card-b">
       <ErrorState

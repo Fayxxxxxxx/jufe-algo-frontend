@@ -122,7 +122,7 @@ export const usePluginAuthorizations = () => {
       verifier = pair.verifier
     } catch {
       granting.value = false
-      grantError.value = "当前浏览器环境不支持 PKCE（需要 WebCrypto），请更换浏览器后重试。"
+      grantError.value = "当前浏览器版本过旧，无法完成授权，请更换浏览器后重试。"
       return grantError.value
     }
     const result = await createPluginAuthorization(platform, challenge)

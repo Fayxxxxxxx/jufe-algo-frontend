@@ -135,7 +135,9 @@ describe("插件授权页（W3e-02）", () => {
       expect(document.querySelector('[data-testid="revoke-auth"]')).toBeTruthy(),
     )
     ;(document.querySelector('[data-testid="revoke-auth"]') as HTMLButtonElement).click()
-    await vi.waitFor(() => expect(document.body.textContent ?? "").toContain("fail-closed"))
+    await vi.waitFor(() =>
+      expect(document.querySelector('[data-testid="confirm-ok"]')).toBeTruthy(),
+    )
     ;(document.querySelector('[data-testid="confirm-ok"]') as HTMLButtonElement).click()
     await vi.waitFor(() => expect(deletes).toBe(1))
     wrapper.unmount()

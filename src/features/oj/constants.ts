@@ -51,7 +51,7 @@ export const PLATFORM_META: PlatformMeta[] = [
     label: "力扣",
     needsPlugin: false,
     serverSync: true,
-    note: "仅支持中国站 leetcode.cn（国际站 leetcode.com 不支持）。只有生涯汇总，时间窗与每日明细不含力扣。",
+    note: "仅支持中国站 leetcode.cn（国际站 leetcode.com 不支持）。只有生涯汇总，今日/本周与每日明细不含力扣。",
     usernamePlaceholder: "leetcode.cn 用户名",
   },
   {

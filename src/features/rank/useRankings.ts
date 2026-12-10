@@ -104,7 +104,7 @@ export const useRankings = () => {
       if (cursor && isInvalidCursorProblem(result.problem)) {
         cursorError.value = true
         trail.value = trailReset()
-        errorText.value = "翻页游标已失效（榜单可能已刷新），已回到第一页，请重试。"
+        errorText.value = "翻页位置已失效（榜单可能已刷新），已回到第一页，请重试。"
       }
       return
     }

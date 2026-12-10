@@ -139,7 +139,7 @@ export const validateTaskDraft = (draft: TaskDraft): TaskDraftValidation => {
     const span = new Date(due).getTime() - new Date(start).getTime()
     if (span <= 0) fieldErrors.dueAt = "截止时间必须晚于开始时间"
     else if (span > TASK_LIMITS.spanDays * DAY_MS) {
-      fieldErrors.dueAt = "时间窗跨度不能超过 " + String(TASK_LIMITS.spanDays) + " 天"
+      fieldErrors.dueAt = "起止时间跨度不能超过 " + String(TASK_LIMITS.spanDays) + " 天"
     }
   }
 

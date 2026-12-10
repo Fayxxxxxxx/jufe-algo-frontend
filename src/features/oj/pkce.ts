@@ -28,7 +28,7 @@ export const createCodeVerifier = (): string => {
   const cryptoApi = globalThis.crypto
   if (!cryptoApi?.getRandomValues) {
     // 理论上不会走到：浏览器与 Node18+ 都有 WebCrypto。
-    throw new Error("当前环境缺少 crypto.getRandomValues，无法生成 PKCE verifier")
+    throw new Error("当前环境缺少 crypto.getRandomValues，无法生成授权校验参数")
   }
   cryptoApi.getRandomValues(bytes)
   return base64Url(bytes)
@@ -38,7 +38,7 @@ export const createCodeVerifier = (): string => {
 export const createCodeChallenge = async (verifier: string): Promise<string> => {
   const cryptoApi = globalThis.crypto
   if (!cryptoApi?.subtle) {
-    throw new Error("当前环境缺少 crypto.subtle，无法计算 PKCE challenge")
+    throw new Error("当前环境缺少 crypto.subtle，无法计算授权校验值")
   }
   const data = new TextEncoder().encode(verifier)
   const digest = await cryptoApi.subtle.digest("SHA-256", data)

@@ -334,7 +334,7 @@ describe("P10 我的提交 /me/submissions", () => {
 })
 
 describe("P09 插件安装说明 /userscript", () => {
-  it("三步照着做：商店链接 / 脚本下载 / 回本站授权，且不再出现版本与协议细节", () => {
+  it("三步照着做：商店链接 / 脚本下载 / 回本站授权", () => {
     const wrapper = mountPage(UserscriptHelpPage)
     const text = wrapper.text()
     expect(wrapper.find('[data-testid="userscript-steps"]').exists()).toBe(true)
@@ -358,26 +358,7 @@ describe("P09 插件安装说明 /userscript", () => {
     expect(download.attributes("href")).toBe("/userscript/jufe-algo-sync.user.js")
     expect(wrapper.find('[data-testid="userscript-oj-link"]').attributes("href")).toBe("/me/oj")
 
-    // 发布说明书内容（版本 / 协议 / 域名表 / PKCE / GM 存储 / claim code / 状态码 / 文档编号）全部下线
-    for (const removed of [
-      "0.3.0",
-      "0.1.5",
-      "0.2.0",
-      "插件协议版本",
-      "PKCE",
-      "claim",
-      "GM 存储",
-      "API 基址",
-      "426",
-      "401",
-      "429",
-      "§",
-      "luogu.com.cn",
-      "qoj.ac",
-      "47.98",
-    ]) {
-      expect(text, "页面不应再出现：" + removed).not.toContain(removed)
-    }
+    // 版本号/协议/域名/状态码等禁用词已并入 student-copy 门禁（全站学生可见文案），这里不再重复。
     wrapper.unmount()
   })
 

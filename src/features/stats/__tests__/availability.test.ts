@@ -78,7 +78,7 @@ describe("力扣「无流水」→「仅汇总」（不能渲染成 0）", () =>
     const note = availabilityNote(USER_STATISTICS.availability, labelOf)
     expect(note).toContain("力扣")
     expect(note).toContain("仅生涯汇总")
-    expect(note).toContain("时间窗与每日明细不含")
+    expect(note).toContain("今日/本周与每日明细不含")
 
     // 没有排除平台时不硬塞提示
     expect(
