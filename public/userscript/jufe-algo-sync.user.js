@@ -3,7 +3,7 @@
 // @name:zh-CN   JUFE Algo 同步插件
 // @name:en      JUFE Algo Sync Plugin
 // @namespace    https://47.98.117.254
-// @version      0.3.0
+// @version      0.3.1
 // @description  在当前洛谷或 QOJ 登录态下手动同步提交记录到 JUFE Algo
 // @match        https://www.luogu.com.cn/*
 // @match        https://luogu.com.cn/*
@@ -27,7 +27,7 @@
 
   // packages/userscript/src/config.ts
   var DEFAULT_API_ORIGIN = "https://47.98.117.254";
-  var USERSCRIPT_VERSION = "0.3.0";
+  var USERSCRIPT_VERSION = "0.3.1";
 
   // packages/userscript/src/protocol.ts
   var PLUGIN_PROTOCOL_VERSION = 1;
@@ -1373,8 +1373,29 @@
     if (!uid) throw new OjPageError("LOGIN_REQUIRED", "请先在洛谷登录后再同步。");
     return uid;
   }
+  function readLuoguUidCookie(cookie) {
+    const value = cookie.split(";").map((part) => part.trim()).find((part) => part.startsWith("_uid="))?.slice(5);
+    return value && /^[1-9][0-9]*$/.test(value) ? value : void 0;
+  }
+  function currentPageLuoguUid(html) {
+    if (!html) return void 0;
+    try {
+      return parseLuoguCurrentUid(html);
+    } catch {
+      return void 0;
+    }
+  }
+  function isLuoguLoginContext(context) {
+    const data = asRecord2(context.data);
+    const error = asRecord2(data?.error);
+    const errorData = asRecord2(data?.errorData) ?? asRecord2(error?.errorData);
+    return data?.needLogin === 1 || error?.needLogin === 1 || errorData?.needLogin === 1 || error?.errorType === "LuoguWeb\\Spilopelia\\Exception\\UserUnloginException";
+  }
   function parseLuoguRecordPage(html, options) {
     const context = extractLuoguContext(html);
+    if (isLuoguLoginContext(context)) {
+      throw new OjPageError("LOGIN_REQUIRED", "请先在洛谷登录后再同步。");
+    }
     const data = asRecord2(context.data);
     const currentData = asRecord2(context.currentData);
     const container = asRecord2(currentData?.records) ?? asRecord2(data?.records);
@@ -1651,12 +1672,22 @@
   }
   async function discoverOjAccount(input) {
     const base = assertOjOrigin(input.platform, input.origin);
-    const url = input.platform === "LUOGU" ? base + "/" : base + "/submissions";
-    const response = await input.fetchPage(url);
+    if (input.platform === "LUOGU") {
+      const fromPage = currentPageLuoguUid(input.currentPageHtml);
+      if (fromPage) return fromPage;
+      const fromCookie = readLuoguUidCookie(input.cookie ?? "");
+      if (fromCookie) return fromCookie;
+      const response2 = await input.fetchPage(base + "/");
+      if (response2.status < 200 || response2.status >= 300) {
+        throw new OjPageError("PAGE_UNAVAILABLE", "OJ 页面暂时无法访问，请稍后重试。");
+      }
+      return parseLuoguCurrentUid(response2.text);
+    }
+    const response = await input.fetchPage(base + "/submissions");
     if (response.status < 200 || response.status >= 300) {
       throw new OjPageError("PAGE_UNAVAILABLE", "OJ 页面暂时无法访问，请稍后重试。");
     }
-    return input.platform === "LUOGU" ? parseLuoguCurrentUid(response.text) : parseQojCurrentUsername(response.text);
+    return parseQojCurrentUsername(response.text);
   }
 
   // packages/userscript/src/sync.ts
@@ -2418,7 +2449,13 @@
         if (reason) progress = { ...progress, message: reason };
         const origin = PLATFORM_ORIGIN[platform];
         const fetchPage = createBrowserOjFetcher(gm);
-        const account = await discoverOjAccount({ platform, origin, fetchPage });
+        const account = await discoverOjAccount({
+          platform,
+          origin,
+          fetchPage,
+          currentPageHtml: document.documentElement.outerHTML,
+          cookie: document.cookie
+        });
         const source = createOjPageSource({ platform, account, origin, fetchPage });
         const result = await runSync({
           client,

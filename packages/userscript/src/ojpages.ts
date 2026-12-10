@@ -176,6 +176,29 @@ export function parseLuoguCurrentUid(html: string): string {
   return uid
 }
 
+/**
+ * 从 Cookie 读洛谷 UID（`_uid=` 必须是正整数）；没有/非法返回 undefined。
+ * 当前页 HTML 解析失败时兜底（与 GoAlgo 0.2.11 的 readLuoguUidCookie 同口径）。
+ */
+export function readLuoguUidCookie(cookie: string): string | undefined {
+  const value = cookie
+    .split(";")
+    .map((part) => part.trim())
+    .find((part) => part.startsWith("_uid="))
+    ?.slice(5)
+  return value && /^[1-9][0-9]*$/.test(value) ? value : undefined
+}
+
+/** 当前页 HTML 能解析出 UID 就用；解析失败（未登录/结构变化）交给 cookie/首页兜底。 */
+function currentPageLuoguUid(html: string | undefined): string | undefined {
+  if (!html) return undefined
+  try {
+    return parseLuoguCurrentUid(html)
+  } catch {
+    return undefined
+  }
+}
+
 /** 记录页解析结果（remoteCount/perPage 用于 start 与进度）。 */
 export interface OjRecordPage {
   remoteCount: number
@@ -185,12 +208,28 @@ export interface OjRecordPage {
   checkpoint?: string
 }
 
+/** 洛谷上下文显式「需要登录」标记（GoAlgo isLoginContext 同款）。 */
+function isLuoguLoginContext(context: Record<string, unknown>): boolean {
+  const data = asRecord(context.data)
+  const error = asRecord(data?.error)
+  const errorData = asRecord(data?.errorData) ?? asRecord(error?.errorData)
+  return (
+    data?.needLogin === 1 ||
+    error?.needLogin === 1 ||
+    errorData?.needLogin === 1 ||
+    error?.errorType === "LuoguWeb\\Spilopelia\\Exception\\UserUnloginException"
+  )
+}
+
 /** 解析洛谷 /record/list 页面（失败一律 LAYOUT_CHANGED，不做静默丢弃）。 */
 export function parseLuoguRecordPage(
   html: string,
   options: { expectedUid: string; page: number },
 ): OjRecordPage {
   const context = extractLuoguContext(html)
+  if (isLuoguLoginContext(context)) {
+    throw new OjPageError("LOGIN_REQUIRED", "请先在洛谷登录后再同步。")
+  }
   const data = asRecord(context.data)
   const currentData = asRecord(context.currentData)
   const container = asRecord(currentData?.records) ?? asRecord(data?.records)
@@ -540,14 +579,27 @@ export async function discoverOjAccount(input: {
   platform: PluginPlatform
   origin: string
   fetchPage: OjPageFetcher
+  /** 当前页面 HTML（洛谷优先从这里解析登录 UID，避免 fetch 首页拿不到登录态）。 */
+  currentPageHtml?: string
+  /** 当前页面 Cookie（洛谷 `_uid` 兜底）。 */
+  cookie?: string
 }): Promise<string> {
   const base = assertOjOrigin(input.platform, input.origin)
-  const url = input.platform === "LUOGU" ? base + "/" : base + "/submissions"
-  const response = await input.fetchPage(url)
+  if (input.platform === "LUOGU") {
+    // 顺序与 GoAlgo 0.2.11 一致：当前页 HTML → _uid Cookie → 才 fetch 首页。
+    const fromPage = currentPageLuoguUid(input.currentPageHtml)
+    if (fromPage) return fromPage
+    const fromCookie = readLuoguUidCookie(input.cookie ?? "")
+    if (fromCookie) return fromCookie
+    const response = await input.fetchPage(base + "/")
+    if (response.status < 200 || response.status >= 300) {
+      throw new OjPageError("PAGE_UNAVAILABLE", "OJ 页面暂时无法访问，请稍后重试。")
+    }
+    return parseLuoguCurrentUid(response.text)
+  }
+  const response = await input.fetchPage(base + "/submissions")
   if (response.status < 200 || response.status >= 300) {
     throw new OjPageError("PAGE_UNAVAILABLE", "OJ 页面暂时无法访问，请稍后重试。")
   }
-  return input.platform === "LUOGU"
-    ? parseLuoguCurrentUid(response.text)
-    : parseQojCurrentUsername(response.text)
+  return parseQojCurrentUsername(response.text)
 }

@@ -12,6 +12,7 @@ import {
   parseQojCurrentUsername,
   parseQojRecordPage,
   qojTimeToIso,
+  readLuoguUidCookie,
 } from "../../../../packages/userscript/src/ojpages"
 
 const UID = "123456"
@@ -122,6 +123,33 @@ describe("ojpages：洛谷解析", () => {
     expect(() => parseLuoguCurrentUid("<title>登录 - 洛谷</title>")).toThrow(OjPageError)
     expect(() => parseLuoguCurrentUid("<html>no context</html>")).toThrow(OjPageError)
   })
+
+  it("Cookie 兜底：_uid 必须是正整数，缺失/非法返回 undefined", () => {
+    expect(readLuoguUidCookie("a=1; _uid=123456; b=2")).toBe(UID)
+    expect(readLuoguUidCookie("_uid=0")).toBeUndefined()
+    expect(readLuoguUidCookie("_uid=abc")).toBeUndefined()
+    expect(readLuoguUidCookie("foo=bar")).toBeUndefined()
+  })
+
+  it("记录页返回 needLogin / UserUnloginException 时抛 LOGIN_REQUIRED（不当布局变化）", () => {
+    const contexts = [
+      { data: { needLogin: 1 } },
+      { data: { error: { errorType: "LuoguWeb\\Spilopelia\\Exception\\UserUnloginException" } } },
+    ]
+    for (const context of contexts) {
+      const html =
+        '<script>window._feInjection = JSON.parse(decodeURIComponent("' +
+        encodeURIComponent(JSON.stringify(context)) +
+        '"));</script>'
+      let error: unknown
+      try {
+        parseLuoguRecordPage(html, { expectedUid: UID, page: 1 })
+      } catch (value) {
+        error = value
+      }
+      expect((error as OjPageError).code).toBe("LOGIN_REQUIRED")
+    }
+  })
 })
 
 describe("ojpages：QOJ 解析", () => {
@@ -206,5 +234,46 @@ describe("ojpages：数据源与 URL 安全", () => {
     await expect(
       discoverOjAccount({ platform: "QOJ", origin: "https://qoj.ac", fetchPage: fetcher }),
     ).resolves.toBe("alice")
+  })
+
+  it("discoverOjAccount：洛谷优先用当前页 HTML / _uid Cookie，不 fetch 首页", async () => {
+    const fetcher = vi.fn(async (url: string) => ({ url, status: 200, text: "" }))
+    await expect(
+      discoverOjAccount({
+        platform: "LUOGU",
+        origin: "https://www.luogu.com.cn",
+        fetchPage: fetcher,
+        currentPageHtml: luoguHtml([], 20, 0),
+      }),
+    ).resolves.toBe(UID)
+    expect(fetcher).not.toHaveBeenCalled()
+
+    await expect(
+      discoverOjAccount({
+        platform: "LUOGU",
+        origin: "https://www.luogu.com.cn",
+        fetchPage: fetcher,
+        currentPageHtml: "<html>no context</html>",
+        cookie: "_uid=" + UID,
+      }),
+    ).resolves.toBe(UID)
+    expect(fetcher).not.toHaveBeenCalled()
+  })
+
+  it("discoverOjAccount：当前页与 Cookie 都没有时才 fetch 首页兜底", async () => {
+    const fetcher = vi.fn(async (url: string) => ({
+      url,
+      status: 200,
+      text: luoguHtml([], 20, 0),
+    }))
+    await expect(
+      discoverOjAccount({
+        platform: "LUOGU",
+        origin: "https://www.luogu.com.cn",
+        fetchPage: fetcher,
+      }),
+    ).resolves.toBe(UID)
+    expect(fetcher).toHaveBeenCalledTimes(1)
+    expect(fetcher).toHaveBeenCalledWith("https://www.luogu.com.cn/")
   })
 })

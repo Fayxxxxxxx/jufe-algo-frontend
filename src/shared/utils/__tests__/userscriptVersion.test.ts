@@ -48,10 +48,11 @@ describe("userscript 产物", () => {
     }
   })
 
-  it("凭据只进 GM 存储；不写 localStorage / Cookie", () => {
+  it("凭据只进 GM 存储；不写 localStorage / Cookie（只读 _uid）", () => {
     expect(USER_JS).toContain('"jufe-algo.')
     expect(USER_JS).toMatch(/GM_(?:get|set|delete)Value/)
     expect(USER_JS).not.toMatch(/localStorage\s*\.\s*(?:get|set|remove)Item/)
-    expect(USER_JS).not.toContain("document.cookie")
+    expect(USER_JS).toContain("document.cookie")
+    expect(USER_JS).not.toMatch(/document\s*\.\s*cookie\s*=/)
   })
 })

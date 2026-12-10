@@ -9,15 +9,15 @@
 
 ## 版本与最低支持
 
-| 项                     | 值                                                           | 说明                                                                                                                |
-| ---------------------- | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
-| 当前脚本版本           | `0.3.0`（`package.json` 的 `version`，单一配置源）           | banner 的 `@version` 与 `client_version` 同源                                                                       |
-| 插件协议版本           | `1`（`X-Plugin-Protocol-Version`）                           | 服务端版本闸门不匹配时返回 426/兼容                                                                                 |
-| **最低支持的脚本版本** | **`0.2.0`**                                                  | `0.1.5`（`public/userscript` 的 oracle 产物）只对接旧 GET 端点，**新协议下无法授权**；升级提示由 426 与面板文案兜底 |
-| 支持的平台             | 洛谷（`www.luogu.com.cn` / `luogu.com.cn`）、QOJ（`qoj.ac`） | `@match` 与 OJ origin 白名单一致                                                                                    |
+| 项                     | 值                                                           | 说明                                                                           |
+| ---------------------- | ------------------------------------------------------------ | ------------------------------------------------------------------------------ |
+| 当前脚本版本           | `0.3.1`（`package.json` 的 `version`，单一配置源）           | banner 的 `@version` 与 `client_version` 同源                                  |
+| 插件协议版本           | `1`（`X-Plugin-Protocol-Version`）                           | 服务端版本闸门不匹配时返回 426/兼容                                            |
+| **最低支持的脚本版本** | **`0.2.0`**                                                  | 更低版本只对接旧 GET 端点，**新协议下无法授权**；升级提示由 426 与面板文案兜底 |
+| 支持的平台             | 洛谷（`www.luogu.com.cn` / `luogu.com.cn`）、QOJ（`qoj.ac`） | `@match` 与 OJ origin 白名单一致                                               |
 
-> `public/userscript/jufe-algo-sync.user.js` 是旧 0.1.5 的**行为 oracle**，默认构建
-> 绝不覆盖它；只有显式 `--release` 且版本号严格递增才会替换（见下文「发布」）。
+> `public/userscript/jufe-algo-sync.user.js` 由源码 `--release` 生成（当前 0.3.1）；默认构建
+> 绝不覆盖它，只有显式 `--release` 且版本号严格递增才会替换（见下文「发布」）。
 
 ## 目录
 
@@ -66,13 +66,13 @@ node packages/userscript/build.mjs --release
 
 ### 为什么默认不写 public
 
-`public/userscript/jufe-algo-sync.user.js`（`@version 0.1.5`）是 W0-08 源码考古后**唯一保留的
-行为 oracle**：旧脚本源码从未进过 git，只能拿产物当参照。在真实浏览器（洛谷 + QOJ）验通
-之前，默认构建一律留在 `packages/userscript/dist/`（该目录被根 `dist` 规则 gitignore）。
+`public/userscript/jufe-algo-sync.user.js` 现在由源码构建发布；早期 W0-08 源码考古留下的
+0.1.5 oracle 已被 0.3.1 产物替换。默认构建仍一律留在 `packages/userscript/dist/`（该目录被根 `dist` 规则 gitignore），
+只有 `--release` 才更新 public 产物。
 
 `--release` 才会覆盖 public 产物，并且有两道闸：
 
-1. 现有 public 产物必须仍是 IIFE + 带 `@version`（防止把 oracle 写坏后继续发版）；
+1. 现有 public 产物必须仍是 IIFE + 带 `@version`（防止把已发布产物写坏后继续发版）；
 2. `package.json` 的 version **必须大于** public 产物现有 `@version`（否则已安装用户不会收到更新）。
 
 ### 构建断言（`--check` 与真实构建都会跑）

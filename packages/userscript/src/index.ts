@@ -261,7 +261,13 @@ export async function startUserscript(
       if (reason) progress = { ...progress, message: reason }
       const origin = PLATFORM_ORIGIN[platform]
       const fetchPage = createBrowserOjFetcher(gm)
-      const account = await discoverOjAccount({ platform, origin, fetchPage })
+      const account = await discoverOjAccount({
+        platform,
+        origin,
+        fetchPage,
+        currentPageHtml: document.documentElement.outerHTML,
+        cookie: document.cookie,
+      })
       const source = createOjPageSource({ platform, account, origin, fetchPage })
       const result = await runSync({
         client,
