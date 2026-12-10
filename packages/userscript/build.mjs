@@ -141,26 +141,29 @@ const banner = [
 // ── 3) esbuild CLI → 临时文件（断言通过后才决定落到哪）─────────────────────
 mkdirSync(distDir, { recursive: true })
 tempCreated = true
+// esbuild 的 bin 有两种形态：npm 在 Windows 上装的是 `#!` JS shim（要用 node 执行），
+// 在 Linux 上装的是原生 ELF（必须直接执行，交给 node 会按 JS 解析而崩）。按文件头判断。
+const esbuildIsScript = readFileSync(esbuildBin).subarray(0, 2).toString() === "#!"
+const esbuildArgs = [
+  entry,
+  "--bundle",
+  "--format=iife",
+  "--platform=browser",
+  "--target=es2020",
+  "--charset=utf8",
+  "--legal-comments=none",
+  "--log-level=warning",
+  "--banner:js=" + banner,
+  "--define:__JUFE_API_ORIGIN__=" + JSON.stringify(apiOrigin),
+  "--define:__JUFE_USERSCRIPT_VERSION__=" + JSON.stringify(version),
+  "--outfile=" + tempPath,
+]
 try {
-  execFileSync(
-    process.execPath,
-    [
-      esbuildBin,
-      entry,
-      "--bundle",
-      "--format=iife",
-      "--platform=browser",
-      "--target=es2020",
-      "--charset=utf8",
-      "--legal-comments=none",
-      "--log-level=warning",
-      "--banner:js=" + banner,
-      "--define:__JUFE_API_ORIGIN__=" + JSON.stringify(apiOrigin),
-      "--define:__JUFE_USERSCRIPT_VERSION__=" + JSON.stringify(version),
-      "--outfile=" + tempPath,
-    ],
-    { stdio: "inherit" },
-  )
+  if (esbuildIsScript) {
+    execFileSync(process.execPath, [esbuildBin, ...esbuildArgs], { stdio: "inherit" })
+  } else {
+    execFileSync(esbuildBin, esbuildArgs, { stdio: "inherit" })
+  }
 } catch (error) {
   fail("esbuild 构建失败：" + (error instanceof Error ? error.message : String(error)))
 }
