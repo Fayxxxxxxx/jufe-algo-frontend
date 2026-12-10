@@ -23,7 +23,9 @@ describe("AppTable（W6-06）", () => {
         ],
       },
     })
-    const cells = wrapper.findAll("tbody tr").map((row) => row.findAll("td").map((c) => c.text()))
+    const cells = wrapper
+      .findAll('[data-testid="data-row"]')
+      .map((row) => row.findAll('[data-testid="data-cell"]').map((c) => c.text()))
     expect(cells[0]).toEqual(["—", "—"])
     expect(cells[1]?.[0]).toBe('{"solved":3}')
     expect(wrapper.text()).not.toContain("null")
@@ -35,12 +37,12 @@ describe("AppTable（W6-06）", () => {
       props: { columns: COLUMNS, rows: [{ name: "张三", ac: 100 }] },
       slots: {
         "cell-name": (params: { row: Record<string, unknown> }) =>
-          h("strong", { class: "custom-name" }, String(params.row.name) + "同学"),
+          h("strong", { "data-testid": "slot-name" }, String(params.row.name) + "同学"),
       },
     })
-    expect(wrapper.find("strong.custom-name").text()).toBe("张三同学")
+    expect(wrapper.get('[data-testid="slot-name"]').text()).toBe("张三同学")
     // 未提供插槽的列仍走默认格式化
-    expect(wrapper.findAll("tbody td")[1]?.text()).toBe("100")
+    expect(wrapper.findAll('[data-testid="data-cell"]')[1]?.text()).toBe("100")
   })
 
   it("error 态在表内显示错误条，点重试派发 retry（不是整页 Toast）", async () => {
@@ -64,7 +66,7 @@ describe("AppTable（W6-06）", () => {
 
     const empty = mount(AppTable, { props: { columns: COLUMNS, rows: [] } })
     expect(empty.text()).toContain("暂无数据")
-    expect(empty.findAll("tbody tr")).toHaveLength(1)
+    expect(empty.find('[data-testid="table-empty"]').exists()).toBe(true)
   })
 
   it("默认空态只给标题，不渲染动作区", () => {

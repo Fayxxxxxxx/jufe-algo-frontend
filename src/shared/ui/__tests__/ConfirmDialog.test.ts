@@ -64,7 +64,7 @@ describe("ConfirmDialog（W6-06）", () => {
     expect(cancel.disabled).toBe(true)
 
     ok.dispatchEvent(new MouseEvent("click", { bubbles: true }))
-    const mask = document.querySelector(".modal-mask") as HTMLElement
+    const mask = document.querySelector('[data-testid="modal-mask"]') as HTMLElement
     mask.dispatchEvent(new MouseEvent("click", { bubbles: true }))
     await nextTick()
     expect(wrapper.emitted("confirm")).toBeUndefined()

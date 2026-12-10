@@ -79,6 +79,9 @@ const buildRouter = () =>
     routes: [{ path: "/:pathMatch(.*)*", name: "Any", component: { template: "<div />" } }],
   })
 
+const navHrefs = (wrapper: ReturnType<typeof mountShell>): string[] =>
+  wrapper.findAll('[data-testid="sidebar-nav"] a').map((link) => link.attributes("href") ?? "")
+
 const mountShell = (router = buildRouter()) =>
   mount(App, {
     global: {
@@ -118,11 +121,11 @@ describe("壳导航与未读红点（W5）", () => {
     unreadState.total.value = 0
   })
 
-  it("未登录不启动轮询，也不渲染社区与内容分组", async () => {
+  it("未登录不启动轮询，导航只给访客入口", async () => {
     const wrapper = mountShell()
     await nextTick()
     expect(unreadState.start).not.toHaveBeenCalled()
-    expect(wrapper.text()).not.toContain("社区与内容")
+    expect(navHrefs(wrapper)).toEqual(["/login", "/register"])
     wrapper.unmount()
   })
 
@@ -165,25 +168,25 @@ describe("壳导航与未读红点（W5）", () => {
     signIn("STUDENT")
     const studentShell = mountShell()
     await nextTick()
-    expect(studentShell.text()).toContain("社区与内容")
-    expect(studentShell.text()).not.toContain("文化审核")
-    expect(studentShell.text()).not.toContain("运维与系统")
+    expect(navHrefs(studentShell)).toContain("/training")
+    expect(navHrefs(studentShell)).not.toContain("/culture/review")
+    expect(navHrefs(studentShell)).not.toContain("/dashboard")
     studentShell.unmount()
 
     setActivePinia(createPinia())
     signIn("TEACHER")
     const teacherShell = mountShell()
     await nextTick()
-    expect(teacherShell.text()).toContain("文化审核")
-    expect(teacherShell.text()).not.toContain("运维与系统")
+    expect(navHrefs(teacherShell)).toContain("/culture/review")
+    expect(navHrefs(teacherShell)).not.toContain("/dashboard")
     teacherShell.unmount()
 
     setActivePinia(createPinia())
     signIn("ADMIN")
     const adminShell = mountShell()
     await nextTick()
-    expect(adminShell.text()).toContain("运维与系统")
-    expect(adminShell.text()).toContain("后台首页")
+    expect(navHrefs(adminShell)).toContain("/dashboard")
+    expect(navHrefs(adminShell)).toContain("/dashboard/system")
     adminShell.unmount()
   })
 })
@@ -216,10 +219,10 @@ describe("壳：侧栏折叠（PR1）", () => {
     signIn()
     const wrapper = mountShell()
     await nextTick()
-    expect(wrapper.find('nav[aria-label="主导航"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="sidebar-nav"]').exists()).toBe(true)
 
     await wrapper.get('[data-testid="sidebar-collapse"]').trigger("click")
-    expect(wrapper.find('nav[aria-label="主导航"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="sidebar-nav"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="sidebar-brand"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="sidebar-logo"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="sidebar-toolbar"]').exists()).toBe(false)
@@ -228,7 +231,7 @@ describe("壳：侧栏折叠（PR1）", () => {
     expect(wrapper.find('[data-testid="sidebar-toolbar"]').exists()).toBe(true)
 
     await wrapper.get('[data-testid="sidebar-expand"]').trigger("click")
-    expect(wrapper.find('nav[aria-label="主导航"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="sidebar-nav"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="sidebar-logo"]').exists()).toBe(false)
     wrapper.unmount()
   })
@@ -248,7 +251,7 @@ describe("壳：侧栏折叠（PR1）", () => {
     await nextTick()
     await withUnread.get('[data-testid="sidebar-collapse"]').trigger("click")
     const dot = withUnread.get('[data-testid="sidebar-logo-dot"]')
-    expect(dot.attributes("title")).toContain("7 条未读")
+    expect(dot.attributes("data-count")).toBe("7")
     withUnread.unmount()
   })
 })
@@ -259,7 +262,7 @@ describe("壳：底部账号区（PR1）", () => {
     unreadState.total.value = 0
   })
 
-  it("头像 + 昵称 +「…」；菜单三项：我的资料 / 切换主题 / 退出登录", async () => {
+  it("头像 + 昵称 +「…」打开账号菜单（资料 / 主题 / 退出）", async () => {
     signIn()
     const wrapper = mountShell()
     await nextTick()
@@ -267,11 +270,10 @@ describe("壳：底部账号区（PR1）", () => {
     expect(wrapper.find('[data-testid="account-menu"]').exists()).toBe(false)
 
     await wrapper.get('[data-testid="account-trigger"]').trigger("click")
-    const menu = wrapper.get('[data-testid="account-menu"]')
-    expect(menu.text()).toContain("我的资料")
-    expect(menu.text()).toContain("切换主题")
-    expect(menu.text()).toContain("退出登录")
+    expect(wrapper.find('[data-testid="account-menu"]').exists()).toBe(true)
     expect(wrapper.get('[data-testid="account-profile"]').attributes("href")).toBe("/me/profile")
+    expect(wrapper.get('[data-testid="account-theme"]').exists()).toBe(true)
+    expect(wrapper.get('[data-testid="account-logout"]').exists()).toBe(true)
     wrapper.unmount()
   })
 
@@ -291,12 +293,12 @@ describe("壳：底部账号区（PR1）", () => {
     wrapper.unmount()
   })
 
-  it("游客也能切主题：菜单保留「登录 / 切换主题」", async () => {
+  it("游客也能切主题：菜单给登录入口与主题切换", async () => {
     const wrapper = mountShell()
     await nextTick()
     await wrapper.get('[data-testid="account-trigger"]').trigger("click")
-    expect(wrapper.get('[data-testid="account-login"]').text()).toContain("登录")
-    expect(wrapper.get('[data-testid="account-theme"]').text()).toContain("切换主题")
+    expect(wrapper.get('[data-testid="account-login"]').attributes("href")).toBe("/login")
+    expect(wrapper.get('[data-testid="account-theme"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="account-logout"]').exists()).toBe(false)
     wrapper.unmount()
   })

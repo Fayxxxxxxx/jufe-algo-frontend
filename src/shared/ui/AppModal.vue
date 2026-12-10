@@ -1,7 +1,13 @@
 <template>
   <Teleport to="body">
     <Transition name="modal-fade">
-      <div v-if="open" class="modal-mask" role="presentation" @click.self="handleBackdrop">
+      <div
+        v-if="open"
+        class="modal-mask"
+        role="presentation"
+        data-testid="modal-mask"
+        @click.self="handleBackdrop"
+      >
         <div
           class="modal"
           role="dialog"

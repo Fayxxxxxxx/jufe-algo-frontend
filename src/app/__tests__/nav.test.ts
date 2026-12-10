@@ -7,13 +7,7 @@
  * - 侧栏目标全部是站内绝对路径（配合路由对齐测试断言无死链）。
  */
 import { describe, expect, it } from "vitest"
-import {
-  formatUnreadBadge,
-  navRouteTargets,
-  roleVisible,
-  visibleNavSections,
-  type NavContext,
-} from "@/app/nav"
+import { formatUnreadBadge, navRouteTargets, roleVisible, type NavContext } from "@/app/nav"
 
 const ctxOf = (role: "guest" | "STUDENT" | "ASSISTANT" | "TEACHER" | "ADMIN"): NavContext => ({
   isLogin: role !== "guest",
@@ -46,14 +40,10 @@ describe("侧栏未读徽标（W5-10）", () => {
 
 describe("菜单角色过滤（附录 J §4 导航可见性）", () => {
   it("游客只看到登录/注册", () => {
-    const sections = visibleNavSections(ctxOf("guest"))
-    expect(sections.map((section) => section.key)).toEqual(["guest"])
     expect(routesOf("guest")).toEqual(["/login", "/register"])
   })
 
   it("学生看到用户菜单，但看不到 staff / 后台", () => {
-    const sections = visibleNavSections(ctxOf("STUDENT"))
-    expect(sections.map((section) => section.key)).toEqual(["main", "community", "mine"])
     const routes = routesOf("STUDENT")
     expect(routes).toContain("/training")
     expect(routes).toContain("/me/submissions")

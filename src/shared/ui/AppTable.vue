@@ -38,8 +38,13 @@
             </EmptyState>
           </td>
         </tr>
-        <tr v-for="(row, index) in rows" v-else :key="rowKey(row, index)">
-          <td v-for="col in columns" :key="col.key" :class="{ num: col.align === 'right' }">
+        <tr v-for="(row, index) in rows" v-else :key="rowKey(row, index)" data-testid="data-row">
+          <td
+            v-for="col in columns"
+            :key="col.key"
+            :class="{ num: col.align === 'right' }"
+            data-testid="data-cell"
+          >
             <slot :name="'cell-' + col.key" :row="row" :value="row[col.key]" :index="index">
               {{ formatCell(row[col.key]) }}
             </slot>

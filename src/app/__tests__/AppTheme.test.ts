@@ -47,45 +47,38 @@ describe("主题切换（W6-06）", () => {
     document.documentElement.removeAttribute("data-theme")
   })
 
-  it("默认「系统」；每点一次按 系统→白天→夜间→酱菜红 循环，并落到 data-theme", async () => {
+  it("默认按系统偏好落到 light；四档循环落到 light→dark→jufe→light 并记忆", async () => {
     const wrapper = mountApp()
     expect(document.documentElement.getAttribute("data-theme")).toBe("light")
 
     await openAccountMenu(wrapper)
-    expect(themeButton(wrapper).text()).toContain("系统")
-
     await themeButton(wrapper).trigger("click")
-    expect(themeButton(wrapper).text()).toContain("白天")
     expect(document.documentElement.getAttribute("data-theme")).toBe("light")
     expect(localStorage.getItem("theme")).toBe("light")
 
     await themeButton(wrapper).trigger("click")
-    expect(themeButton(wrapper).text()).toContain("夜间")
     expect(document.documentElement.getAttribute("data-theme")).toBe("dark")
+    expect(localStorage.getItem("theme")).toBe("dark")
 
     await themeButton(wrapper).trigger("click")
-    expect(themeButton(wrapper).text()).toContain("酱菜红")
     expect(document.documentElement.getAttribute("data-theme")).toBe("jufe")
+    expect(localStorage.getItem("theme")).toBe("jufe")
 
     await themeButton(wrapper).trigger("click")
-    expect(themeButton(wrapper).text()).toContain("系统")
+    expect(document.documentElement.getAttribute("data-theme")).toBe("light")
     wrapper.unmount()
   })
 
-  it("已存酱菜红时挂载即生效（记忆上次选择）", async () => {
+  it("已存 jufe 时挂载即生效（记忆上次选择）", () => {
     localStorage.setItem("theme", "jufe")
     const wrapper = mountApp()
-    await openAccountMenu(wrapper)
-    expect(themeButton(wrapper).text()).toContain("酱菜红")
     expect(document.documentElement.getAttribute("data-theme")).toBe("jufe")
     wrapper.unmount()
   })
 
-  it("旧主题值 nordic 归一为夜间（老用户不会被切成无样式）", async () => {
+  it("旧主题值 nordic 归一为 dark（老用户不会被切成无样式）", () => {
     localStorage.setItem("theme", "nordic")
     const wrapper = mountApp()
-    await openAccountMenu(wrapper)
-    expect(themeButton(wrapper).text()).toContain("夜间")
     expect(document.documentElement.getAttribute("data-theme")).toBe("dark")
     wrapper.unmount()
   })

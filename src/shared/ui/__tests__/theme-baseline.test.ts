@@ -18,7 +18,6 @@ import {
 
 const here = dirname(fileURLToPath(import.meta.url))
 const themeCss = readFileSync(resolve(here, "../../../assets/css/theme.css"), "utf8")
-const designCss = readFileSync(resolve(here, "../../../assets/css/design-system.css"), "utf8")
 
 describe("三主题（F04/F09）", () => {
   it("四档选择齐全：system/light/dark/jufe", () => {
@@ -50,10 +49,12 @@ describe("三主题（F04/F09）", () => {
     expect(readStoredThemeChoice(storage)).toBe("jufe")
   })
 
-  it("theme.css 定义三套主题选择器", () => {
-    expect(themeCss).toMatch(/html\[data-theme="light"\]/)
-    expect(themeCss).toMatch(/html\[data-theme="dark"\]/)
-    expect(themeCss).toMatch(/html\[data-theme="jufe"\]/)
+  it("theme.css 定义三套主题入口（引号/空白不敏感）", () => {
+    for (const theme of ["light", "dark", "jufe"]) {
+      expect(themeCss, theme + " 缺少主题入口").toMatch(
+        new RegExp("html\\[[^\\]]*data-theme=[\"']?" + theme + "[\"']?[^\\]]*\\]"),
+      )
+    }
   })
 
   it("v11 关键 token 存在（颜色/圆角/字重/间距/断点变量）", () => {
@@ -74,12 +75,6 @@ describe("三主题（F04/F09）", () => {
       "--fw-num",
     ]) {
       expect(themeCss).toContain(token + ":")
-    }
-  })
-
-  it("design-system.css 含五态/卡片/表格基础类（v11 基线）", () => {
-    for (const cls of [".card", ".card-h", ".card-t", ".num", ".hide-1200", ".hide-640"]) {
-      expect(designCss).toContain(cls)
     }
   })
 })

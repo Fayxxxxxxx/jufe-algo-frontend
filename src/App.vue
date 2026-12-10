@@ -35,6 +35,7 @@
               v-if="totalUnread > 0"
               class="logo-dot"
               data-testid="sidebar-logo-dot"
+              :data-count="totalUnread"
               :title="'共 ' + totalUnread + ' 条未读'"
             ></span>
           </button>
@@ -70,7 +71,7 @@
           </div>
         </div>
 
-        <nav v-if="!effectiveCollapsed" class="nav" aria-label="主导航">
+        <nav v-if="!effectiveCollapsed" class="nav" aria-label="主导航" data-testid="sidebar-nav">
           <!-- 菜单唯一来源：src/app/nav.ts（label/icon/route/role/badge）；这里只渲染，不写死页面 -->
           <div v-for="section in navSections" :key="section.key" class="nav-section">
             <button

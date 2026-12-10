@@ -20,13 +20,14 @@ describe("ToastNotification（W6-06）", () => {
     vi.useRealTimers()
   })
 
-  it("收到 show-toast 后渲染文案", async () => {
+  it("收到 show-toast 后渲染文案并标出 type", async () => {
     const wrapper = mount(ToastNotification, { attachTo: document.body })
     pushToast({ id: 1, message: "已保存", type: "success", duration: 5000 })
     await tick()
-    const toast = wrapper.find(".toast")
+    const toast = wrapper.find('[data-testid="toast"]')
     expect(toast.exists()).toBe(true)
     expect(toast.text()).toBe("已保存")
+    expect(toast.attributes("data-type")).toBe("success")
     wrapper.unmount()
   })
 
@@ -35,10 +36,10 @@ describe("ToastNotification（W6-06）", () => {
     const wrapper = mount(ToastNotification, { attachTo: document.body })
     pushToast({ id: 2, message: "已入队", type: "info", duration: 1000 })
     await tick()
-    expect(wrapper.findAll(".toast")).toHaveLength(1)
+    expect(wrapper.findAll('[data-testid="toast"]')).toHaveLength(1)
     await vi.advanceTimersByTimeAsync(1000)
     await tick()
-    expect(wrapper.findAll(".toast")).toHaveLength(0)
+    expect(wrapper.findAll('[data-testid="toast"]')).toHaveLength(0)
     wrapper.unmount()
   })
 
@@ -47,7 +48,7 @@ describe("ToastNotification（W6-06）", () => {
     pushToast({ id: 7, message: "第一条" })
     pushToast({ id: 8, message: "第二条" })
     await tick()
-    expect(wrapper.findAll(".toast")).toHaveLength(2)
+    expect(wrapper.findAll('[data-testid="toast"]')).toHaveLength(2)
     expect(wrapper.text()).toContain("第一条")
     expect(wrapper.text()).toContain("第二条")
     wrapper.unmount()
@@ -58,7 +59,6 @@ describe("ToastNotification（W6-06）", () => {
     wrapper.unmount()
     pushToast({ id: 9, message: "卸载后的消息" })
     await tick()
-    expect(document.querySelector(".toast")).toBeNull()
-    expect(document.querySelector(".toast-container")).toBeNull()
+    expect(document.querySelector('[data-testid="toast"]')).toBeNull()
   })
 })

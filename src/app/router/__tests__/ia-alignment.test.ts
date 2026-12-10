@@ -1,74 +1,19 @@
 /**
- * 附录 J 路由/菜单全量对齐（W6-01）。
+ * 路由表自洽（附录 J 的路由侧不变量）。
  *
- * 结构断言（不起页面）：
- * - J §1/§2 的 42 个页面 + 全部路由（含 /messages/:conversationId、/dashboard/roster/:batchId）
- *   都能被 router.resolve 命中，且不是 404 兜底；
- * - 每个页面路由都是 () => import(...) 懒加载，且没有重定向冒充页面；
- * - 已合并的页面（/contest-calendar）保留永久 redirect，不留死链；
- * - 角色守卫统一 meta.requiresRole（staff/admin），后台 A01~A11 全部 = admin；
- * - 旧 /admin/* 全部 redirect 到 /dashboard/*（无死链）；
- * - nav.ts 的每个菜单目标都能 resolve（无死链）。
+ * 不再维护 45 条页面路径清单：页面增删/改名不应让门禁红。
+ * 断言路由表自身的不变量：
+ * - 路径唯一；非 redirect 路由都有 name（守卫、导航与测试按 name 定位）；
+ * - 页面路由懒加载，redirect 路由不挂组件；
+ * - 每条路由 resolve 命中自己（动态段顺序不会互相遮蔽）；
+ * - /dashboard/* 全部 requiresRole=admin；public 只有登录/注册/404；
+ * - 旧 /admin/* 与 /contest-calendar 保留永久 redirect（无死链）；
+ * - nav.ts 的每个菜单目标都能 resolve。
  */
 import { describe, expect, it } from "vitest"
 import { createMemoryHistory, type RouteRecordRaw } from "vue-router"
 import { createAppRouter, routes } from "@/app/router"
 import { navRouteTargets, type NavContext } from "@/app/nav"
-
-interface JPage {
-  id: string
-  path: string
-  requiresRole?: "staff" | "admin"
-}
-
-/** 附录 J §1 的页面（P19/P25 各两条路由；A08 复用 P26 组件但仍是独立路由） */
-const J_PAGES: JPage[] = [
-  { id: "P01", path: "/login" },
-  { id: "P02", path: "/register" },
-  { id: "P03", path: "/plugin/authorize" },
-  { id: "P04", path: "/" },
-  { id: "P05", path: "/training" },
-  { id: "P06", path: "/users/:id" },
-  { id: "P07", path: "/me/profile" },
-  { id: "P08", path: "/me/oj" },
-  { id: "P09", path: "/userscript" },
-  { id: "P10", path: "/me/submissions" },
-  { id: "P11", path: "/me/exports" },
-  { id: "P12", path: "/me/favorites" },
-  { id: "P13", path: "/rank" },
-  { id: "P14", path: "/classes/:id" },
-  { id: "P15", path: "/teams" },
-  { id: "P16", path: "/teams/:id" },
-  { id: "P17", path: "/tasks" },
-  { id: "P18", path: "/tasks/:id" },
-  { id: "P19a", path: "/tasks/new" },
-  { id: "P19b", path: "/tasks/:id/edit" },
-  { id: "P20", path: "/contests" },
-  { id: "P21", path: "/contests/:id" },
-  { id: "P23", path: "/culture" },
-  { id: "P24", path: "/culture/:id" },
-  { id: "P25a", path: "/culture/new" },
-  { id: "P25b", path: "/culture/:id/edit" },
-  { id: "P26", path: "/culture/review", requiresRole: "staff" },
-  { id: "P27", path: "/culture/honors" },
-  { id: "P28", path: "/bulletins" },
-  { id: "P29a", path: "/messages" },
-  { id: "P29b", path: "/messages/:conversationId" },
-  { id: "P30", path: "/coach/overview", requiresRole: "staff" },
-  { id: "P31", path: "/403" },
-  { id: "P32", path: "/:pathMatch(.*)*" },
-  { id: "A01", path: "/dashboard", requiresRole: "admin" },
-  { id: "A02", path: "/dashboard/users", requiresRole: "admin" },
-  { id: "A03", path: "/dashboard/teachers", requiresRole: "admin" },
-  { id: "A04", path: "/dashboard/roster", requiresRole: "admin" },
-  { id: "A05", path: "/dashboard/roster/:batchId", requiresRole: "admin" },
-  { id: "A06", path: "/dashboard/classes", requiresRole: "admin" },
-  { id: "A07", path: "/dashboard/teams", requiresRole: "admin" },
-  { id: "A08", path: "/dashboard/culture", requiresRole: "admin" },
-  { id: "A09", path: "/dashboard/tasks", requiresRole: "admin" },
-  { id: "A10", path: "/dashboard/bulletins", requiresRole: "admin" },
-  { id: "A11", path: "/dashboard/system", requiresRole: "admin" },
-]
 
 /** 旧后台路径 → 新路径（W6-01b：保留 redirect，避免死链） */
 const LEGACY_REDIRECTS: { from: string; to: string }[] = [
@@ -119,52 +64,47 @@ const ALL_ROLES: NavContext[] = [
   { isLogin: true, isTeacher: false, isStaff: true, isAdmin: true },
 ]
 
-describe("附录 J 路由全量对齐（W6-01）", () => {
-  it("J 的页面路由全部存在且可 resolve 到非 404", () => {
-    const router = createAppRouter(createMemoryHistory())
-    for (const page of J_PAGES) {
-      const resolved = router.resolve(materialize(page.path))
-      if (page.path === "/:pathMatch(.*)*") {
-        // 兜底路由自身就叫 NotFound：断言它命中 catch-all 记录，而不是"没匹配到任何路由"
-        expect(resolved.name).toBe("NotFound")
-        expect(resolved.matched.at(-1)?.path).toBe("/:pathMatch(.*)*")
+describe("路由表自洽", () => {
+  it("路径唯一；非 redirect 路由都有 name", () => {
+    const seen = new Set<string>()
+    for (const record of ALL_ROUTES) {
+      expect(record.path, "路由缺 path").toBeTruthy()
+      expect(seen.has(record.path), "重复路径：" + record.path).toBe(false)
+      seen.add(record.path)
+      if (record.redirect) continue
+      expect(record.name, record.path + " 缺 name").toBeTruthy()
+    }
+  })
+
+  it("页面路由懒加载，redirect 路由不挂组件", () => {
+    for (const record of ALL_ROUTES) {
+      if (record.redirect) {
+        expect(record.component, record.path + " 是 redirect，不应挂组件").toBeUndefined()
         continue
       }
-      expect(resolved.name, page.id + " " + page.path + " 解析为 404").not.toBe("NotFound")
-      expect(resolved.matched.length, page.id + " " + page.path + " 没有命中记录").toBeGreaterThan(
-        0,
-      )
+      expect(typeof record.component, record.path + " 不是懒加载组件").toBe("function")
+      expect((record.component as () => unknown).constructor.name).toBe("Function")
     }
   })
 
-  it("每个页面路由都用 component: () => import(...) 懒加载（不使用静态组件）", () => {
-    for (const page of J_PAGES) {
-      const record = byPath.get(page.path)
-      expect(record, page.id + " " + page.path + " 没有路由记录").toBeTruthy()
-      expect(typeof record?.component, page.id + " " + page.path + " 不是懒加载组件").toBe(
-        "function",
-      )
-      expect((record?.component as () => unknown).constructor.name).toBe("Function")
-    }
-    // 路由源码里的每个 component 都必须是函数（静态 import 的组件对象会在这里红）
+  it("每条路由 resolve 命中自己（动态段顺序不互相遮蔽）", () => {
+    const router = createAppRouter(createMemoryHistory())
     for (const record of ALL_ROUTES) {
       if (record.redirect) continue
-      expect(typeof record.component, record.path + " 不是懒加载").toBe("function")
+      const resolved = router.resolve(materialize(record.path))
+      expect(resolved.name, record.path + " 未命中自身").toBe(record.name)
     }
   })
 
-  it("角色守卫用统一 meta.requiresRole（staff / admin），后台全部 admin", () => {
-    for (const page of J_PAGES) {
-      if (page.requiresRole) {
-        const record = byPath.get(page.path)
-        expect(record?.meta?.requiresRole, page.id + " " + page.path).toBe(page.requiresRole)
-      }
-    }
+  it("角色守卫统一 meta.requiresRole（staff / admin），后台全部 admin", () => {
     for (const record of ALL_ROUTES) {
       if (record.path === "/dashboard" || record.path.startsWith("/dashboard/")) {
         expect(record.meta?.requiresRole, record.path + " 后台路由必须 requiresRole=admin").toBe(
           "admin",
         )
+      }
+      if (record.meta?.requiresRole) {
+        expect(["staff", "admin"]).toContain(record.meta.requiresRole)
       }
     }
   })

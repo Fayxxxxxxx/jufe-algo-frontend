@@ -37,7 +37,7 @@ describe("Breadcrumb（PR1）", () => {
     expect(links.length).toBe(1)
     expect(links[0]!.text()).toBe("主页")
     expect(links[0]!.attributes("href")).toBe("/")
-    const current = wrapper.get('[aria-current="page"]')
+    const current = wrapper.get('[data-testid="crumb-current"]')
     expect(current.text()).toBe("训练")
     expect(current.element.tagName).toBe("H1")
     expect(wrapper.findAll("h1").length).toBe(1)
@@ -58,8 +58,8 @@ describe("PageHeader（PR1）", () => {
     const wrapper = mountWithRouter(PageHeader, {
       crumbs: [{ label: "主页", to: "/" }, { label: "训练" }],
     })
-    expect(wrapper.find("nav.breadcrumb").exists()).toBe(true)
-    expect(wrapper.get("nav.breadcrumb h1").text()).toBe("训练")
+    expect(wrapper.find('[data-testid="crumb-current"]').exists()).toBe(true)
+    expect(wrapper.get('[data-testid="crumb-current"]').text()).toBe("训练")
     expect(wrapper.findAll("h1").length).toBe(1)
     expect(countOccurrences(wrapper.text(), "训练")).toBe(1)
     wrapper.unmount()
@@ -67,8 +67,7 @@ describe("PageHeader（PR1）", () => {
 
   it("crumbs 只有一项时就是一行标题，没有多余层级", () => {
     const wrapper = mountWithRouter(PageHeader, { crumbs: [{ label: "排行榜" }] })
-    expect(wrapper.text()).toBe("排行榜")
-    expect(wrapper.findAll(".crumb-sep").length).toBe(0)
+    expect(wrapper.get('[data-testid="crumb-current"]').text()).toBe("排行榜")
     expect(wrapper.findAll("h1").length).toBe(1)
     wrapper.unmount()
   })

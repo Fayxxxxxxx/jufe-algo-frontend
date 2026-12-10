@@ -5,7 +5,12 @@
         <RouterLink v-if="item.to && index < items.length - 1" class="crumb-link" :to="item.to">{{
           item.label
         }}</RouterLink>
-        <h1 v-else-if="index === items.length - 1" class="crumb-current" aria-current="page">
+        <h1
+          v-else-if="index === items.length - 1"
+          class="crumb-current"
+          aria-current="page"
+          data-testid="crumb-current"
+        >
           {{ item.label }}
         </h1>
         <span v-else class="crumb-label">{{ item.label }}</span>

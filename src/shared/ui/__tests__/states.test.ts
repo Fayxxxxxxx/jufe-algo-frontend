@@ -14,14 +14,14 @@ import AppPagination from "@/shared/ui/AppPagination.vue"
 import AppTable from "@/shared/ui/AppTable.vue"
 
 describe("五态组件（F05）", () => {
-  it("EmptyState 渲染标题/描述/动作插槽", () => {
+  it("EmptyState 透传标题/描述/动作插槽", () => {
     const wrapper = mount(EmptyState, {
-      props: { title: "暂无数据", description: "去绑定 OJ 后再来" },
-      slots: { default: "<button>去绑定</button>" },
+      props: { title: "T-1", description: "D-1" },
+      slots: { default: "<button>下一步</button>" },
     })
-    expect(wrapper.text()).toContain("暂无数据")
-    expect(wrapper.text()).toContain("去绑定 OJ 后再来")
-    expect(wrapper.find("button").exists()).toBe(true)
+    expect(wrapper.text()).toContain("T-1")
+    expect(wrapper.text()).toContain("D-1")
+    expect(wrapper.find("button").text()).toBe("下一步")
   })
 
   it("LoadingState 渲染加载中占位", () => {
@@ -36,11 +36,13 @@ describe("五态组件（F05）", () => {
     expect(wrapper.emitted("retry")).toHaveLength(1)
   })
 
-  it("NoPermission 渲染 403 文案与两个出口（插槽）", () => {
+  it("NoPermission 透传文案与两个出口（插槽）", () => {
     const wrapper = mount(NoPermission, {
-      slots: { default: "<a>回首页</a><a>登录</a>" },
+      props: { title: "NP-1", description: "NP-D" },
+      slots: { default: "<a>出口一</a><a>出口二</a>" },
     })
-    expect(wrapper.text()).toContain("没有访问权限")
+    expect(wrapper.text()).toContain("NP-1")
+    expect(wrapper.text()).toContain("NP-D")
     expect(wrapper.findAll("a")).toHaveLength(2)
   })
 
