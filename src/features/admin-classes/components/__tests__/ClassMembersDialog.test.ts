@@ -37,7 +37,7 @@ describe("班级成员弹窗（W6-06）", () => {
     wrapper.unmount()
   })
 
-  it("403 时显示「成员加载失败」+ detail，并可重试", async () => {
+  it("403 时显示错误态 + detail，并可重试", async () => {
     let calls = 0
     server.use(
       http.get("/api/classes/:id/members", () => {
@@ -48,10 +48,8 @@ describe("班级成员弹窗（W6-06）", () => {
     const wrapper = mountClosed()
     await wrapper.setProps({ open: true })
     await vi.waitFor(() => expect(document.body.textContent ?? "").toContain("无权查看该班级成员"))
-    expect(document.body.textContent).toContain("成员加载失败")
-    const retry = Array.from(document.querySelectorAll("button")).find((button) =>
-      button.textContent?.includes("重试"),
-    )
+    expect(document.querySelector('[data-testid="error-state"]')).toBeTruthy()
+    const retry = document.querySelector<HTMLButtonElement>('[data-testid="error-retry"]')
     expect(retry).toBeTruthy()
     retry!.dispatchEvent(new MouseEvent("click", { bubbles: true }))
     await vi.waitFor(() => expect(calls).toBeGreaterThanOrEqual(2))

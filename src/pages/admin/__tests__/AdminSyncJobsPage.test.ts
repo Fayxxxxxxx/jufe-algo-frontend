@@ -73,7 +73,7 @@ describe("后台同步作业页（W3e-06）", () => {
     await vi.waitFor(() =>
       expect(document.body.textContent ?? "").toContain("只有管理员可以查看同步作业"),
     )
-    expect(document.body.textContent ?? "").toContain("没有访问权限")
+    expect(document.querySelector('[data-testid="no-permission"]')).toBeTruthy()
     // 权限态不应显示手动触发入口
     expect(document.querySelector('[data-testid="jobs-trigger"]')).toBeNull()
     await settle()
