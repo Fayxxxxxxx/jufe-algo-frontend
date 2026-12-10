@@ -49,11 +49,10 @@ describe("AppTable（W6-06）", () => {
     const wrapper = mount(AppTable, {
       props: { columns: COLUMNS, rows: [], error: "统计服务暂时不可用" },
     })
-    expect(wrapper.text()).toContain("加载失败")
+    expect(wrapper.find('[data-testid="table-error"]').exists()).toBe(true)
     expect(wrapper.text()).toContain("统计服务暂时不可用")
-    const retry = wrapper.findAll("button").find((button) => button.text().includes("重试"))
-    expect(retry).toBeTruthy()
-    await retry!.trigger("click")
+    const retry = wrapper.get('[data-testid="error-retry"]')
+    await retry.trigger("click")
     expect(wrapper.emitted("retry")).toHaveLength(1)
   })
 

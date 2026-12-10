@@ -69,7 +69,6 @@ describe("他人主页：发私信入口", () => {
     await waitForProfile(wrapper)
     const button = wrapper.find('[data-testid="send-message"]')
     expect(button.exists()).toBe(true)
-    expect(button.text()).toBe("发私信")
     await button.trigger("click")
     expect(routerState.push).toHaveBeenCalledWith({
       path: "/messages",

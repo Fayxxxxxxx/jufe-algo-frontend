@@ -7,7 +7,13 @@
       </div>
     </div>
     <div class="card-b">
-      <ErrorState v-if="errorText" :title="errorTitle" :message="errorText" @retry="submit" />
+      <ErrorState
+        v-if="errorText"
+        :title="errorTitle"
+        :message="errorText"
+        :data-error-code="errorCode"
+        @retry="submit"
+      />
 
       <div class="row">
         <label class="fld">
@@ -82,6 +88,7 @@ const fileHint = ref("")
 const busy = ref(false)
 const errorText = ref("")
 const errorTitle = ref("上传失败")
+const errorCode = ref("")
 
 const onPick = (event: Event): void => {
   const picked = (event.target as HTMLInputElement).files?.[0] ?? null
@@ -101,11 +108,13 @@ const onPick = (event: Event): void => {
 const submit = async (): Promise<void> => {
   if (busy.value || !file.value) return
   errorText.value = ""
+  errorCode.value = ""
   busy.value = true
   const result = await uploadRoster(kind.value, file.value)
   busy.value = false
   if (result.problem) {
     errorTitle.value = result.problem.code === "ALREADY_EXISTS" ? "这个文件已经导入过" : "上传失败"
+    errorCode.value = result.problem.code
     errorText.value = problemMessage(result.problem)
     return
   }
@@ -120,9 +129,11 @@ const submit = async (): Promise<void> => {
 
 const download = async (): Promise<void> => {
   errorText.value = ""
+  errorCode.value = ""
   const result = await downloadRosterTemplate(kind.value)
   if (result.problem) {
     errorTitle.value = "模板下载失败"
+    errorCode.value = result.problem.code
     errorText.value = problemMessage(result.problem)
     return
   }

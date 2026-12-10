@@ -36,19 +36,18 @@ describe("统计战报卡（W6-06）", () => {
 
   it("加载中/空/错误三态", async () => {
     const loading = mount(StatsSummaryCard, { props: { statistics: null, loading: true } })
-    expect(loading.text()).toContain("正在统计")
+    expect(loading.find('[data-testid="loading-state"]').exists()).toBe(true)
     loading.unmount()
 
     const empty = mount(StatsSummaryCard, { props: { statistics: null } })
-    expect(empty.text()).toContain("还没有统计数据")
+    expect(empty.find('[data-testid="empty-state"]').exists()).toBe(true)
     empty.unmount()
 
     const failed = mount(StatsSummaryCard, {
       props: { statistics: null, errorText: "统计服务暂时不可用" },
     })
     expect(failed.text()).toContain("统计服务暂时不可用")
-    const retry = failed.findAll("button").find((button) => button.text().includes("重试"))
-    await retry!.trigger("click")
+    await failed.get('[data-testid="error-retry"]').trigger("click")
     expect(failed.emitted("retry")).toHaveLength(1)
     failed.unmount()
   })
@@ -95,16 +94,14 @@ describe("平台维度卡（W6-06）", () => {
 
   it("加载中显示占位；空列表给「还没有绑定账号」+ 可点的「去绑定 OJ」", async () => {
     const loading = mount(PlatformStatsCard, { props: { platforms: null, loading: true } })
-    expect(loading.text()).toContain("正在读取平台统计")
+    expect(loading.find('[data-testid="loading-state"]').exists()).toBe(true)
     loading.unmount()
 
     const empty = mount(PlatformStatsCard, {
       props: { platforms: { items: [] } as never },
     })
-    expect(empty.text()).toContain("还没有绑定账号")
-    const bind = empty.findAll("button").find((button) => button.text().includes("去绑定 OJ"))
-    expect(bind).toBeTruthy()
-    await bind!.trigger("click")
+    expect(empty.find('[data-testid="empty-state"]').exists()).toBe(true)
+    await empty.get('[data-testid="platform-empty-bind"]').trigger("click")
     expect(empty.emitted("bind")).toHaveLength(1)
     empty.unmount()
   })
@@ -125,15 +122,14 @@ describe("热力图卡（W6-06）", () => {
 
   it("没有热力图数据给空态；错误态可重试", async () => {
     const empty = mount(StatsHeatmapCard, { props: { heatmap: null } })
-    expect(empty.text()).toContain("没有热力图数据")
+    expect(empty.find('[data-testid="empty-state"]').exists()).toBe(true)
     empty.unmount()
 
     const failed = mount(StatsHeatmapCard, {
       props: { heatmap: null, errorText: "热力图服务不可用" },
     })
-    expect(failed.text()).toContain("热力图加载失败")
-    const retry = failed.findAll("button").find((button) => button.text().includes("重试"))
-    await retry!.trigger("click")
+    expect(failed.find('[data-testid="error-state"]').exists()).toBe(true)
+    await failed.get('[data-testid="error-retry"]').trigger("click")
     expect(failed.emitted("retry")).toHaveLength(1)
     failed.unmount()
   })

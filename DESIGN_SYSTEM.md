@@ -159,7 +159,7 @@ OJ 平台品牌色（只用于色点、去刷题菜单图标、平台明细，**
 | `.rkrow`（排行榜）        | `40px`                                                          | 桌面 5 列：排名 / 用户 / 组 / AC / 提交                                  |
 | `.mrow`（全组状态）       | `48px`                                                          | 桌面 7 列：成员 / 生涯 AC / 生涯提交 / AC 率 / 本周 AC / 最后提交 / 状态 |
 | `.ojl`（OJ 绑定）         | `40px`（≤640 两行 `68px`）                                      | 桌面 7 列：色点 / 平台 / 用户名 / AC / 上次同步 / 状态 / 操作            |
-| `.row`（通用列表行）      | `44px`；`.row.tall` `52px`、`.row.s` `40px`、`.row.foot` `40px` | 最近提交 / 近期比赛 / 参赛记录                                           |
+| `.row`（通用列表行）      | `44px`；`.row.tall` `52px`、`.row.s` `40px`、`.row.foot` `40px` | 最近提交 / 平台最近比赛 / 参赛记录                                       |
 | `.rank-row`               | `44px`                                                          | 首页排行榜 top3                                                          |
 | `.prow`（平台明细）       | `28px`（表头 `24px`）                                           | 6 行常显                                                                 |
 | `.frow`（表单行）         | `40px`                                                          | 资料卡 / 设置                                                            |
@@ -204,24 +204,24 @@ import AppButton from "@/shared/ui/AppButton.vue"
 
 ### 5.2 公共类速查（`design-system.css` 第 2 段已定义）
 
-| 类别        | 类名                                                                                                 | 用途                              |
-| ----------- | ---------------------------------------------------------------------------------------------------- | --------------------------------- |
-| 卡片        | `.card .card-h .card-t .card-s .r .card-b`                                                           | 所有卡片                          |
-| 分段切换    | `.seg-tabs > .t(.on)`                                                                                | 周期 / 筛选 / 排序 / 登录注册切换 |
-| 栅格        | `.grid3` / `.grid2` / `.col` / `.stack`                                                              | 首页三列 / 详情两列 / 纵向卡列    |
-| 列表        | `.rows > .row(.tall/.s/.foot)`、`.grow .r1 .r2 .time .pname .pdot`                                   | 最近提交 / 近期比赛 / 参赛记录    |
-| 徽章状态    | `.badge(.ac/.wa/.other)`、`.st(.ok/.wait/.none/.bad)`、`.ro`、`.me-tag`                              | 判定徽章 / 状态胶囊 / 只读标记    |
-| 表格        | `.tbl(.th/.top3)` + `.ctrow/.rkrow/.mrow`、`.who .nm .gp`                                            | 比赛 / 排行榜 / 全组状态          |
-| 排行榜      | `.rank-row .rank-no .rank-name .rank-ac`                                                             | 首页 top3                         |
-| 热力图      | `.heat-card .heat-scroll .heat-main .months .heat i.l1-l4 .heat-side .hs-row .hs-legend .sq`         | 首页 / 训练页共用                 |
-| 平台明细    | `.prow .ph .pn .pb .pv`                                                                              | 右侧 6 行                         |
-| 资料 / 设置 | `.settings .subnav .form .frow .lb .val .hint .ojl .ojn .oju .ojv .ojs .oja .oj-input`               | 我的资料                          |
-| 折叠卡      | `.folds .fold .fold-h .fold-b .chev`                                                                 | 安全 / 偏好 / 隐私                |
-| 战报条      | `.strip .m .sep .strip-seg .gap-cell`                                                                | 首页 / 全组状态汇总条             |
-| 比赛详情    | `.cd-top .cd-head .cd-title .cd-meta .cd-right .cd-count`                                            | 详情页标题区                      |
-| 训练        | `.rate .rate-row .b .v`                                                                              | 训练页进度条                      |
-| 登录注册    | `.auth .auth-box .auth-brand .auth-card .auth-seg .auth-form .fld .inp`                              | 登录 / 注册页                     |
-| 文本工具    | `.num`（tabular-nums 等宽数字）、`.mono`、`.muted`、`.note`、`.foot-note`、`.link`、`.qid`、`.qname` | 排版补充                          |
+| 类别        | 类名                                                                                                 | 用途                               |
+| ----------- | ---------------------------------------------------------------------------------------------------- | ---------------------------------- |
+| 卡片        | `.card .card-h .card-t .card-s .r .card-b`                                                           | 所有卡片                           |
+| 分段切换    | `.seg-tabs > .t(.on)`                                                                                | 周期 / 筛选 / 排序 / 登录注册切换  |
+| 栅格        | `.grid3` / `.grid2` / `.col` / `.stack`                                                              | 首页三列 / 详情两列 / 纵向卡列     |
+| 列表        | `.rows > .row(.tall/.s/.foot)`、`.grow .r1 .r2 .time .pname .pdot`                                   | 最近提交 / 平台最近比赛 / 参赛记录 |
+| 徽章状态    | `.badge(.ac/.wa/.other)`、`.st(.ok/.wait/.none/.bad)`、`.ro`、`.me-tag`                              | 判定徽章 / 状态胶囊 / 只读标记     |
+| 表格        | `.tbl(.th/.top3)` + `.ctrow/.rkrow/.mrow`、`.who .nm .gp`                                            | 比赛 / 排行榜 / 全组状态           |
+| 排行榜      | `.rank-row .rank-no .rank-name .rank-ac`                                                             | 首页 top3                          |
+| 热力图      | `.heat-card .heat-scroll .heat-main .months .heat i.l1-l4 .heat-side .hs-row .hs-legend .sq`         | 首页 / 训练页共用                  |
+| 平台明细    | `.prow .ph .pn .pb .pv`                                                                              | 右侧 6 行                          |
+| 资料 / 设置 | `.settings .subnav .form .frow .lb .val .hint .ojl .ojn .oju .ojv .ojs .oja .oj-input`               | 我的资料                           |
+| 折叠卡      | `.folds .fold .fold-h .fold-b .chev`                                                                 | 安全 / 偏好 / 隐私                 |
+| 战报条      | `.strip .m .sep .strip-seg .gap-cell`                                                                | 首页 / 全组状态汇总条              |
+| 比赛详情    | `.cd-top .cd-head .cd-title .cd-meta .cd-right .cd-count`                                            | 详情页标题区                       |
+| 训练        | `.rate .rate-row .b .v`                                                                              | 训练页进度条                       |
+| 登录注册    | `.auth .auth-box .auth-brand .auth-card .auth-seg .auth-form .fld .inp`                              | 登录 / 注册页                      |
+| 文本工具    | `.num`（tabular-nums 等宽数字）、`.mono`、`.muted`、`.note`、`.foot-note`、`.link`、`.qid`、`.qname` | 排版补充                           |
 
 > 页面 `<style scoped>` 只允许写布局（列宽、栅格、局部间距），**不允许改公共类的颜色、字号、圆角、hover**。
 

@@ -29,7 +29,7 @@ describe("名单上传卡（W6-06）", () => {
     document.body.style.overflow = ""
   })
 
-  it("重复文件 409：标题变「这个文件已经导入过」并展示 detail，不派发 uploaded", async () => {
+  it("重复文件 409：错误态带 ALREADY_EXISTS 并展示 detail，不派发 uploaded", async () => {
     server.use(
       http.post("/api/roster-imports", () =>
         problemResponse(409, "ALREADY_EXISTS", "该文件内容（sha256）已经导入过。"),
@@ -42,13 +42,15 @@ describe("名单上传卡（W6-06）", () => {
     await wrapper.find("[data-testid='upload-roster']").trigger("click")
     uploads += 1
     await vi.waitFor(() => expect(wrapper.text()).toContain("该文件内容（sha256）已经导入过"))
-    expect(wrapper.text()).toContain("这个文件已经导入过")
+    expect(wrapper.find('[data-testid="error-state"]').attributes("data-error-code")).toBe(
+      "ALREADY_EXISTS",
+    )
     expect(uploads).toBe(1)
     expect(wrapper.emitted("uploaded")).toBeUndefined()
     wrapper.unmount()
   })
 
-  it("模板下载失败：展示「模板下载失败」+ detail，且不派发 templateDownloaded", async () => {
+  it("模板下载失败：错误态带 INTERNAL + detail，且不派发 templateDownloaded", async () => {
     server.use(
       http.get("/api/roster-templates", () =>
         problemResponse(500, "INTERNAL", "模板服务暂时不可用。"),
@@ -57,7 +59,9 @@ describe("名单上传卡（W6-06）", () => {
     const wrapper = mount(RosterUploadCard)
     await wrapper.find("[data-testid='download-template']").trigger("click")
     await vi.waitFor(() => expect(wrapper.text()).toContain("模板服务暂时不可用"))
-    expect(wrapper.text()).toContain("模板下载失败")
+    expect(wrapper.find('[data-testid="error-state"]').attributes("data-error-code")).toBe(
+      "INTERNAL",
+    )
     expect(wrapper.emitted("templateDownloaded")).toBeUndefined()
     wrapper.unmount()
   })

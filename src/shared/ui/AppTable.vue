@@ -27,7 +27,7 @@
             <LoadingState :title="loadingText" :height="90" />
           </td>
         </tr>
-        <tr v-else-if="error">
+        <tr v-else-if="error" data-testid="table-error">
           <td :colspan="columns.length" class="state">
             <ErrorState :title="errorTitle" :message="error" @retry="$emit('retry')" />
           </td>

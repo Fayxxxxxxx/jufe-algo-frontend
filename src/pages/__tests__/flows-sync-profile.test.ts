@@ -108,8 +108,7 @@ describe("资料保存（页面级 MSW，W6-06）", () => {
     const wrapper = mountPage(ProfilePage)
     await vi.waitFor(() => expect(wrapper.find('input[name="name"]').exists()).toBe(true))
     await wrapper.find('input[name="name"]').setValue("新名字")
-    const forms = wrapper.findAll("form")
-    await forms[0]!.trigger("submit")
+    await wrapper.get('[data-testid="profile-form"]').trigger("submit")
 
     await vi.waitFor(() => expect(body).toEqual({ name: "新名字" }))
     await vi.waitFor(() =>

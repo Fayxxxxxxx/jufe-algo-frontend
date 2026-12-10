@@ -116,8 +116,9 @@ describe("我的收藏 /me/favorites（W7-R35 服务端列表）", () => {
     seed()
     server.use(http.get("/api/culture/articles", () => HttpResponse.json(pageOf([]))))
     const wrapper = mountPage()
-    await vi.waitFor(() => expect(wrapper.text()).toContain("还没有收藏任何文章"))
-    expect(wrapper.find('[data-testid="favorites-empty"]').exists()).toBe(true)
+    await vi.waitFor(() =>
+      expect(wrapper.find('[data-testid="favorites-empty"]').exists()).toBe(true),
+    )
     await wrapper.find('[data-testid="favorites-empty-action"]').trigger("click")
     expect(routerPush).toHaveBeenCalledWith("/culture")
     wrapper.unmount()

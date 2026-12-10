@@ -27,14 +27,14 @@ describe("排行榜表格（W6-06）", () => {
 
   it("空列表给空态；有 #empty 插槽时由页面补动作", () => {
     const empty = mount(RankingTable, { props: { rows: [] } })
-    expect(empty.text()).toContain("还没有排名数据")
+    expect(empty.find('[data-testid="table-empty"]').exists()).toBe(true)
     empty.unmount()
 
     const withAction = mount(RankingTable, {
       props: { rows: [] },
       slots: { empty: () => h("button", { class: "refresh-rank" }, "刷新") },
     })
-    expect(withAction.text()).toContain("还没有排名数据")
+    expect(withAction.find('[data-testid="table-empty"]').exists()).toBe(true)
     expect(withAction.find("button.refresh-rank").exists()).toBe(true)
     withAction.unmount()
   })
@@ -42,8 +42,7 @@ describe("排行榜表格（W6-06）", () => {
   it("错误态给重试并派发 retry", async () => {
     const failed = mount(RankingTable, { props: { rows: [], errorText: "榜单服务暂时不可用" } })
     expect(failed.text()).toContain("榜单服务暂时不可用")
-    const retry = failed.findAll("button").find((button) => button.text().includes("重试"))
-    await retry!.trigger("click")
+    await failed.get('[data-testid="error-retry"]').trigger("click")
     expect(failed.emitted("retry")).toHaveLength(1)
     failed.unmount()
   })

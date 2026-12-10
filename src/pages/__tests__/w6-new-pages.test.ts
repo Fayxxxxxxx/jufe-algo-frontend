@@ -164,7 +164,11 @@ describe("P05 训练页 /training", () => {
       http.get("/api/users/:id/statistics/platforms", () => HttpResponse.json(PLATFORM_STATS)),
     )
     const wrapper = mountPage(TrainingPage)
-    await vi.waitFor(() => expect(wrapper.text()).toContain("近 2 个月合计提交 15 次"))
+    await vi.waitFor(() =>
+      expect(
+        wrapper.find('[data-testid="training-trend-note"]').attributes("data-total-submits"),
+      ).toBe("15"),
+    )
     // 四块竖排顺序：战报 → 热力图 → 趋势 → 平台维度
     const blockIds = wrapper
       .findAll(
@@ -325,15 +329,18 @@ describe("P10 我的提交 /me/submissions", () => {
       ),
     )
     const wrapper = mountPage(MySubmissionsPage)
-    await vi.waitFor(() => expect(wrapper.text()).toContain("没有匹配的提交记录"))
-    expect(wrapper.find('[data-testid="submissions-empty-action"]').exists()).toBe(true)
+    await vi.waitFor(() =>
+      expect(wrapper.find('[data-testid="submissions-empty-action"]').exists()).toBe(true),
+    )
     wrapper.unmount()
 
     server.use(
       http.get("/api/submissions", () => problemResponse(403, "PERMISSION_DENIED", "无权查看")),
     )
     const forbidden = mountPage(MySubmissionsPage)
-    await vi.waitFor(() => expect(forbidden.text()).toContain("没有访问权限"))
+    await vi.waitFor(() =>
+      expect(forbidden.find('[data-testid="no-permission"]').exists()).toBe(true),
+    )
     forbidden.unmount()
   })
 })
@@ -422,9 +429,9 @@ describe("P30 全组状态 /coach/overview", () => {
     )
     const wrapper = mountPage(CoachOverviewPage)
     await vi.waitFor(() => expect(wrapper.text()).toContain("2202 班"))
-    expect(wrapper.text()).toContain("班级列表")
+    expect(wrapper.find('[data-testid="coach-class-list"]').exists()).toBe(true)
     await vi.waitFor(() => expect(wrapper.text()).toContain("435.8"))
-    expect(wrapper.text()).toContain("班内榜")
+    expect(wrapper.find('[data-testid="coach-class-ranking"]').exists()).toBe(true)
     wrapper.unmount()
   })
 

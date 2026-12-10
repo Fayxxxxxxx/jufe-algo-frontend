@@ -54,7 +54,9 @@
               <span class="bar-label" :title="month.label">{{ month.short }}</span>
             </div>
           </div>
-          <p class="note" data-testid="training-trend-note">{{ trendSummary }}</p>
+          <p class="note" data-testid="training-trend-note" :data-total-submits="totalSubmits">
+            {{ trendSummary }}
+          </p>
         </template>
       </div>
     </section>

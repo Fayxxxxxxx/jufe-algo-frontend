@@ -22,7 +22,7 @@
         </div>
       </dl>
 
-      <form class="form" novalidate @submit.prevent="save">
+      <form class="form" data-testid="profile-form" novalidate @submit.prevent="save">
         <label class="fld">
           <span>姓名</span>
           <input v-model.trim="name" name="name" :disabled="saving" maxlength="64" />

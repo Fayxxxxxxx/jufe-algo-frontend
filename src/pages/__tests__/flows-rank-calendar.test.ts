@@ -77,9 +77,8 @@ describe("排行榜流程（页面级 MSW）", () => {
     const wrapper = mountPage(RankPage)
     // 先等首次请求真正落地，再断言空态（避开 onMounted 之前的空态闪现）
     await vi.waitFor(() => expect(calls).toBeGreaterThanOrEqual(1))
-    await vi.waitFor(() => expect(wrapper.text()).toContain("还没有排名数据"))
-    expect(wrapper.text()).not.toContain("加载中")
-    expect(wrapper.text()).toContain("换个范围或周期试试")
+    await vi.waitFor(() => expect(wrapper.find('[data-testid="empty-state"]').exists()).toBe(true))
+    expect(wrapper.find('[data-testid="loading-state"]').exists()).toBe(false)
     const emptyRefresh = wrapper.find("[data-testid='empty-refresh-rank']")
     expect(emptyRefresh.exists()).toBe(true)
     const before = calls

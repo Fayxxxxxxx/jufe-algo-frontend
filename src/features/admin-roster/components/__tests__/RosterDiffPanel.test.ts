@@ -41,7 +41,7 @@ describe("名单 diff 预览面板（W6-06）", () => {
       ...ROSTER_BATCH,
       diff: { total: 0, added: 0, updated: 0, unchanged: 0, changes: [] },
     })
-    expect(empty.text()).toContain("这个文件没有需要展示的变更")
+    expect(empty.find('[data-testid="empty-state"]').exists()).toBe(true)
     expect(empty.find("[data-testid='commit-roster']").exists()).toBe(true)
 
     const none = mountPanel(null)
