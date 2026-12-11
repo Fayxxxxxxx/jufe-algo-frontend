@@ -67,7 +67,8 @@ describe("团队归属卡", () => {
     )
     const wrapper = mountCard()
 
-    // 初始渲染在挂载请求返回前也会是「无队」外观，先等请求真的发生并落地，避免把未完成的请求留到下一个用例
+    // 请求返回前应是加载态，不能先闪「暂无团队」
+    expect(wrapper.find("[data-testid='user-team-empty']").exists()).toBe(false)
     await vi.waitFor(() => expect(calls).toBe(1))
     await new Promise((resolve) => setTimeout(resolve, 10))
     expect(wrapper.find("[data-testid='user-team-empty']").exists()).toBe(true)
@@ -125,6 +126,7 @@ describe("团队归属卡", () => {
     await vi.waitFor(() =>
       expect(wrapper.find("[data-testid='loading-state']").exists()).toBe(true),
     )
+    expect(wrapper.find("[data-testid='user-team-empty']").exists()).toBe(false)
     release!()
     await vi.waitFor(() =>
       expect(wrapper.find("[data-testid='user-team-link']").exists()).toBe(true),

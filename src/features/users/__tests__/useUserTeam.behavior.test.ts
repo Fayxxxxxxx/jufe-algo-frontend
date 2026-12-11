@@ -22,12 +22,14 @@ describe("useUserTeam 数据语义", () => {
       }),
     )
     const state = useUserTeam()
+    expect(state.loading.value).toBe(true)
     await state.load(null)
     await state.load(undefined)
 
     expect(calls).toBe(0)
     expect(state.team.value).toBeNull()
     expect(state.errorText.value).toBe("")
+    expect(state.loading.value).toBe(false)
   })
 
   it("有队：team 原样写入；无队：team 为 null 且不算错误", async () => {

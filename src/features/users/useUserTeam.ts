@@ -8,7 +8,8 @@ import { problemMessage } from "@/shared/api/problem"
 
 export const useUserTeam = () => {
   const team = ref<UserTeam | null>(null)
-  const loading = ref(false)
+  // 首帧就是加载态：避免请求返回前把「还没有数据」误显示为「暂无团队」
+  const loading = ref(true)
   const errorText = ref("")
 
   const load = async (userId: string | null | undefined): Promise<void> => {
