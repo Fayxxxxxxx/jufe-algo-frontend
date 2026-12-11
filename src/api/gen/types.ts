@@ -1866,8 +1866,8 @@ export interface paths {
     put?: never
     /**
      * 发送群发（staff，异步投递）
-     * @description 仅 broadcast.send（助教/管理员/教师）可发，学生 403 PERMISSION_DENIED（08 §0.1）；受业务配额限制，
-     *     超限 429 RATE_LIMITED + Retry-After（ADR-027）。同一事务内写 broadcasts（author_name 快照）并投递
+     * @description 仅 broadcast.send（助教/管理员/教师）可发，学生 403 PERMISSION_DENIED（08 §0.1）。当前没有配额限制；
+     *     同一事务内写 broadcasts（author_name 快照）并投递
      *     River 作业；作业为该广播给**执行时 ACTIVE 的用户**写 broadcast_deliveries
      *     （PK(broadcast_id,user_id)，ON CONFLICT DO NOTHING，重跑幂等、不重复投递）。
      *     接口立即返回 202 + Location: /api/broadcasts/{id} + Retry-After，不等投递完成；
@@ -4729,7 +4729,7 @@ export interface components {
         "application/problem+json": components["schemas"]["Problem"]
       }
     }
-    /** @description 触发业务配额（429 RATE_LIMITED，如导出每小时次数/并发上限、广播每小时次数）；客户端只依赖 Retry-After 退避（ADR-027），不解析额外响应头。 */
+    /** @description 触发导出业务配额（429 RATE_LIMITED，每小时次数/并发上限）；客户端只依赖 Retry-After 退避（ADR-027），不解析额外响应头。 */
     RateLimited: {
       headers: {
         /**
@@ -8149,7 +8149,6 @@ export interface operations {
       400: components["responses"]["BadRequest"]
       401: components["responses"]["Unauthenticated"]
       403: components["responses"]["Forbidden"]
-      429: components["responses"]["RateLimited"]
     }
   }
   patchBroadcastRead: {
