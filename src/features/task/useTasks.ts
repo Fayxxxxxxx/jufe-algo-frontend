@@ -120,7 +120,7 @@ export const useTasks = (options: UseTasksOptions = {}) => {
       scopeHint.value = problemMessage(result.problem)
       return null
     }
-    myClassId.value = result.data?.admin_class_id ?? result.data?.elective_class_id ?? null
+    myClassId.value = result.data?.admin_class?.id ?? result.data?.elective_class?.id ?? null
     if (!myClassId.value) {
       scopeHint.value = "你当前没有班级，无法按「我班」筛选。"
     }

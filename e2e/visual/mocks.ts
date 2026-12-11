@@ -100,7 +100,7 @@ export const VISUAL_ROUTES: VisualRoute[] = [
     name: "profile",
     path: "/me/profile",
     session: "student",
-    note: "账号/学籍卡 + 改密表单（email 仅管理员可见）",
+    note: "用户名/姓名/学籍卡 + 改密表单（无邮箱）",
     landmark: (page) => page.getByText("账号信息", { exact: true }),
   },
   {
@@ -114,7 +114,7 @@ export const VISUAL_ROUTES: VisualRoute[] = [
     name: "admin-users",
     path: "/dashboard/users",
     session: "admin",
-    note: "后台用户表（12 行、角色/状态/行政班）· /dashboard 迁移后路径",
+    note: "后台用户表（12 行、角色/状态）· 无邮箱/学号/行政班列",
     landmark: byHeading("用户管理"),
   },
   {
@@ -347,12 +347,9 @@ interface MockUser {
   role: "STUDENT" | "ASSISTANT" | "ADMIN" | "TEACHER"
   status: "ACTIVE" | "LEFT" | "GRADUATED" | "DISABLED"
   student_id?: string | null
-  email?: string | null
   avatar_url?: string
-  admin_class_id?: string | null
-  admin_class_name?: string | null
-  elective_class_id?: string | null
-  elective_class_name?: string | null
+  admin_class?: { id: string; name: string } | null
+  elective_class?: { id: string; name: string } | null
   created_at?: string
 }
 
@@ -365,10 +362,11 @@ const SESSION_USER: Record<Exclude<SessionKind, "anonymous">, MockUser> = {
     status: "ACTIVE",
     student_id: "2024001234",
     avatar_url: "",
-    admin_class_id: MOCK_IDS.classId,
-    admin_class_name: "计算机科学与技术 2401 班（算法方向·示范班）",
-    elective_class_id: null,
-    elective_class_name: "算法竞赛选班（2026 秋季）",
+    admin_class: {
+      id: MOCK_IDS.classId,
+      name: "计算机科学与技术 2401 班（算法方向·示范班）",
+    },
+    elective_class: null,
     created_at: "2026-09-01T00:00:00Z",
   },
   teacher: {
@@ -449,7 +447,6 @@ const USERS: MockUser[] = [
     role: "ASSISTANT",
     status: "ACTIVE",
     student_id: "2023000789",
-    admin_class_name: "软件工程 2302 班",
     created_at: "2026-09-01T00:00:00Z",
   },
   {
@@ -459,7 +456,6 @@ const USERS: MockUser[] = [
     role: "STUDENT",
     status: "ACTIVE",
     student_id: "2024002001",
-    admin_class_name: "计算机科学与技术 2402 班（卓越工程师）",
     created_at: "2026-09-01T00:00:00Z",
   },
   {
@@ -469,7 +465,6 @@ const USERS: MockUser[] = [
     role: "STUDENT",
     status: "ACTIVE",
     student_id: "2024003002",
-    admin_class_name: "信息安全 2401 班",
     created_at: "2026-09-01T00:00:00Z",
   },
   {
@@ -479,7 +474,6 @@ const USERS: MockUser[] = [
     role: "STUDENT",
     status: "GRADUATED",
     student_id: "2021000456",
-    admin_class_name: "计算机科学与技术 2101 班",
     created_at: "2024-09-01T00:00:00Z",
   },
 ]
@@ -502,10 +496,10 @@ const sessionBody = (kind: Exclude<SessionKind, "anonymous">) => {
   }
 }
 
-const userDetail = (id: string, session: SessionKind): MockUser | undefined => {
+const userDetail = (id: string, _session: SessionKind): MockUser | undefined => {
   const found = USERS.find((item) => item.id === id)
   if (!found) return undefined
-  return { ...found, email: session === "admin" ? "admin@jxufe.edu.cn" : null }
+  return { ...found }
 }
 
 /* ------------------------------------------------------------------ *

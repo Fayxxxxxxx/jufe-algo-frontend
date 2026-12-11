@@ -10,7 +10,13 @@ import { mount, flushPromises } from "@vue/test-utils"
 import { createPinia, setActivePinia } from "pinia"
 import { http, HttpResponse } from "msw"
 import { server } from "@/test/msw/server"
-import { problemResponse, USER_STATISTICS, HEATMAP, PLATFORM_STATS } from "@/test/msw/handlers"
+import {
+  problemResponse,
+  USER_DETAIL,
+  USER_STATISTICS,
+  HEATMAP,
+  PLATFORM_STATS,
+} from "@/test/msw/handlers"
 import { useAuthStore } from "@/shared/stores/auth"
 
 const routerState = vi.hoisted(() => ({
@@ -243,23 +249,7 @@ describe("P06 他人主页 /users/:id", () => {
     seed()
     routerState.params = { id: "01930000-0000-7000-8000-000000000101" }
     server.use(
-      http.get("/api/users/:id", () =>
-        HttpResponse.json({
-          id: "01930000-0000-7000-8000-000000000101",
-          username: "s20230001",
-          name: "张三",
-          role: "STUDENT",
-          status: "ACTIVE",
-          student_id: "2202506853",
-          email: null,
-          avatar_url: "",
-          admin_class_id: CLASS.id,
-          admin_class_name: CLASS.name,
-          elective_class_id: null,
-          elective_class_name: null,
-          created_at: "2026-12-08T10:00:00Z",
-        }),
-      ),
+      http.get("/api/users/:id", () => HttpResponse.json(USER_DETAIL)),
       http.get("/api/users/:id/statistics", () => HttpResponse.json(USER_STATISTICS)),
       http.get("/api/users/:id/statistics/heatmap", () => HttpResponse.json(HEATMAP)),
       http.get("/api/classes/:id/statistics", () => HttpResponse.json(CLASS_STATS)),

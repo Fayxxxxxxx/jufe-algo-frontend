@@ -134,14 +134,16 @@ describe("我的资料页（W2-17）", () => {
     replace.mockClear()
   })
 
-  it("成功：渲染账号信息与学籍信息（行政班/选班班/学号）", async () => {
+  it("成功：用户名可编辑、姓名只读、无邮箱；学籍班级空值暂无信息", async () => {
     seedUser()
     const wrapper = mountPage()
     await vi.waitFor(() => expect(wrapper.text()).toContain("2202 班"))
-    // 姓名在可编辑输入框里（不是纯文本）
-    const nameInput = wrapper.find('input[name="name"]')
-    expect((nameInput.element as HTMLInputElement).value).toBe("张三")
-    expect(wrapper.text()).toContain("算法选班")
+    const usernameInput = wrapper.find('input[name="username"]')
+    expect((usernameInput.element as HTMLInputElement).value).toBe("s20230001")
+    expect(wrapper.text()).toContain("张三")
+    expect(wrapper.find('input[name="name"]').exists()).toBe(false)
+    expect(wrapper.find('input[name="email"]').exists()).toBe(false)
+    expect(wrapper.text()).toContain("暂无信息")
     expect(wrapper.text()).toContain("2202506853")
     expect(wrapper.text()).toContain("正常")
     wrapper.unmount()

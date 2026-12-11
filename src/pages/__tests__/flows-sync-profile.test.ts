@@ -77,7 +77,7 @@ describe("资料保存（页面级 MSW，W6-06）", () => {
     setActivePinia(createPinia())
   })
 
-  it("改姓名提交 PATCH /api/users/{id}（只带 name），成功后输入框与提示同步更新", async () => {
+  it("改用户名提交 PATCH /api/users/{id}（只带 username），成功后输入框、auth store 与提示同步更新", async () => {
     const auth = useAuthStore()
     auth.setSession({
       user: {
@@ -102,19 +102,22 @@ describe("资料保存（页面级 MSW，W6-06）", () => {
       http.get("/api/users/:id", () => HttpResponse.json(USER_DETAIL)),
       http.patch("/api/users/:id", async ({ request }) => {
         body = (await request.json()) as Record<string, unknown>
-        return HttpResponse.json({ ...USER_DETAIL, name: "新名字" })
+        return HttpResponse.json({ ...USER_DETAIL, username: "new_name" })
       }),
     )
     const wrapper = mountPage(ProfilePage)
-    await vi.waitFor(() => expect(wrapper.find('input[name="name"]').exists()).toBe(true))
-    await wrapper.find('input[name="name"]').setValue("新名字")
+    await vi.waitFor(() => expect(wrapper.find('input[name="username"]').exists()).toBe(true))
+    await wrapper.find('input[name="username"]').setValue("new_name")
     await wrapper.get('[data-testid="profile-form"]').trigger("submit")
 
-    await vi.waitFor(() => expect(body).toEqual({ name: "新名字" }))
+    await vi.waitFor(() => expect(body).toEqual({ username: "new_name" }))
     await vi.waitFor(() =>
-      expect((wrapper.find('input[name="name"]').element as HTMLInputElement).value).toBe("新名字"),
+      expect((wrapper.find('input[name="username"]').element as HTMLInputElement).value).toBe(
+        "new_name",
+      ),
     )
-    expect(toasts.join(" ")).toContain("资料已更新")
+    expect(toasts.join(" ")).toContain("用户名已更新")
+    expect(auth.user?.username).toBe("new_name")
     window.removeEventListener("show-toast", onToast)
     wrapper.unmount()
   })

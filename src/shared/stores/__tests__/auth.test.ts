@@ -47,6 +47,23 @@ describe("shared/stores/auth", () => {
     expect(store.user?.name).toBe("学生甲")
   })
 
+  it("updateUsername 只更新用户名；未登录时 no-op", () => {
+    const store = useAuthStore()
+    store.setSession({
+      user: { ...SESSION_OK.user, role: "STUDENT" },
+      csrf_token: "c".repeat(64),
+      must_change_password: false,
+    })
+    store.updateUsername("new_name")
+    expect(store.user?.username).toBe("new_name")
+    expect(store.user?.name).toBe("学生甲")
+    expect(store.user?.id).toBe(SESSION_OK.user.id)
+
+    store.clearSession()
+    store.updateUsername("ignored")
+    expect(store.user).toBeNull()
+  })
+
   it("登录失败返回 problem（不抛异常）且不写入会话", async () => {
     server.use(
       http.post("/api/auth/session", () =>

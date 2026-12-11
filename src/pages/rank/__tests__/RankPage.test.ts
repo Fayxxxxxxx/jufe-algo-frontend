@@ -139,10 +139,8 @@ describe("排行榜页", () => {
       http.get("/api/users/:id", () =>
         HttpResponse.json({
           ...USER_DETAIL,
-          admin_class_id: null,
-          admin_class_name: null,
-          elective_class_id: null,
-          elective_class_name: null,
+          admin_class: null,
+          elective_class: null,
         }),
       ),
       http.get("/api/teams", () => HttpResponse.json(teamsPage([TEAM_A]))),
@@ -174,7 +172,7 @@ describe("排行榜页", () => {
     await vi.waitFor(() =>
       expect(
         queries.some(
-          (q) => q.includes("scope=CLASS") && q.includes("scope_id=" + USER_DETAIL.admin_class_id),
+          (q) => q.includes("scope=CLASS") && q.includes("scope_id=" + USER_DETAIL.admin_class?.id),
         ),
       ).toBe(true),
     )

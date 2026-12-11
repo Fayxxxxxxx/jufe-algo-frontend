@@ -2,17 +2,17 @@
   <section class="card">
     <div class="card-h">
       <div class="card-t">学籍信息</div>
-      <div class="card-s">来自名单导入（ORG）；如需调整请联系管理员</div>
+      <div class="card-s">来自教务处名单导入，如需调整请联系管理员</div>
     </div>
     <div class="card-b">
       <dl class="rows">
         <div class="row">
           <dt>行政班</dt>
-          <dd>{{ adminClassName || "未绑定" }}</dd>
+          <dd>{{ displayClass(adminClass) }}</dd>
         </div>
         <div class="row">
-          <dt>选班班</dt>
-          <dd>{{ electiveClassName || "未绑定" }}</dd>
+          <dt>选课班</dt>
+          <dd>{{ displayClass(electiveClass) }}</dd>
         </div>
         <div class="row">
           <dt>学号</dt>
@@ -23,21 +23,19 @@
           <dd>{{ statusLabel }}</dd>
         </div>
       </dl>
-      <p v-if="!adminClassName && !electiveClassName" class="tips">
-        没有班级信息通常表示名单尚未导入，或认领时未匹配到记录。
-      </p>
     </div>
   </section>
 </template>
 
 <script setup lang="ts">
-/** 学籍信息卡（W2-17）：只读，数据来自 GET /api/users/{id} 的 org 投影字段 */
+/** 学籍信息卡：只读；班级整体可空，空值统一「暂无信息」（A 核心 D11） */
 import { computed } from "vue"
 import { userStatusLabel } from "@/shared/utils/role"
+import { displayClass, type ClassLike } from "@/shared/utils/class"
 
 const props = defineProps<{
-  adminClassName: string | null
-  electiveClassName: string | null
+  adminClass: ClassLike | null
+  electiveClass: ClassLike | null
   studentId: string | null
   status: string | null
 }>()
@@ -66,9 +64,6 @@ const statusLabel = computed(() => (props.status ? userStatusLabel(props.status)
 }
 .card-b {
   padding: 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
 }
 .rows {
   margin: 0;
@@ -88,10 +83,5 @@ const statusLabel = computed(() => (props.status ? userStatusLabel(props.status)
 .row dd {
   margin: 0;
   color: var(--ink);
-}
-.tips {
-  margin: 0;
-  font-size: 12px;
-  color: var(--ink-3);
 }
 </style>

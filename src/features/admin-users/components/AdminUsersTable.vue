@@ -19,9 +19,6 @@
       <template #cell-status="{ row }">
         <span class="st" :class="statusTone(row.status)">{{ statusText(row.status) }}</span>
       </template>
-      <template #cell-class="{ row }">
-        <LongText :text="String(row.admin_class_name ?? '') || '未绑定'" />
-      </template>
       <template #cell-actions="{ row }">
         <div class="acts">
           <AppButton
@@ -56,8 +53,8 @@
 /**
  * 后台用户表格（W2-18）。
  *
- * 学号（student_id）与邮箱（email）**不展示**：08 §0.1 规定 email 仅 ADMIN 可见、
- * student_id 仅本人/staff 且后台不允许改（422），展示也没有操作价值，索性不出现。
+ * 学号（student_id）不展示：后台不允许改（422），展示也没有操作价值。
+ * User（列表）没有班级字段，因此不设“行政班”列；姓名由名单导入决定，后台不可改。
  *
  * 删除用户只对 ADMIN 可见（canDelete，由页面从 auth.isAdmin 传入），且隐藏 ADMIN 目标行：
  * 后端明确 403（不能删自己 / 其他 ADMIN），前端不给必然失败的操作入口。
@@ -101,7 +98,6 @@ const columns: TableColumn[] = [
   { key: "name", title: "姓名" },
   { key: "role", title: "角色" },
   { key: "status", title: "状态" },
-  { key: "class", title: "行政班" },
   { key: "actions", title: "操作", align: "right" },
 ]
 

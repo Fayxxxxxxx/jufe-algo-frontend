@@ -65,7 +65,6 @@ describe("后台用户管理页（W2-18）", () => {
     const wrapper = mountPage()
     await vi.waitFor(() => expect(wrapper.text()).toContain("s20230001"))
     expect(wrapper.text()).toContain("张三")
-    expect(wrapper.text()).toContain("2202 班")
     expect(wrapper.text()).not.toContain("邮箱")
     expect(wrapper.text()).not.toContain("2202506853")
     wrapper.unmount()

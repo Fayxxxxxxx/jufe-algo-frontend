@@ -10,17 +10,17 @@ const mountTable = (props: Record<string, unknown> = {}) =>
   mount(AdminUsersTable, { props: { rows: [ADMIN_USER_ROW], ...props } })
 
 describe("后台用户表格（W6-06）", () => {
-  it("渲染用户名/姓名/角色/状态/行政班，且没有学号与邮箱列", () => {
+  it("渲染用户名/姓名/角色/状态，且没有学号、邮箱与行政班列", () => {
     const wrapper = mountTable()
     expect(wrapper.text()).toContain("s20230001")
     expect(wrapper.text()).toContain("张三")
     expect(wrapper.text()).toContain("学生")
     expect(wrapper.text()).toContain("正常")
-    expect(wrapper.text()).toContain("2202 班")
 
     const headers = wrapper.findAll('[data-testid="data-header"]').map((th) => th.text())
     expect(headers.join("|")).not.toContain("学号")
     expect(headers.join("|")).not.toContain("邮箱")
+    expect(headers.join("|")).not.toContain("行政班")
     // fixture 里 student_id 有值，但 UI 不应把它渲染出来
     expect(wrapper.text()).not.toContain(ADMIN_USER_ROW.student_id)
   })

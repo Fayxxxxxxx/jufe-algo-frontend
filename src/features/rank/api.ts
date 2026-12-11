@@ -51,10 +51,12 @@ export const fetchMyClassScope = async (
   })
   const problem = problemOf(response, data)
   if (problem || !data) return fail(problem ?? toProblem(data, response.status))
-  const id = data.admin_class_id ?? data.elective_class_id ?? null
+  const admin = data.admin_class
+  const elective = data.elective_class
+  const id = admin?.id ?? elective?.id ?? null
   if (!id) return ok(null)
-  const name = data.admin_class_id ? data.admin_class_name : data.elective_class_name
-  return ok({ id, name: name ?? "" })
+  const name = admin ? admin.name : (elective?.name ?? "")
+  return ok({ id, name })
 }
 
 /**

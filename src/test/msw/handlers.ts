@@ -76,12 +76,9 @@ export const USER_DETAIL = {
   role: "STUDENT",
   status: "ACTIVE",
   student_id: "2202506853",
-  email: null,
   avatar_url: "",
-  admin_class_id: "01930000-0000-7000-8000-000000000301",
-  admin_class_name: "2202 班",
-  elective_class_id: null,
-  elective_class_name: "算法选班",
+  admin_class: { id: "01930000-0000-7000-8000-000000000301", name: "2202 班" },
+  elective_class: null,
   created_at: "2026-12-08T10:00:00Z",
 }
 
@@ -93,9 +90,7 @@ export const ADMIN_USER_ROW = {
   role: "STUDENT",
   status: "ACTIVE",
   student_id: "2202506853",
-  email: null,
   avatar_url: "",
-  admin_class_name: "2202 班",
 }
 
 /** 后台用户列表页（游标分页：第一页 next 有值，第二页 next=null） */
@@ -138,7 +133,6 @@ export const CLASS_MEMBER = {
   role: "STUDENT",
   status: "ACTIVE",
   student_id: null,
-  email: null,
   avatar_url: "",
 }
 
@@ -919,7 +913,7 @@ export const handlers = [
     }
     return HttpResponse.json(USER_DETAIL)
   }),
-  http.patch("/api/users/:id", () => HttpResponse.json({ ...USER_DETAIL, name: "新名字" })),
+  http.patch("/api/users/:id", () => HttpResponse.json({ ...USER_DETAIL, username: "new_name" })),
 
   // ---- W2-18 后台端点（默认 happy path；用例用 server.use 覆盖 403/409/校验）----
   http.get("/api/users", () => HttpResponse.json(usersPage(true))),

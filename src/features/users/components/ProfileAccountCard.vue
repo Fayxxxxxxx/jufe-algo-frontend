@@ -2,7 +2,7 @@
   <section class="card">
     <div class="card-h">
       <div class="card-t">账号信息</div>
-      <div class="card-s">用户名不可修改；姓名与邮箱可自行更新</div>
+      <div class="card-s">用户名可自行修改；姓名来自教务处名单，不可修改</div>
     </div>
     <div class="card-b">
       <ErrorState v-if="errorText" :title="errorTitle" :message="errorText" @retry="save" />
@@ -10,7 +10,14 @@
       <dl class="rows">
         <div class="row">
           <dt>用户名</dt>
-          <dd>{{ user?.username ?? "—" }}</dd>
+          <dd>@{{ user?.username ?? "—" }}</dd>
+        </div>
+        <div class="row">
+          <dt>姓名</dt>
+          <dd>
+            {{ user?.name ?? "—" }}
+            <span class="muted">（只读，来自教务处名单）</span>
+          </dd>
         </div>
         <div class="row">
           <dt>角色</dt>
@@ -24,84 +31,92 @@
 
       <form class="form" data-testid="profile-form" novalidate @submit.prevent="save">
         <label class="fld">
-          <span>姓名</span>
-          <input v-model.trim="name" name="name" :disabled="saving" maxlength="64" />
-          <em v-if="fieldError.name" class="err">{{ fieldError.name }}</em>
-        </label>
-        <label class="fld">
-          <span>邮箱{{ emailVisible ? "" : "（仅管理员可见，当前按未公开处理）" }}</span>
+          <span>新用户名</span>
           <input
-            v-model.trim="emailInput"
-            name="email"
-            type="email"
-            autocomplete="email"
-            :disabled="saving || !emailVisible"
+            v-model.trim="usernameInput"
+            name="username"
+            autocomplete="username"
+            :disabled="saving"
+            maxlength="32"
           />
-          <em v-if="fieldError.email" class="err">{{ fieldError.email }}</em>
+          <em v-if="usernameError" class="err">{{ usernameError }}</em>
         </label>
         <div class="actions">
-          <AppButton variant="primary" type="submit" :disabled="saving">
-            {{ saving ? "保存中…" : "保存资料" }}
+          <AppButton
+            variant="primary"
+            type="submit"
+            :disabled="!canSave"
+            data-testid="save-username"
+          >
+            {{ saving ? "保存中…" : "保存用户名" }}
           </AppButton>
         </div>
       </form>
+      <p class="tips">用户名 3..32 位，只能使用字母、数字或下划线；保存后下次登录请用新用户名。</p>
     </div>
   </section>
 </template>
 
 <script setup lang="ts">
 /**
- * 账号信息卡（W2-17）。
- * PATCH /api/users/{id} 只传 name/email；student_id 是拒改字段（出现即 422），本卡不提供输入。
+ * 账号信息卡：用户名可改、姓名只读、无邮箱。
+ *
+ * PATCH /api/users/{id} 只传 username；name/email/student_id 一律不传
+ * （name/email 为未声明字段、student_id 拒改，服务端会 400/422）。
+ * 保存成功把最新 UserDetail 交给页面，由页面更新 auth store 与提示。
  */
-import { computed, reactive, ref, watch } from "vue"
-import { updateUser, type User } from "../api"
+import { computed, ref, watch } from "vue"
+import { updateUsername, type UserDetail } from "../api"
 import { problemMessage } from "@/shared/api/problem"
 import { userRoleLabel } from "@/shared/utils/role"
 import AppButton from "@/shared/ui/AppButton.vue"
 import ErrorState from "@/shared/ui/states/ErrorState.vue"
 
-const props = defineProps<{ user: User | null; email: string | null }>()
-const emit = defineEmits<{ saved: [user: User] }>()
+const props = defineProps<{ user: UserDetail | null }>()
+const emit = defineEmits<{ saved: [user: UserDetail] }>()
 
-const name = ref("")
-const emailInput = ref("")
+const usernameInput = ref("")
 const saving = ref(false)
 const errorText = ref("")
 const errorTitle = ref("保存失败")
-const fieldError = reactive({ name: "", email: "" })
 
-const emailVisible = computed(() => props.email !== null && props.email !== undefined)
+const currentUsername = computed(() => props.user?.username ?? "")
 const roleLabel = computed(() => (props.user ? userRoleLabel(props.user.role) : "—"))
-const studentIdLabel = computed(() => props.user?.student_id ?? "未绑定")
+const studentIdLabel = computed(() => props.user?.student_id || "未绑定")
+
+const usernameError = computed(() => {
+  const value = usernameInput.value
+  if (!value) return "用户名不能为空"
+  if (!/^[A-Za-z0-9_]{3,32}$/.test(value)) return "用户名需为 3..32 位字母、数字或下划线"
+  return ""
+})
+
+const dirty = computed(() => usernameInput.value !== currentUsername.value)
+const canSave = computed(
+  () => Boolean(props.user) && !saving.value && dirty.value && !usernameError.value,
+)
 
 const syncFromProps = (): void => {
-  name.value = props.user?.name ?? ""
-  emailInput.value = props.email ?? ""
+  usernameInput.value = currentUsername.value
+  errorText.value = ""
 }
-watch(() => [props.user?.id, props.user?.name, props.email], syncFromProps, { immediate: true })
-
-const validate = (): boolean => {
-  fieldError.name = name.value ? "" : "姓名不能为空"
-  fieldError.email =
-    emailVisible.value && emailInput.value && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailInput.value)
-      ? "邮箱格式不正确"
-      : ""
-  return !fieldError.name && !fieldError.email
-}
+watch(() => [props.user?.id, props.user?.username], syncFromProps, { immediate: true })
 
 const save = async (): Promise<void> => {
-  if (saving.value) return
+  if (saving.value || !props.user) return
   errorText.value = ""
-  if (!props.user || !validate()) return
+  if (usernameError.value) return
+  if (!dirty.value) return
   saving.value = true
-  // 只提交可改字段：student_id 一律不传（422 拒改）
-  const patch: { name?: string; email?: string | null } = { name: name.value }
-  if (emailVisible.value) patch.email = emailInput.value ? emailInput.value : null
-  const result = await updateUser(props.user.id, patch)
+  const result = await updateUsername(props.user.id, usernameInput.value)
   saving.value = false
   if (result.problem) {
-    errorTitle.value = result.problem.code === "UNPROCESSABLE" ? "该字段不可修改" : "保存失败"
+    errorTitle.value =
+      result.problem.code === "ALREADY_EXISTS"
+        ? "用户名已被占用"
+        : result.problem.code === "UNPROCESSABLE"
+          ? "用户名格式不正确"
+          : "保存失败"
     errorText.value = problemMessage(result.problem)
     return
   }
@@ -152,6 +167,12 @@ const save = async (): Promise<void> => {
 .row dd {
   margin: 0;
   color: var(--ink);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.muted {
+  font-size: 12px;
+  color: var(--ink-3);
 }
 .form {
   display: grid;
@@ -184,5 +205,10 @@ const save = async (): Promise<void> => {
 .actions {
   display: flex;
   justify-content: flex-end;
+}
+.tips {
+  margin: 0;
+  font-size: 12px;
+  color: var(--ink-3);
 }
 </style>

@@ -140,6 +140,9 @@
 
             <div v-if="accountOpen" class="acct-menu" role="menu" data-testid="account-menu">
               <template v-if="auth.isLogin">
+                <div class="acct-username" data-testid="account-username">
+                  @{{ auth.user?.username }}
+                </div>
                 <RouterLink
                   class="acct-item"
                   role="menuitem"
@@ -732,6 +735,14 @@ watch(choice, syncTheme)
 }
 .acct-trigger {
   margin-left: auto;
+}
+.acct-username {
+  padding: 6px 10px 4px;
+  font-size: 12px;
+  color: var(--ink-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .acct-menu {
   position: absolute;

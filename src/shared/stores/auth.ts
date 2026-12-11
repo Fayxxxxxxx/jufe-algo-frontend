@@ -119,6 +119,12 @@ export const useAuthStore = defineStore("auth", () => {
     mustChangePassword.value = false
   }
 
+  /** 本人改用户名成功后同步会话摘要；其它字段不动 */
+  const updateUsername = (username: string): void => {
+    if (!user.value) return
+    user.value = { ...user.value, username }
+  }
+
   return {
     // state
     user,
@@ -142,6 +148,7 @@ export const useAuthStore = defineStore("auth", () => {
     logout,
     ensureInitialized,
     markPasswordChanged,
+    updateUsername,
   }
 })
 

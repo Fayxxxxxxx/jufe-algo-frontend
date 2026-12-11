@@ -28,7 +28,7 @@
         </select>
       </label>
 
-      <p class="tips">学号不可修改。</p>
+      <p class="tips">学号不可修改；姓名由名单导入决定，不能在此修改。</p>
     </div>
     <template #footer>
       <AppButton size="sm" @click="close">取消</AppButton>

@@ -21,8 +21,7 @@ export interface paths {
     /**
      * 登录
      * @description 用户名/密码明文 → Argon2id 校验 → 创建服务端会话（PostgreSQL scs）→ Set-Cookie + 返回 user 与 csrf_token。
-     *     成功 200（会话由 Cookie 承载，无 Location）。失败统一 401 UNAUTHENTICATED（不区分用户不存在/密码错）；
-     *     限流 5r/m（IP+账号，失败也计数），超限 429 + Retry-After。
+     *     成功 200（会话由 Cookie 承载，无 Location）。失败统一 401 UNAUTHENTICATED（不区分用户不存在/密码错）。
      */
     post: operations["postAuthSession"]
     /**
@@ -250,7 +249,8 @@ export interface paths {
     }
     /**
      * 用户详情
-     * @description 本人或任意登录用户可读公开字段（08 §0.1）。字段可见性：student_id 仅本人/staff、email 仅 ADMIN；密码与令牌永不返回。
+     * @description 本人或任意登录用户可读公开字段（08 §0.1）。字段可见性：student_id 仅本人/staff；密码与令牌永不返回。
+     *     班级以 admin_class/elective_class 返回，没有班级时为 null（前端显示「暂无信息」）。
      */
     get: operations["getUser"]
     put?: never
@@ -269,10 +269,11 @@ export interface paths {
     options?: never
     head?: never
     /**
-     * 更新用户（本人改资料 / 管理员改角色状态）
-     * @description 本人可改 name（**email 当前只读**，提交即 422 UNPROCESSABLE）；ADMIN 另可改 role/status（08 §2.19）。
+     * 更新用户（本人改用户名 / 管理员改角色状态）
+     * @description 本人可改 username（3..32 位字母、数字或下划线；大小写不敏感唯一，冲突 409；不要求二次密码，不影响当前会话，改后用新用户名登录）。
+     *     姓名只读：改名只能由 ADMIN 重新导入行政班名单；请求体出现 name/email 等未声明字段返回 400 INVALID_ARGUMENT（严格解码拒绝未知字段）。
+     *     ADMIN 另可改 role/status（08 §2.19），但不能改他人用户名，也不得改自己的 role/status，或修改其他 ADMIN（403）。
      *     **student_id 禁止修改**：请求体出现非 null 的 student_id 一律 422 UNPROCESSABLE（学号纠正走删号重建 + 名单重导）。
-     *     ADMIN 不得改自己的 role/status，也不得修改其他 ADMIN（403）。
      */
     patch: operations["patchUser"]
     trace?: never
@@ -1841,8 +1842,8 @@ export interface paths {
     put?: never
     /**
      * 发送群发（staff，异步投递）
-     * @description 仅 broadcast.send（助教/管理员/教师）可发，学生 403 PERMISSION_DENIED（08 §0.1）；受应用层限流，
-     *     超限 429 RATE_LIMITED + Retry-After（ADR-010）。同一事务内写 broadcasts（author_name 快照）并投递
+     * @description 仅 broadcast.send（助教/管理员/教师）可发，学生 403 PERMISSION_DENIED（08 §0.1）；受业务配额限制，
+     *     超限 429 RATE_LIMITED + Retry-After（ADR-027）。同一事务内写 broadcasts（author_name 快照）并投递
      *     River 作业；作业为该广播给**执行时 ACTIVE 的用户**写 broadcast_deliveries
      *     （PK(broadcast_id,user_id)，ON CONFLICT DO NOTHING，重跑幂等、不重复投递）。
      *     接口立即返回 202 + Location: /api/broadcasts/{id} + Retry-After，不等投递完成；
@@ -1931,7 +1932,7 @@ export interface paths {
      *     作用域 = user + method + path，键保留 24h，只存状态与结果 ID（result_id），不缓存响应体。
      *     请求指纹 = 规范化后的请求体（按字段语义而非原始字节比较；同一 JSON 的不同空白/键序视为同一指纹）。相同键：
      *     · 记录已完成（作业已创建）且指纹相同 → 返回**同一作业**：202 + 相同 Location + Retry-After
-     *       （不新建、不占限流配额；重放优先于「1 个进行中」限制与限流，即使原作业仍在运行也返回同一作业）；
+     *       （不新建、不占业务配额；重放优先于「1 个进行中」限制与配额，即使原作业仍在运行也返回同一作业）；
      *     · 指纹不同 → 422 IDEMPOTENCY_KEY_REUSED；
      *     · 首次请求仍在途（并发同键）→ 409 IDEMPOTENCY_IN_PROGRESS；
      *     · 超过 24h → 视为新请求，创建新作业。
@@ -1944,7 +1945,7 @@ export interface paths {
      *     3) 目标权限（403）；
      *     4) 目标合法性、范围空否、人数 ≤300、行数预估 ≤200000（422 UNPROCESSABLE）；
      *     5) 每用户最多 1 个进行中作业（409 FAILED_PRECONDITION）；
-     *     6) 每用户 10 次/小时限流（429 RATE_LIMITED + Retry-After；幂等重放不计数）；
+     *     6) 每用户每小时 10 次业务配额（429 RATE_LIMITED + Retry-After；幂等重放不计数）；
      *     7) 写 QUEUED 作业并投递 River 作业（202）。
      *
      *     format 是**内层文件格式**（CSV/TXT）；package_format 由 target_type 推导（USER=SINGLE_FILE，
@@ -2170,7 +2171,7 @@ export interface components {
       | "UNAVAILABLE"
       | "INTERNAL"
     /**
-     * @description RFC 9457 problem details。所有错误（handler、Session/CSRF/限流中间件、Nginx error_page）均为
+     * @description RFC 9457 problem details。所有错误（handler、Session/CSRF 中间件、Nginx error_page）均为
      *     application/problem+json；未知/内部错误只回 INTERNAL + 通用文案，不回显内部信息。
      *     扩展成员固定为 code/trace_id/metadata（RFC 9457 §3.2 允许的 extension members）。
      */
@@ -2454,7 +2455,7 @@ export interface components {
        */
       last: string
     }
-    /** @description 用户投影。字段可见性受 08 §0.1 约束（student_id 仅本人/staff，email 仅 ADMIN；密码/令牌永不返回）。 */
+    /** @description 用户投影（列表/成员）。字段可见性受 08 §0.1 约束（student_id 仅本人/staff；密码/令牌永不返回）。 */
     User: {
       /**
        * Format: uuid
@@ -2463,33 +2464,14 @@ export interface components {
       id: string
       /** @description 用户名（3..32，字母/数字/下划线）。 */
       username: string
-      /** @description 姓名/昵称（1..64）。 */
+      /** @description 姓名/昵称（1..64），只读，由 ADMIN 名单导入同步。 */
       name: string
       role: components["schemas"]["UserRole"]
       status: components["schemas"]["UserStatus"]
       /** @description 10 位学号；未绑定为 null。 */
       student_id?: string | null
-      /**
-       * @description 当前只读：提交 email 返回 422（平台以 username/学号识别，无邮件登录/通知）。
-       *     仅 ADMIN 可见，其余角色恒为 null。
-       */
-      readonly email?: string | null
       /** @description 头像地址；空串表示未设置。 */
       avatar_url?: string
-      /**
-       * Format: uuid
-       * @description 当前行政班 ID（org.memberships 投影）。
-       */
-      admin_class_id?: string | null
-      /** @description 当前行政班名称。 */
-      admin_class_name?: string | null
-      /**
-       * Format: uuid
-       * @description 当前选修班 ID。
-       */
-      elective_class_id?: string | null
-      /** @description 当前选修班名称。 */
-      elective_class_name?: string | null
       /**
        * Format: date-time
        * @description 创建时间（RFC 3339 UTC）。
@@ -2500,18 +2482,39 @@ export interface components {
     UsersPage: components["schemas"]["Page"] & {
       items?: components["schemas"]["User"][]
     }
+    /** @description 班级引用（展示用，只有 id 与名称）。 */
+    ClassRef: {
+      /** Format: uuid */
+      id: string
+      name: string
+    }
+    /** @description 用户详情（本人/他人资料页）。不含邮箱；班级整体可空，前端显示「暂无信息」。 */
+    UserDetail: {
+      /** Format: uuid */
+      id: string
+      username: string
+      /** @description 姓名/昵称（只读，来自 ADMIN 名单导入）。 */
+      name: string
+      role: components["schemas"]["UserRole"]
+      status: components["schemas"]["UserStatus"]
+      /** @description 10 位学号；仅本人/staff 可见，其余为 null。 */
+      student_id?: string | null
+      avatar_url?: string
+      /** @description 当前行政班；没有班级时为 null。 */
+      admin_class: components["schemas"]["ClassRef"] | null
+      /** @description 当前选课班；没有班级时为 null。 */
+      elective_class: components["schemas"]["ClassRef"] | null
+      /** Format: date-time */
+      created_at?: string
+    }
     /**
-     * @description 用户更新请求。本人可改 name/email；ADMIN 另可改 role/status。
-     *     student_id 为**拒改字段**：出现非 null 值时服务端返回 422 UNPROCESSABLE。
+     * @description 用户更新请求。本人可改 username；ADMIN 另可改 role/status。
+     *     姓名只读（改名走 ADMIN 名单重导），邮箱已删除：提交 name/email 等未声明字段返回 400 INVALID_ARGUMENT（严格解码拒绝未知字段）。
+     *     student_id 为拒改字段：出现非 null 值时服务端返回 422 UNPROCESSABLE。
      */
     UserPatchRequest: {
-      /** @description 姓名/昵称（1..64）。 */
-      name?: string
-      /**
-       * @description 当前只读：提交任意非 null 值返回 422 UNPROCESSABLE（平台以 username/学号识别，无邮件登录/通知）。
-       *     属性保留以备将来开放；null 等同未提供。
-       */
-      readonly email?: string | null
+      /** @description 新用户名（仅本人可改；大小写不敏感唯一，冲突 409；不要求二次密码，不影响当前会话）。 */
+      username?: string
       role?: components["schemas"]["UserRole"]
       status?: components["schemas"]["UserStatus"]
       /** @description 禁止修改；出现非 null 值即 422（学号纠正走删号重建 + 名单重导）。 */
@@ -4597,20 +4600,6 @@ export interface components {
         "application/problem+json": components["schemas"]["Problem"]
       }
     }
-    /** @description 触发限流（429 RATE_LIMITED）；客户端只依赖 Retry-After 退避（ADR-010），不解析限流头。 */
-    RateLimited: {
-      headers: {
-        /**
-         * @description 建议重试等待秒数（RFC 9110 §10.2.3）。
-         * @example 60
-         */
-        "Retry-After"?: number
-        [name: string]: unknown
-      }
-      content: {
-        "application/problem+json": components["schemas"]["Problem"]
-      }
-    }
     /** @description CSRF 双提交校验失败（403 CSRF_FAILED）；缺失/不匹配 X-CSRF-Token 或 Origin 校验不通过。 */
     CsrfFailed: {
       headers: {
@@ -4686,6 +4675,20 @@ export interface components {
     /** @description 当前状态不允许该操作（409 FAILED_PRECONDITION）；如班级仍有学生或成员却要归档、合并的源班已归档。 */
     FailedPrecondition: {
       headers: {
+        [name: string]: unknown
+      }
+      content: {
+        "application/problem+json": components["schemas"]["Problem"]
+      }
+    }
+    /** @description 触发业务配额（429 RATE_LIMITED，如导出每小时次数/并发上限、广播每小时次数）；客户端只依赖 Retry-After 退避（ADR-027），不解析额外响应头。 */
+    RateLimited: {
+      headers: {
+        /**
+         * @description 建议重试等待秒数（RFC 9110 §10.2.3）。
+         * @example 60
+         */
+        "Retry-After"?: number
         [name: string]: unknown
       }
       content: {
@@ -4789,7 +4792,6 @@ export interface operations {
       }
       400: components["responses"]["BadRequest"]
       401: components["responses"]["Unauthenticated"]
-      429: components["responses"]["RateLimited"]
     }
   }
   deleteAuthSession: {
@@ -4845,7 +4847,6 @@ export interface operations {
       404: components["responses"]["NotFound"]
       409: components["responses"]["Conflict"]
       422: components["responses"]["Unprocessable"]
-      429: components["responses"]["RateLimited"]
     }
   }
   postAuthTeacherRegistration: {
@@ -4873,7 +4874,6 @@ export interface operations {
       400: components["responses"]["BadRequest"]
       409: components["responses"]["Conflict"]
       422: components["responses"]["Unprocessable"]
-      429: components["responses"]["RateLimited"]
     }
   }
   patchAuthPassword: {
@@ -4934,7 +4934,6 @@ export interface operations {
       409: components["responses"]["Conflict"]
       422: components["responses"]["Unprocessable"]
       426: components["responses"]["UpgradeRequired"]
-      429: components["responses"]["RateLimited"]
     }
   }
   postPluginToken: {
@@ -4967,7 +4966,6 @@ export interface operations {
       409: components["responses"]["Conflict"]
       422: components["responses"]["Unprocessable"]
       426: components["responses"]["UpgradeRequired"]
-      429: components["responses"]["RateLimited"]
     }
   }
   postPluginSyncSession: {
@@ -5013,7 +5011,6 @@ export interface operations {
       409: components["responses"]["Conflict"]
       422: components["responses"]["Unprocessable"]
       426: components["responses"]["UpgradeRequired"]
-      429: components["responses"]["RateLimited"]
     }
   }
   postPluginSyncSessionPage: {
@@ -5052,7 +5049,6 @@ export interface operations {
       409: components["responses"]["Conflict"]
       422: components["responses"]["Unprocessable"]
       426: components["responses"]["UpgradeRequired"]
-      429: components["responses"]["RateLimited"]
     }
   }
   getPluginSyncSession: {
@@ -5148,7 +5144,7 @@ export interface operations {
           [name: string]: unknown
         }
         content: {
-          "application/json": components["schemas"]["User"]
+          "application/json": components["schemas"]["UserDetail"]
         }
       }
       400: components["responses"]["BadRequest"]
@@ -5210,13 +5206,14 @@ export interface operations {
           [name: string]: unknown
         }
         content: {
-          "application/json": components["schemas"]["User"]
+          "application/json": components["schemas"]["UserDetail"]
         }
       }
       400: components["responses"]["BadRequest"]
       401: components["responses"]["Unauthenticated"]
       403: components["responses"]["Forbidden"]
       404: components["responses"]["NotFound"]
+      409: components["responses"]["Conflict"]
       422: components["responses"]["Unprocessable"]
     }
   }
@@ -5252,7 +5249,6 @@ export interface operations {
       401: components["responses"]["Unauthenticated"]
       403: components["responses"]["Forbidden"]
       404: components["responses"]["NotFound"]
-      429: components["responses"]["RateLimited"]
     }
   }
   getClasses: {
@@ -5544,11 +5540,9 @@ export interface operations {
       }
     }
     responses: {
-      /** @description 导入完成（成功） */
+      /** @description 创建成功返回导入结果；该记录不提供单条读取。 */
       201: {
         headers: {
-          /** @description 导入日志地址（/api/roster-imports/{id}）。 */
-          Location?: string
           [name: string]: unknown
         }
         content: {
@@ -5819,7 +5813,6 @@ export interface operations {
       403: components["responses"]["Forbidden"]
       409: components["responses"]["Conflict"]
       422: components["responses"]["Unprocessable"]
-      429: components["responses"]["RateLimited"]
     }
   }
   getSyncJob: {
@@ -5902,7 +5895,6 @@ export interface operations {
       403: components["responses"]["Forbidden"]
       409: components["responses"]["Conflict"]
       422: components["responses"]["Unprocessable"]
-      429: components["responses"]["RateLimited"]
     }
   }
   deletePluginAuthorization: {

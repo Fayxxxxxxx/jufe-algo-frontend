@@ -37,7 +37,7 @@
         <section class="card" data-testid="user-profile-card">
           <div class="card-h">
             <div class="card-t">资料</div>
-            <div class="card-s">公开资料不展示邮箱与 OJ 账号名</div>
+            <div class="card-s">公开资料</div>
           </div>
           <div class="card-b">
             <dl class="kv">
@@ -51,20 +51,17 @@
               <dd>{{ statusText }}</dd>
               <dt>行政班</dt>
               <dd>
-                <RouterLink v-if="user.admin_class_id" :to="'/classes/' + user.admin_class_id">
-                  {{ user.admin_class_name || "查看班级" }}
+                <RouterLink v-if="user.admin_class" :to="'/classes/' + user.admin_class.id">
+                  {{ user.admin_class.name }}
                 </RouterLink>
-                <span v-else class="muted">未绑定</span>
+                <span v-else class="muted">暂无信息</span>
               </dd>
               <dt>选班班</dt>
               <dd>
-                <RouterLink
-                  v-if="user.elective_class_id"
-                  :to="'/classes/' + user.elective_class_id"
-                >
-                  {{ user.elective_class_name || "查看班级" }}
+                <RouterLink v-if="user.elective_class" :to="'/classes/' + user.elective_class.id">
+                  {{ user.elective_class.name }}
                 </RouterLink>
-                <span v-else class="muted">未绑定</span>
+                <span v-else class="muted">暂无信息</span>
               </dd>
               <template v-if="showStudentId">
                 <dt>学号</dt>
@@ -99,9 +96,7 @@
           <div class="card-s">班级不存在或已归档时，仍可查看历史统计</div>
         </div>
         <div class="card-b">
-          <p v-if="!user.admin_class_id" class="muted" data-testid="user-class-empty">
-            该用户还没有绑定行政班。
-          </p>
+          <p v-if="!user.admin_class" class="muted" data-testid="user-class-empty">暂无信息</p>
           <ErrorState
             v-else-if="classError"
             title="班级统计加载失败"
@@ -137,9 +132,9 @@
             </div>
           </dl>
           <RouterLink
-            v-if="user.admin_class_id"
+            v-if="user.admin_class"
             class="more-link"
-            :to="'/classes/' + user.admin_class_id"
+            :to="'/classes/' + user.admin_class.id"
           >
             查看班级成员榜与每日 AC →
           </RouterLink>
@@ -166,9 +161,9 @@
 /**
  * 他人主页（P06）：资料 + 统计 + 班级（只读）。
  *
- * - 资料：GET /api/users/{id}（student_id 仅本人/staff 返回，email 不在本页展示）；
+ * - 资料：GET /api/users/{id}（UserDetail；student_id 仅本人/staff 返回，无邮箱）；
  * - 统计/热力图：OJD 的 /statistics 与 /statistics/heatmap（同首页口径）；
- * - 班级：GET /api/classes/{id}/statistics（用 User 的 admin_class_id），只展示汇总，不逐人拉取；
+ * - 班级：GET /api/classes/{id}/statistics（用 UserDetail 的 admin_class），只展示汇总，不逐人拉取；空值不请求；
  * - 团队：契约没有 user→team 反查接口（团队域只有 /api/teams 列表与详情），这里给团队页入口，
  *   不伪造归属（见 PLAN §5.4）。
  * - 403 走 NoPermission，404/500 走错误态 + 重试；标题用 LongText 防长姓名破版。
@@ -183,7 +178,7 @@ import {
   StatsSummaryCard,
   type ClassStatistics,
 } from "@/features/stats"
-import { fetchUser, type User } from "@/features/users"
+import { fetchUser, type UserDetail } from "@/features/users"
 import { problemMessage } from "@/shared/api/problem"
 import { formatMonthDayTime } from "@/shared/utils/datetime"
 import { userRoleLabel, userStatusLabel } from "@/shared/utils/role"
@@ -201,7 +196,7 @@ const router = useRouter()
 const auth = useAuthStore()
 
 const userId = computed(() => String(route.params.id ?? ""))
-const user = ref<User | null>(null)
+const user = ref<UserDetail | null>(null)
 const userLoading = ref(true)
 const userError = ref("")
 const forbidden = ref(false)
@@ -256,7 +251,7 @@ const loadUser = async (): Promise<void> => {
 }
 
 const loadClass = async (): Promise<void> => {
-  const classId = user.value?.admin_class_id
+  const classId = user.value?.admin_class?.id
   if (!classId) {
     classStats.value = null
     classError.value = ""

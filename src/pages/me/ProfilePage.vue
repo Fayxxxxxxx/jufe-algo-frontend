@@ -16,7 +16,7 @@
       <ErrorState v-else-if="loadError" title="资料加载失败" :message="loadError" @retry="load" />
 
       <template v-else>
-        <ProfileAccountCard :user="profile" :email="profile?.email ?? null" @saved="onSaved" />
+        <ProfileAccountCard :user="profile" @saved="onSaved" />
         <StatsSummaryCard
           :statistics="statistics"
           :loading="statisticsLoading"
@@ -24,8 +24,8 @@
           @retry="loadStatistics"
         />
         <ProfileEnrollmentCard
-          :admin-class-name="profile?.admin_class_name ?? null"
-          :elective-class-name="profile?.elective_class_name ?? null"
+          :admin-class="profile?.admin_class ?? null"
+          :elective-class="profile?.elective_class ?? null"
           :student-id="profile?.student_id ?? null"
           :status="profile?.status ?? null"
         />
@@ -42,8 +42,8 @@
 /**
  * 我的资料（W2-17）：账号信息 / 学籍信息 / 改密 / 退出。
  *
- * 数据来源：GET /api/users/{id}（本人）。email 仅 ADMIN 可见（08 §0.1），
- * 非管理员拿到 null 时按「未公开」展示，不报错。
+ * 数据来源：GET /api/users/{id}（本人，UserDetail）：无邮箱；班级为 ClassRef | null。
+ * 用户名可改、姓名只读；保存用户名后同步 auth store。
  *
  * **P0（防锁死）**：must_change_password=true 时后端只放行「查会话/改密/登出」，
  * 资料接口 403 FAILED_PRECONDITION 是设计行为（08 §2.1 #6）。本页因此：
@@ -59,7 +59,7 @@ import {
   ProfileAccountCard,
   ProfileEnrollmentCard,
   ProfileActionsCard,
-  type User,
+  type UserDetail,
 } from "@/features/users"
 import { ChangePasswordCard } from "@/features/auth"
 import { StatsSummaryCard, useUserStats } from "@/features/stats"
@@ -73,7 +73,7 @@ const { statistics, statisticsLoading, statisticsError, loadStatistics } = useUs
   () => auth.user?.id ?? null,
 )
 
-const profile = ref<User | null>(null)
+const profile = ref<UserDetail | null>(null)
 const loading = ref(true)
 const loadError = ref("")
 const loadProblem = ref<Problem | null>(null)
@@ -111,9 +111,10 @@ const load = async (): Promise<void> => {
   profile.value = result.data
 }
 
-const onSaved = (next: User): void => {
+const onSaved = (next: UserDetail): void => {
   profile.value = next
-  toast.success("资料已更新")
+  auth.updateUsername(next.username)
+  toast.success("用户名已更新，下次登录请用新用户名")
 }
 
 const onPasswordChanged = async (): Promise<void> => {
