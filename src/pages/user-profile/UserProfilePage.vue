@@ -56,7 +56,7 @@
                 </RouterLink>
                 <span v-else class="muted">暂无信息</span>
               </dd>
-              <dt>选班班</dt>
+              <dt>选课班</dt>
               <dd>
                 <RouterLink v-if="user.elective_class" :to="'/classes/' + user.elective_class.id">
                   {{ user.elective_class.name }}
@@ -141,18 +141,7 @@
         </div>
       </section>
 
-      <section class="card" data-testid="user-team-card">
-        <div class="card-h">
-          <div class="card-t">团队归属</div>
-          <div class="card-s">只读；契约未提供「用户 → 团队」反查接口</div>
-        </div>
-        <div class="card-b">
-          <p class="muted" data-testid="user-team-note">
-            团队归属与队内统计请在团队页查看（团队页支持按队名搜索，成员表不含学号/邮箱）。
-          </p>
-          <AppButton size="sm" @click="goTeams">打开团队页</AppButton>
-        </div>
-      </section>
+      <UserTeamCard :user-id="user.id" />
     </template>
   </section>
 </template>
@@ -164,8 +153,7 @@
  * - 资料：GET /api/users/{id}（UserDetail；student_id 仅本人/staff 返回，无邮箱）；
  * - 统计/热力图：OJD 的 /statistics 与 /statistics/heatmap（同首页口径）；
  * - 班级：GET /api/classes/{id}/statistics（用 UserDetail 的 admin_class），只展示汇总，不逐人拉取；空值不请求；
- * - 团队：契约没有 user→team 反查接口（团队域只有 /api/teams 列表与详情），这里给团队页入口，
- *   不伪造归属（见 PLAN §5.4）。
+ * - 团队：GET /api/users/{id}/team（UserTeamCard；有队/无队/错误重试）。
  * - 403 走 NoPermission，404/500 走错误态 + 重试；标题用 LongText 防长姓名破版。
  */
 import { computed, onMounted, ref, watch } from "vue"
@@ -178,7 +166,7 @@ import {
   StatsSummaryCard,
   type ClassStatistics,
 } from "@/features/stats"
-import { fetchUser, type UserDetail } from "@/features/users"
+import { fetchUser, UserTeamCard, type UserDetail } from "@/features/users"
 import { problemMessage } from "@/shared/api/problem"
 import { formatMonthDayTime } from "@/shared/utils/datetime"
 import { userRoleLabel, userStatusLabel } from "@/shared/utils/role"
@@ -285,10 +273,6 @@ const goMessages = (): void => {
   if (!userId) return
   void router.push({ path: "/messages", query: { peer: userId } })
 }
-const goTeams = (): void => {
-  void router.push("/teams")
-}
-
 watch(
   () => userId.value,
   () => {

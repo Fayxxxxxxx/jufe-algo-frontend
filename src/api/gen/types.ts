@@ -302,6 +302,30 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  "/api/users/{id}/team": {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 目标用户 UUIDv7。 */
+        id: string
+      }
+      cookie?: never
+    }
+    /**
+     * 查看用户所属团队
+     * @description 返回目标用户当前的团队、队内角色与加入时间；没有团队时 team 为 null（08 §2.12-7）。
+     *     任何登录用户可读（队名属公开字段）；目标用户不存在或已软删返回 404；不返回学号与邮箱。
+     */
+    get: operations["getUserTeam"]
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   "/api/classes": {
     parameters: {
       query?: never
@@ -2526,6 +2550,36 @@ export interface components {
       temporary_password: string
     }
     /**
+     * @description 队内角色（team.team_members.role CHECK）。LEADER=组长（每队恰一人）；MEMBER=普通成员。
+     * @example LEADER
+     * @enum {string}
+     */
+    TeamRole: "LEADER" | "MEMBER"
+    /**
+     * @description 用户当前所属团队（用户 → 团队反查，08 §2.12-7）。只提供队名、队内角色与加入时间，
+     *     **不含学号/邮箱**（08 §0.1 公共字段口径）。
+     */
+    UserTeam: {
+      /**
+       * Format: uuid
+       * @description 团队 UUIDv7。
+       */
+      id: string
+      /** @description 队名。 */
+      name: string
+      role: components["schemas"]["TeamRole"]
+      /**
+       * Format: date-time
+       * @description 加入团队时间（RFC 3339 UTC）；由成员行记录。
+       */
+      joined_at: string
+    }
+    /** @description 用户所属团队响应；不在任何团队时 team 为 null（08 §2.12-7）。 */
+    UserTeamResponse: {
+      /** @description 当前团队；没有团队时为 null。 */
+      team: components["schemas"]["UserTeam"] | null
+    }
+    /**
      * @description 班级类型（org.classes.type CHECK）。ADMIN=行政班；ELECTIVE=选修班。创建后不可修改（08 §2.5）。
      * @example ADMIN
      * @enum {string}
@@ -3662,12 +3716,6 @@ export interface components {
       /** @description 需要用户手工输入的当前队名。 */
       confirm_name: string
     }
-    /**
-     * @description 队内角色（team.team_members.role CHECK）。LEADER=组长（每队恰一人）；MEMBER=普通成员。
-     * @example LEADER
-     * @enum {string}
-     */
-    TeamRole: "LEADER" | "MEMBER"
     /** @description 团队成员行（**不返回学号与邮箱**，08 §0.1）。 */
     TeamMember: {
       /** Format: uuid */
@@ -5248,6 +5296,32 @@ export interface operations {
       }
       401: components["responses"]["Unauthenticated"]
       403: components["responses"]["Forbidden"]
+      404: components["responses"]["NotFound"]
+    }
+  }
+  getUserTeam: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description 目标用户 UUIDv7。 */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description 用户所属团队（可空） */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["UserTeamResponse"]
+        }
+      }
+      400: components["responses"]["BadRequest"]
+      401: components["responses"]["Unauthenticated"]
       404: components["responses"]["NotFound"]
     }
   }

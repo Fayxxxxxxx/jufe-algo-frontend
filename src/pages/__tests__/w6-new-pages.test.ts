@@ -13,6 +13,7 @@ import { server } from "@/test/msw/server"
 import {
   problemResponse,
   USER_DETAIL,
+  USER_TEAM,
   USER_STATISTICS,
   HEATMAP,
   PLATFORM_STATS,
@@ -262,6 +263,7 @@ describe("P06 他人主页 /users/:id", () => {
     expect(wrapper.find('[data-testid="user-profile-card"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="user-class-card"]').exists()).toBe(true)
     expect(wrapper.text()).toContain(CLASS.name)
+    await vi.waitFor(() => expect(wrapper.text()).toContain(USER_TEAM.name))
     await vi.waitFor(() => expect(wrapper.text()).toContain("435.8"))
     wrapper.unmount()
   })

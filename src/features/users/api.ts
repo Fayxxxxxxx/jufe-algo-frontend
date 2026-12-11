@@ -13,6 +13,8 @@ import type { components } from "@/api/gen/types"
 export type UserDetail = components["schemas"]["UserDetail"]
 export type ClassRef = components["schemas"]["ClassRef"]
 export type UserPatchRequest = components["schemas"]["UserPatchRequest"]
+export type UserTeam = components["schemas"]["UserTeam"]
+export type UserTeamResponse = components["schemas"]["UserTeamResponse"]
 
 export interface ApiResult<T> {
   data: T | null
@@ -25,6 +27,16 @@ const fail = <T>(problem: Problem): ApiResult<T> => ({ data: null, problem })
 /** 读取用户详情（本人或任意登录用户；student_id 仅本人/staff 有值） */
 export const fetchUser = async (id: string): Promise<ApiResult<UserDetail>> => {
   const { data, response } = await client.GET("/api/users/{id}", { params: { path: { id } } })
+  const problem = problemOf(response, data)
+  if (problem || !data) return fail(problem ?? toProblem(data, response.status))
+  return ok(data)
+}
+
+/** 用户当前所属团队（任何登录用户可读；无队返回 team:null，用户不存在 404） */
+export const getUserTeam = async (id: string): Promise<ApiResult<UserTeamResponse>> => {
+  const { data, response } = await client.GET("/api/users/{id}/team", {
+    params: { path: { id } },
+  })
   const problem = problemOf(response, data)
   if (problem || !data) return fail(problem ?? toProblem(data, response.status))
   return ok(data)

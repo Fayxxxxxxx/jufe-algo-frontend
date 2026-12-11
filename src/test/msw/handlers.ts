@@ -82,6 +82,16 @@ export const USER_DETAIL = {
   created_at: "2026-12-08T10:00:00Z",
 }
 
+/** GET /api/users/{id}/team 的所属团队 fixture */
+export const USER_TEAM = {
+  id: "01930000-0000-7000-8000-000000000801",
+  name: "算法一队",
+  role: "LEADER",
+  joined_at: "2026-09-01T02:00:00Z",
+}
+
+export const userTeamResponse = () => ({ team: USER_TEAM })
+
 /** 后台用户列表 fixture（W2-18；学号/邮箱不在后台 UI 展示） */
 export const ADMIN_USER_ROW = {
   id: "01930000-0000-7000-8000-000000000201",
@@ -907,6 +917,7 @@ export const handlers = [
     return HttpResponse.json(TEACHER_USER, { status: 201 })
   }),
   http.patch("/api/auth/password", () => new HttpResponse(null, { status: 204 })),
+  http.get("/api/users/:id/team", () => HttpResponse.json(userTeamResponse())),
   http.get("/api/users/:id", ({ params }) => {
     if (params.id === "missing") {
       return problemResponse(404, "NOT_FOUND", "用户不存在。")

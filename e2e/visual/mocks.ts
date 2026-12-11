@@ -163,7 +163,7 @@ export const VISUAL_ROUTES: VisualRoute[] = [
     name: "user-profile",
     path: "/users/" + MOCK_IDS.student,
     session: "student",
-    note: "他人主页：资料卡 + 统计 + 班级卡（只读）",
+    note: "他人主页：资料卡 + 统计 + 班级卡 + 团队归属",
     landmark: byTestId("user-profile-card"),
   },
   {
@@ -1488,6 +1488,18 @@ export async function installApiMocks(page: Page, session: SessionKind): Promise
 
       if (matches(path, /^\/api\/users\/[^/]+\/statistics\/platforms$/)) {
         return sendJson(200, platforms)
+      }
+
+      const userTeamMatch = matches(path, /^\/api\/users\/([^/]+)\/team$/)
+      if (userTeamMatch) {
+        return sendJson(200, {
+          team: {
+            id: "0192f0c4-0000-7800-8000-000000000801",
+            name: "算法一队（长队名测试）",
+            role: "LEADER",
+            joined_at: "2026-09-01T02:00:00Z",
+          },
+        })
       }
 
       const userDetailMatch = matches(path, /^\/api\/users\/([^/]+)$/)

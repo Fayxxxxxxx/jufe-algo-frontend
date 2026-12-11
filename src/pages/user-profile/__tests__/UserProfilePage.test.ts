@@ -7,7 +7,15 @@ import { createPinia, setActivePinia } from "pinia"
 import { http, HttpResponse } from "msw"
 import { server } from "@/test/msw/server"
 import UserProfilePage from "@/pages/user-profile/UserProfilePage.vue"
-import { CLASS_STATS, HEATMAP, USER_DETAIL, USER_STATISTICS } from "@/test/msw/handlers"
+import {
+  CLASS_STATS,
+  HEATMAP,
+  USER_DETAIL,
+  USER_STATISTICS,
+  USER_TEAM,
+  problemResponse,
+  userTeamResponse,
+} from "@/test/msw/handlers"
 import { useAuthStore } from "@/shared/stores/auth"
 
 const routerState = vi.hoisted(() => ({
@@ -54,6 +62,72 @@ const waitForProfile = async (wrapper: ReturnType<typeof mountPage>): Promise<vo
     expect(wrapper.get('[data-testid="crumb-current"]').text()).toContain("张三"),
   )
 }
+
+describe("他人主页：班级空值与团队归属", () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    routerState.params = { id: USER_DETAIL.id }
+  })
+
+  it("看他人：不显示学号；班级 null 显示「暂无信息」且不请求班级统计；无队显示「暂无团队」", async () => {
+    signIn("STUDENT", "01930000-0000-7000-8000-000000000102")
+    let classCalls = 0
+    server.use(
+      http.get("/api/users/:id", () =>
+        HttpResponse.json({ ...USER_DETAIL, admin_class: null, elective_class: null }),
+      ),
+      http.get("/api/users/:id/team", () => HttpResponse.json({ team: null })),
+      http.get("/api/users/:id/statistics", () => HttpResponse.json(USER_STATISTICS)),
+      http.get("/api/users/:id/statistics/heatmap", () => HttpResponse.json(HEATMAP)),
+      http.get("/api/classes/:id/statistics", () => {
+        classCalls += 1
+        return HttpResponse.json(CLASS_STATS)
+      }),
+    )
+    const wrapper = mountPage()
+    await waitForProfile(wrapper)
+    expect(wrapper.text()).toContain("暂无信息")
+    await vi.waitFor(() => expect(wrapper.text()).toContain("暂无团队"))
+    expect(classCalls).toBe(0)
+    expect(wrapper.text()).not.toContain(USER_DETAIL.student_id)
+    wrapper.unmount()
+  })
+
+  it("有队：显示队名链接、组长与加入时间", async () => {
+    signIn("STUDENT", "01930000-0000-7000-8000-000000000102")
+    server.use(...userHandlers())
+    const wrapper = mountPage()
+    await waitForProfile(wrapper)
+    await vi.waitFor(() => expect(wrapper.text()).toContain(USER_TEAM.name))
+    expect(wrapper.get("[data-testid='user-team-link']").attributes("href")).toBe(
+      "/teams/" + USER_TEAM.id,
+    )
+    expect(wrapper.text()).toContain("组长")
+    expect(wrapper.text()).toContain("09-01 10:00")
+    wrapper.unmount()
+  })
+
+  it("团队接口失败：卡片错误态可重试，重试后显示团队", async () => {
+    signIn("STUDENT", "01930000-0000-7000-8000-000000000102")
+    let calls = 0
+    server.use(
+      ...userHandlers(),
+      http.get("/api/users/:id/team", () => {
+        calls += 1
+        if (calls === 1) return problemResponse(500, "INTERNAL", "团队服务暂时不可用")
+        return HttpResponse.json(userTeamResponse())
+      }),
+    )
+    const wrapper = mountPage()
+    await waitForProfile(wrapper)
+    await vi.waitFor(() => expect(wrapper.text()).toContain("团队服务暂时不可用"))
+    const card = wrapper.get("[data-testid='user-team-card']")
+    await card.get("[data-testid='error-retry']").trigger("click")
+    await vi.waitFor(() => expect(wrapper.text()).toContain(USER_TEAM.name))
+    expect(calls).toBeGreaterThan(1)
+    wrapper.unmount()
+  })
+})
 
 describe("他人主页：发私信入口", () => {
   beforeEach(() => {

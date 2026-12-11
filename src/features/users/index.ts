@@ -4,5 +4,15 @@
 export { default as ProfileAccountCard } from "./components/ProfileAccountCard.vue"
 export { default as ProfileEnrollmentCard } from "./components/ProfileEnrollmentCard.vue"
 export { default as ProfileActionsCard } from "./components/ProfileActionsCard.vue"
-export { fetchUser, updateUsername } from "./api"
-export type { UserDetail, ClassRef, UserPatchRequest, ApiResult } from "./api"
+export { default as UserTeamCard } from "./components/UserTeamCard.vue"
+export { fetchUser, getUserTeam, updateUsername } from "./api"
+export { useUserTeam } from "./useUserTeam"
+export { userTeamRoleLabel } from "./format"
+export type {
+  UserDetail,
+  ClassRef,
+  UserPatchRequest,
+  UserTeam,
+  UserTeamResponse,
+  ApiResult,
+} from "./api"
