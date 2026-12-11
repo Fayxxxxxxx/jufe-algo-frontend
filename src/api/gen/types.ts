@@ -2248,7 +2248,7 @@ export interface components {
     }
     /** @description 学生认领注册请求（08 §2.2）。 */
     ClaimRegistrationRequest: {
-      /** @description 10 位学号（7 位输入由服务端归一为 10 位）。 */
+      /** @description 10 位学号；认领只接受规范 10 位，7 位不会归一、按格式校验拒绝（400）；7 位补全只发生在名单导入链路。 */
       student_id: string
       /** @description 姓名；必须与名单记录精确匹配（trim 后比对）。 */
       name: string
