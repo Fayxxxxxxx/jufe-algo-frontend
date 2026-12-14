@@ -54,11 +54,13 @@ defineProps<{ rules: MonthlyPointRule[]; bands: PointBand[] }>()
 }
 .rule-rank {
   color: var(--ink-2);
-  font-size: 12px;
+  font-size: var(--fs-xs);
+  line-height: var(--lh-xs);
 }
 .rule-points {
   font-family: var(--mono);
-  font-size: 18px;
+  font-size: var(--fs-lg);
+  line-height: var(--lh-lg);
   font-weight: var(--fw-bold);
   font-variant-numeric: tabular-nums;
   color: var(--ink);

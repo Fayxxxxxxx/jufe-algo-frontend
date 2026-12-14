@@ -8,30 +8,19 @@
       <div class="reward-desc">{{ reward.description }}</div>
       <div class="reward-foot">
         <span class="reward-cost">{{ formatPoints(reward.cost) }} 积分</span>
-        <AppButton
-          size="sm"
-          :disabled="!affordable"
-          :title="affordable ? undefined : '积分不足'"
-          @click="affordable && $emit('redeem', reward)"
-        >
-          {{ affordable ? "兑换" : `还差 ${missingPoints(points, reward)}` }}
-        </AppButton>
+        <AppButton size="sm" disabled>兑换暂未开放</AppButton>
       </div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-/** 文创商品卡：商品图 + 名称 + 所需积分 + 兑换按钮。 */
-import { computed } from "vue"
+/** 文创商品卡：商品图、名称、所需积分与兑换入口。 */
 import AppButton from "@/shared/ui/AppButton.vue"
-import { canRedeem, formatPoints, missingPoints } from "../format"
+import { formatPoints } from "../format"
 import type { StoreReward } from "../types"
 
-const props = defineProps<{ reward: StoreReward; points: number }>()
-defineEmits<{ redeem: [reward: StoreReward] }>()
-
-const affordable = computed(() => canRedeem(props.points, props.reward))
+defineProps<{ reward: StoreReward }>()
 </script>
 
 <style scoped>
@@ -52,15 +41,16 @@ const affordable = computed(() => canRedeem(props.points, props.reward))
   display: block;
 }
 .reward-name {
-  font-size: 14px;
-  font-weight: var(--fw-bold);
+  font-size: var(--fs-base);
+  line-height: var(--lh-base);
+  font-weight: var(--fw-medium);
 }
 .reward-desc {
   margin-top: 4px;
   color: var(--ink-3);
-  font-size: 12px;
-  line-height: 18px;
-  min-height: 36px;
+  font-size: var(--fs-xs);
+  line-height: var(--lh-xs);
+  min-height: 40px;
 }
 .reward-foot {
   display: flex;
@@ -71,7 +61,8 @@ const affordable = computed(() => canRedeem(props.points, props.reward))
 }
 .reward-cost {
   font-family: var(--mono);
-  font-size: 14px;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
   font-weight: var(--fw-bold);
   font-variant-numeric: tabular-nums;
   color: var(--accent);

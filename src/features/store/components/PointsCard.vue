@@ -2,10 +2,10 @@
   <div class="card points-card">
     <div class="card-b points-inner">
       <div class="points-main">
-        <div class="points-label">我的积分</div>
+        <div class="points-label">{{ demo ? "我的积分（示例）" : "我的积分" }}</div>
         <div class="points-value">{{ formatPoints(points) }}</div>
       </div>
-      <p class="points-note">每月一赛，前十名获得积分；攒够了就能兑换下方文创。</p>
+      <p class="points-note">每月一赛，前 50 名按名次获得积分。</p>
     </div>
   </div>
 </template>
@@ -14,7 +14,7 @@
 /** 积分卡：展示当前积分与获取口径。 */
 import { formatPoints } from "../format"
 
-defineProps<{ points: number }>()
+defineProps<{ points: number; demo?: boolean }>()
 </script>
 
 <style scoped>
@@ -27,12 +27,14 @@ defineProps<{ points: number }>()
 }
 .points-label {
   color: var(--ink-2);
-  font-size: 13px;
+  font-size: var(--fs-xs);
+  line-height: var(--lh-xs);
 }
 .points-value {
   margin-top: 4px;
   font-family: var(--mono);
-  font-size: 32px;
+  font-size: var(--fs-4xl);
+  line-height: var(--lh-4xl);
   font-weight: var(--fw-bold);
   font-variant-numeric: tabular-nums;
   color: var(--accent);
@@ -41,7 +43,7 @@ defineProps<{ points: number }>()
   margin: 0;
   max-width: 420px;
   color: var(--ink-3);
-  font-size: 12px;
-  line-height: 18px;
+  font-size: var(--fs-xs);
+  line-height: var(--lh-xs);
 }
 </style>

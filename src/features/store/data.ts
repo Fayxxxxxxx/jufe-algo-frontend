@@ -1,9 +1,12 @@
 /**
  * 文创商店展示数据（MVP 种子）。
  *
- * 积分规则与商品为正式产品定义；「我的积分」为示例，接入后端后替换。
+ * 积分规则与商品为正式产品定义；「我的积分」为示例，兑换入口暂未开放。
  */
 import type { MonthlyPointRule, PointBand, StoreReward } from "./types"
+
+/** 示例数据标记：页面据此显示「示例数据」提示条与演示口径。 */
+export const IS_DEMO = true
 
 /** 月赛前十名积分（逐名递减）。 */
 export const MONTHLY_POINT_RULES: MonthlyPointRule[] = [
@@ -34,35 +37,35 @@ export const STORE_REWARDS: StoreReward[] = [
     name: "枫叶贴纸",
     description: "PVC 防水贴纸，一套四张",
     cost: 30,
-    image: "/store/sticker.jpg",
+    image: "/store/sticker.webp",
   },
   {
     id: "keychain",
     name: "亚克力钥匙扣",
     description: "透明亚克力，枫树异形切边",
     cost: 80,
-    image: "/store/keychain.jpg",
+    image: "/store/keychain.webp",
   },
   {
     id: "badge",
     name: "金属珐琅徽章",
     description: "镀金珐琅，收藏款",
     cost: 140,
-    image: "/store/badge.jpg",
+    image: "/store/badge.webp",
   },
   {
     id: "notebook",
     name: "帆布笔记本",
     description: "A5 布面硬壳，丝带书签",
     cost: 220,
-    image: "/store/notebook.jpg",
+    image: "/store/notebook.webp",
   },
   {
     id: "tote",
     name: "帆布袋",
     description: "加厚帆布手提袋",
     cost: 320,
-    image: "/store/tote.jpg",
+    image: "/store/tote.webp",
   },
 ]
 
@@ -70,4 +73,4 @@ export const STORE_REWARDS: StoreReward[] = [
 export const DEMO_POINTS = 380
 
 /** 商店封面图（public 路径）。 */
-export const STORE_COVER = "/store/cover.jpg"
+export const STORE_COVER = "/store/cover.webp"
