@@ -19,14 +19,14 @@
         </AppButton>
       </PageHeader>
 
-      <div v-if="pollHint" class="card hint-card" data-testid="poll-hint">
+      <div v-if="pollHint" class="card" data-testid="poll-hint">
         <div class="card-b hint-row">
           <span
             class="pulse"
             :class="{ paused: pausedByHidden || pollTimedOut }"
             aria-hidden="true"
           ></span>
-          <span>{{ pollHint }}</span>
+          <span class="meta-text">{{ pollHint }}</span>
         </div>
       </div>
 
@@ -62,12 +62,7 @@
             description="在班级详情或排行榜点「导出」，也可以在这里新建一次导出"
             icon="inbox"
           >
-            <AppButton
-              size="sm"
-              variant="primary"
-              data-testid="empty-new"
-              @click="dialogOpen = true"
-            >
+            <AppButton size="sm" data-testid="empty-new" @click="dialogOpen = true">
               新建导出
             </AppButton>
           </EmptyState>
@@ -81,9 +76,11 @@
             >
               <template #cell-target="{ row }">
                 <div class="target">
-                  <span class="target-type">{{ exportTargetTypeText(row.target_type) }}</span>
+                  <span class="target-type cell-main">{{
+                    exportTargetTypeText(row.target_type)
+                  }}</span>
                   <LongText
-                    class="target-name mono"
+                    class="target-name cell-sub mono"
                     :text="exportTargetDetail(row.target_type, row.target_id)"
                     :title="String(row.target_id ?? '')"
                   />
@@ -99,8 +96,8 @@
                   <span class="st" :class="statusInfo(row).tone">{{ statusInfo(row).text }}</span>
                   <p
                     v-if="noticeOf(row)"
-                    class="row-note"
-                    :class="noticeOf(row)?.tone"
+                    class="row-note meta-text"
+                    :class="noticeOf(row)?.tone === 'bad' ? 'text-danger' : 'tone-warn'"
                     data-testid="row-notice"
                   >
                     {{ noticeOf(row)?.text }}
@@ -251,16 +248,16 @@ const dialogOpen = ref(false)
 const downloading = ref<Record<string, true>>({})
 
 const columns: TableColumn[] = [
-  { key: "target", title: "目标" },
-  { key: "format", title: "格式" },
-  { key: "status", title: "状态" },
-  { key: "rows", title: "行数", align: "right" },
-  { key: "students", title: "学生数", align: "right" },
-  { key: "bytes", title: "字节", align: "right" },
-  { key: "created", title: "创建时间" },
-  { key: "finished", title: "完成时间" },
-  { key: "expires", title: "过期时间" },
-  { key: "actions", title: "操作", align: "right" },
+  { key: "target", title: "目标", primary: true },
+  { key: "format", title: "格式", hide: "640" },
+  { key: "status", title: "状态", width: "88px" },
+  { key: "rows", title: "行数", align: "right", width: "72px", hide: "640" },
+  { key: "students", title: "学生数", align: "right", width: "80px", hide: "640" },
+  { key: "bytes", title: "字节", align: "right", width: "88px", hide: "640" },
+  { key: "created", title: "创建时间", width: "132px", hide: "640" },
+  { key: "finished", title: "完成时间", width: "132px", hide: "640" },
+  { key: "expires", title: "过期时间", width: "132px", hide: "640" },
+  { key: "actions", title: "操作", align: "right", width: "72px" },
 ]
 
 const jobOf = (row: Record<string, unknown>): ExportJob => row as unknown as ExportJob
@@ -313,38 +310,12 @@ onMounted(() => {
 </script>
 
 <style scoped>
-.page {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  max-width: 1200px;
-}
-
-.hint-card {
-  border-color: var(--line);
-}
-
 .hint-row {
   display: flex;
   align-items: center;
   gap: 8px;
   padding-top: 12px;
-  font-size: 12px;
-  color: var(--ink-2);
 }
-
-.pulse {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  flex: none;
-  background: var(--ok);
-}
-
-.pulse.paused {
-  background: var(--warn);
-}
-
 .target {
   display: flex;
   align-items: center;
@@ -352,19 +323,9 @@ onMounted(() => {
   max-width: 260px;
   min-width: 0;
 }
-
 .target-type {
   flex: none;
-  color: var(--ink);
-  font-weight: var(--fw-medium);
 }
-
-.target-name {
-  min-width: 0;
-  color: var(--ink-3);
-  font-size: 12px;
-}
-
 .status-cell {
   display: flex;
   flex-direction: column;
@@ -372,40 +333,18 @@ onMounted(() => {
   gap: 4px;
   padding: 4px 0;
 }
-
 .row-note {
   margin: 0;
-  font-size: 12px;
-  line-height: 16px;
   white-space: normal;
 }
-
-.row-note.warn {
-  color: var(--warn);
-}
-
-.row-note.bad {
-  color: var(--bad);
-}
-
 .row-acts {
   display: flex;
   justify-content: flex-end;
   gap: 4px;
 }
-
 .more {
   display: flex;
   justify-content: center;
   padding-top: 12px;
-}
-
-.num {
-  font-variant-numeric: tabular-nums;
-}
-
-.muted {
-  color: var(--ink-3);
-  font-size: 12px;
 }
 </style>

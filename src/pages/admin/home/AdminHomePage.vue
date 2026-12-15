@@ -9,7 +9,7 @@
     <NoPermission v-if="forbidden" description="只有管理员可以进入后台首页。" />
 
     <template v-else>
-      <div class="grid3">
+      <div class="grid-even3">
         <section class="card kpi-card" data-testid="admin-home-pending">
           <div class="card-h">
             <div class="card-t">文化待审</div>
@@ -24,8 +24,10 @@
             />
             <LoadingState v-else-if="cultureLoading" title="正在统计" subtitle="" :height="80" />
             <template v-else>
-              <div class="big num" data-testid="admin-home-pending-count">{{ pendingText }}</div>
-              <p class="hint">
+              <div class="stat-value stat-value-lg num" data-testid="admin-home-pending-count">
+                {{ pendingText }}
+              </div>
+              <p class="meta-text">
                 {{ pendingCount === 0 ? "没有待审投稿" : "篇待审核，点进去通过或驳回" }}
               </p>
               <AppButton
@@ -53,8 +55,10 @@
             />
             <LoadingState v-else-if="rosterLoading" title="正在统计" subtitle="" :height="80" />
             <template v-else>
-              <div class="big num" data-testid="admin-home-failed-count">{{ failedText }}</div>
-              <p class="hint">
+              <div class="stat-value stat-value-lg num" data-testid="admin-home-failed-count">
+                {{ failedText }}
+              </div>
+              <p class="meta-text">
                 {{ failedCount === 0 ? "没有失败的导入" : "次导入失败，需重新上传" }}
               </p>
               <AppButton size="sm" data-testid="admin-home-failed-link" @click="goRoster">
@@ -70,7 +74,7 @@
             <div class="card-s">服务状态 · 操作日志 · 系统配置</div>
           </div>
           <div class="card-b">
-            <p class="hint">查看服务状态、操作日志与系统配置（敏感值不回显）。</p>
+            <p class="meta-text">查看服务状态、操作日志与系统配置（敏感值不回显）。</p>
             <AppButton
               size="sm"
               data-testid="admin-home-system-link"
@@ -189,49 +193,36 @@ onMounted(() => {
 </script>
 
 <style scoped>
-.page {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  max-width: 1200px;
-}
-.grid3 {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
-  align-items: stretch;
+.kpi-card {
+  height: 100%;
 }
 .kpi-card .card-b {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: 8px;
+  height: calc(100% - var(--card-h-min));
 }
-.big {
-  font-size: 32px;
-  line-height: 40px;
-  font-weight: var(--fw-bold);
-  color: var(--ink);
-}
-.hint {
-  margin: 0;
-  font-size: 12px;
-  color: var(--ink-3);
-  overflow-wrap: anywhere;
+.kpi-card :deep(.app-button) {
+  margin-top: auto;
 }
 .shortcuts {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px;
 }
+.shortcuts :deep(.app-button) {
+  width: 100%;
+  justify-content: flex-start;
+}
 @media (max-width: 1024px) {
-  .grid3 {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .shortcuts {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 @media (max-width: 640px) {
-  .grid3 {
-    grid-template-columns: minmax(0, 1fr);
+  .shortcuts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 </style>

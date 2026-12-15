@@ -13,16 +13,11 @@
       <slot name="empty" />
     </template>
     <template #cell-rank="{ row }">
-      <span class="rank">{{ nullableCountText(row.rank as number | null | undefined) }}</span>
+      <span>{{ nullableCountText(row.rank as number | null | undefined) }}</span>
     </template>
     <template #cell-name="{ row }">
       <LongText :text="String(row.name ?? '') || String(row.username ?? '')" />
-    </template>
-    <template #cell-class="{ row }">
-      <LongText :text="String(row.class_name ?? '') || '—'" />
-    </template>
-    <template #cell-team="{ row }">
-      <LongText :text="String(row.team_name ?? '') || '—'" />
+      <span class="cell-sub">{{ nameSubOf(row) }}</span>
     </template>
     <template #cell-score="{ row }">
       <span class="num">{{ nullableCountText(row.score as number | null | undefined) }}</span>
@@ -61,27 +56,22 @@ withDefaults(
 defineEmits<{ retry: [] }>()
 
 const columns: TableColumn[] = [
-  { key: "rank", title: "名次", align: "right" },
-  { key: "name", title: "姓名" },
-  { key: "class", title: "班级" },
-  { key: "team", title: "团队" },
-  { key: "score", title: RANK_SCORE_TITLE, align: "right" },
-  { key: "week", title: "本周", align: "right" },
-  { key: "last", title: "最近提交" },
+  { key: "rank", title: "名次", align: "right", width: "48px" },
+  { key: "name", title: "姓名", primary: true },
+  { key: "score", title: RANK_SCORE_TITLE, align: "right", width: "112px" },
+  { key: "week", title: "本周", align: "right", width: "64px", hide: "640" },
+  { key: "last", title: "最近提交", width: "112px", hide: "640" },
 ]
+
+/** 班级 / 团队统一进姓名次行：表格不再被长班名/队名撑宽（全组状态也适用） */
+const nameSubOf = (row: Record<string, unknown>): string => {
+  const values = [row.class_name, row.team_name].filter(Boolean).join(" · ")
+  return values || "—"
+}
 </script>
 
 <style scoped>
-.rank {
-  font-variant-numeric: tabular-nums;
-  font-weight: var(--fw-num);
-  color: var(--ink);
-}
-.num {
-  font-variant-numeric: tabular-nums;
-}
-.muted {
-  color: var(--ink-3);
-  font-size: 12px;
+:deep(.table) {
+  table-layout: fixed;
 }
 </style>

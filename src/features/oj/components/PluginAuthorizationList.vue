@@ -39,7 +39,8 @@
           <AppButton
             v-if="row.status !== 'REVOKED'"
             size="sm"
-            variant="danger"
+            variant="ghost"
+            class="text-danger"
             data-testid="revoke-auth"
             @click="$emit('revoke', asAuth(row))"
             >撤销</AppButton
@@ -73,41 +74,13 @@ withDefaults(
 defineEmits<{ reload: []; revoke: [auth: PluginAuthorization] }>()
 
 const columns: TableColumn[] = [
-  { key: "platform", title: "平台" },
-  { key: "status", title: "状态" },
-  { key: "scope", title: "范围" },
-  { key: "expires", title: "有效期" },
-  { key: "actions", title: "操作", align: "right" },
+  { key: "platform", title: "平台", primary: true },
+  { key: "status", title: "状态", width: "80px" },
+  { key: "scope", title: "范围", hide: "640" },
+  { key: "expires", title: "有效期", width: "132px", hide: "640" },
+  { key: "actions", title: "操作", align: "right", width: "120px" },
 ]
 
 const asAuth = (row: Record<string, unknown>): PluginAuthorization =>
   row as unknown as PluginAuthorization
 </script>
-
-<style scoped>
-.card {
-  border: 1px solid var(--line);
-  border-radius: var(--r-card);
-  background: var(--card);
-}
-.card-h {
-  padding: 14px 16px;
-  border-bottom: 1px solid var(--line);
-}
-.card-t {
-  font-size: 14px;
-  font-weight: var(--fw-bold);
-  color: var(--ink);
-}
-.card-s {
-  font-size: 12px;
-  color: var(--ink-3);
-}
-.card-b {
-  padding: 16px;
-}
-.muted {
-  color: var(--ink-3);
-  font-size: 12px;
-}
-</style>

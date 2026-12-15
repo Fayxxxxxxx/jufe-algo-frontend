@@ -7,16 +7,19 @@
     <div class="card-b">
       <div class="summary">
         <div class="sum-item">
-          <span class="s-l">收入</span>
-          <span class="s-v">{{ formatAmount(summary.income) }}</span>
+          <span class="s-l stat-label">收入</span>
+          <span class="s-v stat-value stat-value-lg">{{ formatAmount(summary.income) }}</span>
         </div>
         <div class="sum-item">
-          <span class="s-l">支出</span>
-          <span class="s-v">{{ formatAmount(summary.expense) }}</span>
+          <span class="s-l stat-label">支出</span>
+          <span class="s-v stat-value stat-value-lg">{{ formatAmount(summary.expense) }}</span>
         </div>
         <div class="sum-item">
-          <span class="s-l">余额</span>
-          <span class="s-v" :class="{ negative: summary.balance < 0 }">
+          <span class="s-l stat-label">余额</span>
+          <span
+            class="s-v stat-value stat-value-lg"
+            :class="summary.balance < 0 ? 'tone-warn' : ''"
+          >
             {{ formatSignedAmount(summary.balance) }}
           </span>
         </div>
@@ -66,11 +69,11 @@ const props = defineProps<{
 }>()
 
 const columns: TableColumn[] = [
-  { key: "occurredAt", title: "日期" },
-  { key: "category", title: "分类" },
-  { key: "amount", title: "金额", align: "right" },
-  { key: "description", title: "用途" },
-  { key: "operator", title: "经办" },
+  { key: "occurredAt", title: "日期", width: "120px" },
+  { key: "category", title: "分类", width: "96px" },
+  { key: "amount", title: "金额", align: "right", width: "104px" },
+  { key: "description", title: "用途", primary: true },
+  { key: "operator", title: "经办", hide: "640" },
 ]
 
 const rows = computed(() => props.entries as unknown as Record<string, unknown>[])
@@ -90,17 +93,9 @@ const rowKey = (row: Record<string, unknown>): string => String(row.id ?? "")
   flex-direction: column;
   gap: 4px;
 }
-.s-l {
-  color: var(--ink-3);
-  font-size: 12px;
-}
-.s-v {
-  font-family: var(--mono);
-  font-size: 18px;
-  font-weight: var(--fw-bold);
-  font-variant-numeric: tabular-nums;
-}
-.s-v.negative {
-  color: var(--warn);
+@media (max-width: 640px) {
+  :deep(.table) {
+    table-layout: fixed;
+  }
 }
 </style>

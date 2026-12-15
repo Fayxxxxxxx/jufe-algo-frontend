@@ -6,10 +6,17 @@
     </div>
     <div class="card-b">
       <div class="tiers">
-        <div v-for="tier in tiers" :key="tier.key" class="tier">
-          <div class="tier-name" :class="`tone-${tier.tone}`">{{ tier.name }}</div>
-          <div class="tier-amount">≥ {{ formatAmount(tier.threshold) }}</div>
-          <ul class="tier-benefits">
+        <div
+          v-for="tier in tiers"
+          :key="tier.key"
+          class="tier card"
+          :class="{ 'border-accent': tier.tone === 'strong' }"
+        >
+          <div class="tier-name card-t" :class="`tone-${tier.tone}`">
+            {{ tier.name }}
+          </div>
+          <div class="tier-amount stat-value">≥ {{ formatAmount(tier.threshold) }}</div>
+          <ul class="tier-benefits meta-text">
             <li v-for="benefit in tier.benefits" :key="benefit">{{ benefit }}</li>
           </ul>
         </div>
@@ -39,26 +46,10 @@ defineProps<{ tiers: FundingTier[] }>()
   flex-direction: column;
   gap: 8px;
   padding: 16px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-card);
-  background: var(--card-2);
-}
-.tier-name {
-  font-size: 14px;
-  font-weight: var(--fw-bold);
-}
-.tier-amount {
-  font-family: var(--mono);
-  font-size: 12px;
-  color: var(--ink-3);
-  font-variant-numeric: tabular-nums;
 }
 .tier-benefits {
   margin: 0;
   padding-left: 16px;
-  color: var(--ink-2);
-  font-size: 12px;
-  line-height: 20px;
 }
 @media (max-width: 1024px) {
   .tiers {
